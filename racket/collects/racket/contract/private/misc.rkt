@@ -741,9 +741,7 @@
     (λ args
       (apply
        values
-       (for/list ([i (in-range (let ([ans (rand-nat)])
-                                 (printf "~s values\n" ans)
-                                 ans))])
+       (for/list ([i (in-range (rand-nat))])
          (random-any/c env fuel))))
     (rand-nat))
    'random-any/c-generated-procedure))

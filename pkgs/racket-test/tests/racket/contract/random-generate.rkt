@@ -711,3 +711,18 @@
                                                                675109520 2167642600))))
 (check-not-exn (λ () (test-seed-by-vector string? '#(1406683016 984745282 2427635517 3466950283
                                                                 3024258523 1696545797))))
+
+;; calling a procedure generated for `any/c` should not print anything
+(let ()
+  (define procs
+    (for*/list ([i (in-range 500)]
+                [v (in-value (contract-random-generate any/c 5))]
+                #:when (eq? (object-name v) 'random-any/c-generated-procedure))
+      v))
+  (check-true (pair? procs))
+  (define o (open-output-string))
+  (parameterize ([current-output-port o])
+    (for ([proc (in-list procs)])
+      (call-with-values (λ () (apply proc (build-list (procedure-arity proc) values)))
+                        void)))
+  (check-equal? (get-output-string o) ""))
