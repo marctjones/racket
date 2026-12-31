@@ -33,7 +33,10 @@ state. Such a use of @racket[reuse?] defeats certain guarantees of the
 TCP protocol; see Stevens's book for details. Furthermore, on many
 modern platforms, a true value for @racket[reuse?] overrides
 @tt{TIME_WAIT} only if the listener was previously created with a true
-value for @racket[reuse?].
+value for @racket[reuse?]. On Windows, a @tt{TIME_WAIT} state never
+prevents a listener, so @racket[reuse?] has no effect; a listener is
+always exclusive, so that no other process can listen on the same port
+to receive connections in its place.
 
 If @racket[hostname] is @racket[#f] (the default), then the listener
 accepts connections to all of the listening machine's addresses.
