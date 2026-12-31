@@ -20,7 +20,7 @@
 
 (define-crypto ERR_clear_error (_fun -> _void))
 
-;; FIXME: refcounting?
+;; The result belongs to the caller, who must release it with `X509_free`.
 ;; Returns #f for a certificate that OpenSSL can't parse. The errors that OpenSSL
 ;; then leaves in its queue are dropped, so that a later operation on a connection
 ;; doesn't take them for its own.
@@ -44,6 +44,10 @@
                (end-atomic)
                (void/reference-sink p)))))
 
+(define-crypto X509_free
+  (_fun _X509* -> _void))
+
+;; The store takes a reference of its own, so the caller still has to release `x509`.
 (define-crypto X509_STORE_add_cert
   (_fun _X509_STORE* _X509* -> _int))
 

@@ -28,7 +28,6 @@
   (let ([oid (lambda (last) (bytes #x2a #x86 #x48 #x86 #xf7 #x0d 1 1 last))]) ; 1 is RSA
     (regexp-replace* (byte-regexp (regexp-quote (oid 1))) good-cert (oid #x7f))))
 (check-false (equal? good-cert unknown-key-cert))
-(define X509_free (get-ffi-obj "X509_free" libcrypto (_fun _X509* -> _void)))
 (define garbage #f)
 (define collector
   (thread (lambda ()

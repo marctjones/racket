@@ -59,7 +59,8 @@
              (let ([x509 (CERT_CONTEXT->X509 c)])
                (cond [x509
                       ;; FIXME: check result for errors
-                      (X509_STORE_add_cert xstore x509)]
+                      (X509_STORE_add_cert xstore x509)
+                      (X509_free x509)]
                      [try? (void)]
                      [else
                       (CertCloseStore cstore)

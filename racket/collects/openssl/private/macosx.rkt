@@ -124,7 +124,8 @@
     (let ([x509 (d2i_X509 der)])
       (cond [x509
              ;; FIXME: check result for errors (?)
-             (X509_STORE_add_cert xstore x509)]
+             (X509_STORE_add_cert xstore x509)
+             (X509_free x509)]
             [try? (void)]
             [else
              (error who "retrieved invalid certificate from keychain: ~e" path)]))))
