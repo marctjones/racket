@@ -1328,6 +1328,27 @@
                 ;; position should not go backward
                 (test #t <= (cadr r) (caddr r)))))))))
 
+;; check that a parallel thread can change a port's lock to atomic mode
+;; at the moment that another one starts to wait for the lock; this
+;; test freezes if the change is retried without checking the lock's state
+(let ()
+  (define N 2000)
+  (define ports (for/vector #:length N ([i N]) (open-input-bytes #"abc")))
+  (define at-a (vector -1))
+  (define at-b (vector -1))
+  (define (each-port mine other delay use)
+    (thread #:pool 'own
+            (lambda ()
+              (for ([i N])
+                (vector-set! mine 0 i)
+                (let loop () (when (< (vector-ref other 0) i) (loop)))
+                (let loop ([n (delay i)]) (unless (eqv? n 0) (loop (sub1 n))))
+                (use (vector-ref ports i))))))
+  (define a (each-port at-a at-b (lambda (i) 40) port-closed-evt))
+  (define b (each-port at-b at-a (lambda (i) (modulo (* i 7) 200)) read-byte))
+  (test #t thread? (sync a))
+  (test #t thread? (sync b)))
+
 (let-values ([(in out) (make-pipe-with-specials)])
   (struct str (v)    
           #:property prop:custom-write
