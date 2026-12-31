@@ -66,7 +66,7 @@ jobs:
           our-patches/mobile-trial/run.sh $PWD/our-patches/mobile-trial/sim-racket.sh $PWD $PWD/pkgs/racket-test-core/tests/racket
       - uses: actions/checkout@v7
         if: always()
-        with: {repository: marctjones/rally, path: rally}
+        with: {repository: marctjones/rally, ref: develop, path: rally}
       - name: Rally's Skia library
         if: always()
         timeout-minutes: 25
@@ -79,9 +79,8 @@ jobs:
         if: matrix.sdk == 'iPhoneSimulator'
         timeout-minutes: 15
         run: |
-          cp rally/native/rally-skia/smoke.rkt /tmp/run/smoke.rkt; cp rally/native/rally-skia/target/${{ matrix.rust }}/release/librally_skia.dylib /tmp/run/
-          echo '(let ([b (make-bytes 160000)]) (memcpy b px 160000) (with-output-to-file "/tmp/run/frame.raw" #:exists (quote truncate) (lambda () (void (write-bytes b)))))' >> /tmp/run/smoke.rkt
-          export RUNNER=/tmp/run/runner TREE=$PWD/racket BOOT=$(dirname $(find racket/src/build/cs/c/Racket.framework/Versions -name petite.boot | head -1)) ARG=/tmp/run/librally_skia.dylib
+          cp our-patches/mobile-trial/skia-frame.rkt rally/rally/private/drawing/fonts/Inter-Regular.ttf rally/native/rally-skia/target/${{ matrix.rust }}/release/librally_skia.dylib /tmp/run/
+          export RUNNER=/tmp/run/runner TREE=$PWD/racket BOOT=$(dirname $(find racket/src/build/cs/c/Racket.framework/Versions -name petite.boot | head -1)) ARG='/tmp/run/librally_skia.dylib" "/tmp/run/Inter-Regular.ttf" "/tmp/run/frame.raw'
           export BOOT=$PWD/$BOOT DEVICE=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print([x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v][0])")
-          our-patches/mobile-trial/sim-racket.sh /tmp/run/smoke.rkt
+          our-patches/mobile-trial/sim-racket.sh /tmp/run/skia-frame.rkt
           python3 our-patches/mobile-trial/frame-png.py /tmp/run/frame.raw

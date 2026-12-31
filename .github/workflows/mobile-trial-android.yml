@@ -4,7 +4,7 @@ name: Try on Android
 on:
   push:
     branches: [claude/project-thread-mz2gc0]
-    paths: ['.github/workflows/mobile-trial-android.yml', 'our-patches/mobile-trial/embed.*']
+    paths: ['.github/workflows/mobile-trial-android.yml', 'our-patches/mobile-trial/embed.*', 'our-patches/mobile-trial/skia-frame.rkt']
 permissions:
   contents: read
 concurrency:
@@ -24,7 +24,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v4
+        id: built
+        with: {path: racket, key: 'android-${{ matrix.cpu }}-9.4-1'}
       - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           make fetch-pb | tail -2
           export PATH=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
@@ -35,6 +39,9 @@ jobs:
           make install > inst.log 2>&1 || { tail -60 inst.log; exit 1; }
           tail -4 make.log; file ../../bin/racket
           llvm-readelf -lW ../../bin/racket | grep LOAD
+      - uses: actions/cache/save@v4
+        if: steps.built.outputs.cache-hit != 'true'
+        with: {path: racket, key: 'android-${{ matrix.cpu }}-9.4-1'}
       - name: Library, headers and boot files for an app, and a module compiled here
         run: |
           grep -h iconv racket/src/build/conf.log racket/src/build/make.log | head
@@ -56,7 +63,7 @@ jobs:
           name: racket-9.4-android-${{ matrix.cpu }}
           path: kit-*.tgz
       - uses: actions/checkout@v7
-        with: {repository: marctjones/rally, path: rally}
+        with: {repository: marctjones/rally, ref: develop, path: rally}
       - name: Rally's Skia library
         timeout-minutes: 25
         run: |
@@ -69,8 +76,8 @@ jobs:
           (time cargo build --release --locked --target $C -vv) > skia.log 2>&1 || { grep -v '^ *Running' skia.log | tail -50 | cut -c1-400; exit 1; }
           grep -iE 'download|skia-binaries|from source' skia.log | head -8 | cut -c1-300; tail -4 skia.log
           ls -l target/$C/release/*.so; llvm-readelf -dlW target/$C/release/librally_skia.so | grep -E 'NEEDED|LOAD'
-          cp target/$C/release/librally_skia.so smoke.rkt $GITHUB_WORKSPACE/kit-${{ matrix.cpu }}/
-          echo '(let ([b (make-bytes 160000)]) (memcpy b px 160000) (with-output-to-file "/data/local/tmp/frame.raw" #:exists (quote truncate) (lambda () (void (write-bytes b)))))' >> $GITHUB_WORKSPACE/kit-${{ matrix.cpu }}/smoke.rkt
+          git rev-parse HEAD
+          cp target/$C/release/librally_skia.so ../../rally/private/drawing/fonts/Inter-Regular.ttf $GITHUB_WORKSPACE/our-patches/mobile-trial/skia-frame.rkt $GITHUB_WORKSPACE/kit-${{ matrix.cpu }}/
       - name: Run in the emulator
         if: matrix.image != ''
         timeout-minutes: 30
@@ -92,10 +99,6 @@ jobs:
           adb shell 'cd /data/local/tmp && mv kit-x86_64/* racket/ && export PLT_COMPILED_FILE_CHECK=exists TMPDIR=$PWD HOME=$PWD && racket/embed $PWD/racket; echo "exit $?"'
           adb logcat -d -s RacketTrial -v time | cut -c1-300
           echo "== Rally's Skia library from Racket"
-          adb shell 'cd /data/local/tmp && export TMPDIR=$PWD HOME=$PWD && racket/bin/racket racket/smoke.rkt $PWD/racket/librally_skia.so; echo "exit $?"'
-          adb pull /data/local/tmp/frame.raw . && python3 -c "
-          import zlib,struct,base64
-          d=open('frame.raw','rb').read(); w,h=400,100
-          rows=b''.join(b'\0'+b''.join(bytes((d[i+2],d[i+1],d[i])) for i in range(y*1600,y*1600+1600,4)) for y in range(h))
-          c=lambda t,b: struct.pack('>I',len(b))+t+b+struct.pack('>I',zlib.crc32(t+b))
-          print('FRAME '+base64.b64encode(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(rows,9))+c(b'IEND',b'')).decode())"
+          adb shell 'cd /data/local/tmp && export TMPDIR=$PWD HOME=$PWD && for i in 1 2 3; do racket/bin/racket racket/skia-frame.rkt $PWD/racket/librally_skia.so racket/Inter-Regular.ttf frame.raw; echo "exit $?"; done'
+          adb logcat -d -s DEBUG -s skia -s libc | tail -30 | cut -c1-240
+          adb pull /data/local/tmp/frame.raw . && python3 our-patches/mobile-trial/frame-png.py frame.raw
