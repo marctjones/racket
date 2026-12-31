@@ -1781,6 +1781,11 @@
 (test '((0 . 1)) regexp-match-positions #px"\\X" #"0\x80")
 (test '((0 . 2)) regexp-match-positions #px"\\X" "\u30\u308\x80")
 
+(test 3 regexp-max-lookbehind #px"(?<=(?<=ab)c)d")
+(test 4 regexp-max-lookbehind #px"(?<=(?<=(?<=ab)c)d)e")
+(test 2 regexp-max-lookbehind #px"(?<=ab)(?<=b)c")
+(test '("abc" "d") regexp-match* #px"(?<=(?<=ab)c)d|abc" "abcd")
+
 (err/rt-test (pregexp "(?<=\\X)x") exn:fail? #rx"lookbehind pattern does not match a bounded")
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

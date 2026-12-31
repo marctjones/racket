@@ -74,7 +74,8 @@
           (regexp-error "lookbehind pattern does not match a bounded length"))
         (set-rx:lookbehind-lb-min! rx min1)
         (set-rx:lookbehind-lb-max! rx max1)
-        (values 0 0 (max max1 lb1))]
+        ;; the lookbehind inside starts up to `max1` before the current position
+        (values 0 0 (+ max1 lb1))]
        [(rx:cut? rx)
         (validate (rx:cut-rx rx))]
        [(rx:reference? rx)
