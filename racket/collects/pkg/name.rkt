@@ -54,6 +54,10 @@
    complain
    #t))
 
+(define (directory-indicator? e)
+  (or (equal? e ".")
+      (equal? e "..")))
+
 (define (last-non-empty p)
   (cond
    [(null? p) #f]
@@ -163,6 +167,14 @@
                                              (complain "cannot parse URL")
                                              #f)])
                   (string->url s)))
+    ;; the path within a repository must not lead out of the repository
+    (define (path-query-ok? url)
+      (let ([a (assoc 'path (url-query url))])
+        (or (not a)
+            (not (cdr a))
+            (cor (for/and ([e (in-list (string-split (cdr a) "/"))])
+                   (not (directory-indicator? e)))
+                 (complain "path query includes a directory indicator")))))
     (define-values (name name-type)
       (if url
           (let ([p (url-path url)])
@@ -203,13 +215,7 @@
                                         (complain "URL path ends with a directory indicator"))
                                    (cor ((num-empty p) . < . 2)
                                         (complain "URL path ends with two empty elements"))))
-                              (let ([a (assoc 'path (url-query url))])
-                                (or (not a)
-                                    (not (cdr a))
-                                    (cor (for/and ([e (in-list (string-split (cdr a) "/"))])
-                                           (not (or (equal? e ".")
-                                                    (equal? e ".."))))
-                                         (complain "path query includes a directory indicator"))))
+                              (path-query-ok? url)
                               (extract-git-name url p complain-name))
                          ;; github://
                          (let ([p (if (equal? "" (path/param-path (last p)))
@@ -217,7 +223,9 @@
                                       p)])
                            (and (cor ((length p) . >= . 3)
                                      (complain "URL does not have at least three path elements"))
-                                (cor (andmap string? (map path/param-path p))
+                                (cor (for/and ([e (in-list (map path/param-path p))])
+                                       (and (string? e)
+                                            (not (directory-indicator? e))))
                                      (complain "URL includes a directory indicator"))
                                 (validate-name
                                  (if (= (length p) 3)
@@ -256,6 +264,7 @@
                           (complain "URL path ends with two empty elements"))
                      (cor (string? (last-non-empty p))
                           (complain "URL path ends with a directory indicator"))
+                     (path-query-ok? url)
                      (extract-git-name url p complain-name)))
               (values name (if (git-url-scheme? (url-scheme url))
                                'git-url
