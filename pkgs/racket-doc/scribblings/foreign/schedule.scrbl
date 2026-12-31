@@ -83,7 +83,7 @@ argument must be a non-@racket[#f] value that is passed by the
 scheduler to a @racket[unsafe-poller]-wrapped procedure.
 
 On Windows, @racket[socket?] must be @racket[#f] if @racket[fd] is a
-@tt{HANDLE} instead of a socket. The argument is accepted only by Racket CS.}
+@tt{HANDLE} instead of a socket.}
 
 
 @defproc[(unsafe-poll-ctx-eventmask-wakeup [wakeups any/c]

@@ -504,9 +504,9 @@ struct  rktio_poll_set_t {
   int *repost_sema;
 
   int no_sleep; /* boolean */
-  DWORD max_msec; /* 0 => no limit on the time to sleep */
 
   intptr_t wait_event_mask;
+  DWORD max_msec; /* 0 => no limit on the time to sleep */
 
   /* Used only while sleeping, and only in the first of the three sets: */
   HANDLE *wait_array;
@@ -540,6 +540,7 @@ static void init_fdset_array(rktio_poll_set_t *fdarray, int count)
 	fd->sockets = NULL;
       }
       fd->last_alloc = 0;
+      fd->max_msec = 0;
       fd->num_handles = 0;
       if (fd->alloc_handles > (2 * fd->last_alloc_handles)) {
 	fd->alloc_handles = 0;
@@ -550,7 +551,6 @@ static void init_fdset_array(rktio_poll_set_t *fdarray, int count)
       }
       fd->last_alloc_handles = 0;
       fd->no_sleep = 0;
-      fd->max_msec = 0;
       fd->wait_event_mask = 0;
     }
   }
@@ -758,15 +758,17 @@ static VOID CALLBACK pool_wait_done(PVOID _pw, BOOLEAN timed_out)
   SetEvent(pw->event);
 }
 
-static void begin_wait(rktio_poll_set_t *fds)
+static int begin_wait(rktio_poll_set_t *fds)
 /* Fills `wait_array` for a sleep, leaving room for the break semaphore. The
    sleeper doesn't have to know which socket or handle is ready, so a single
-   event can stand for any number of them. */
+   event can stand for any number of them. The result is 0 if the system
+   refuses to wait for some handle, so that the sleep must be short. */
 {
   rktio_poll_set_t *rfd, *wfd, *efd;
   intptr_t i, n;
   long mask;
   SOCKET s;
+  int complete = 1;
 
   rfd = fds;
   wfd = rktio_get_fdset(fds, 1);
@@ -827,12 +829,13 @@ static void begin_wait(rktio_poll_set_t *fds)
       pw->repost = rfd->repost_sema[i];
       if (!RegisterWaitForSingleObject(&pw->wait, pw->handle, pool_wait_done, pw, INFINITE,
 				       WT_EXECUTEONLYONCE | WT_EXECUTEINWAITTHREAD)) {
-	/* Not able to wait, so look at the handle again soon */
 	pw->wait = NULL;
-	rktio_poll_set_limit_sleep(rfd, 10);
+	complete = 0;
       }
     }
   }
+
+  return complete;
 }
 
 static void end_wait(rktio_poll_set_t *fds)
@@ -1425,9 +1428,9 @@ void rktio_sleep(rktio_t *rktio, float nsecs, rktio_poll_set_t *fds, rktio_ltps_
       intptr_t result;
       HANDLE *array;
       intptr_t count, rcount;
-      int *rps;
+      int *rps, complete;
 
-      begin_wait(fds);
+      complete = begin_wait(fds);
 
       rcount = fds->wait_direct;
       count = rcount + (fds->wait_event ? 1 : 0);
@@ -1490,6 +1493,8 @@ void rktio_sleep(rktio_t *rktio, float nsecs, rktio_poll_set_t *fds, rktio_ltps_
 	if (fds->max_msec && (msec > fds->max_msec))
 	  msec = fds->max_msec;
 
+	if (!complete && (msec > 10))
+	  msec = 10; /* look at the handles again soon */
 	prepare_windows_sleep(msec);
 	result = MsgWaitForMultipleObjects(count, array, FALSE, msec, fds->wait_event_mask);
 	finish_windows_sleep(msec);

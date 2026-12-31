@@ -46,6 +46,7 @@ that reading never blocks). The @racket['overlapped] mode has an effect
 only on Windows, where it must be included if and only if @racket[fd] is
 a pipe that was created with @tt{FILE_FLAG_OVERLAPPED}; a pipe that is
 used for both reading and writing needs to be created that way.
+Racket BC does not have that mode.
 Closing all returned file-descriptor ports
 closes the file descriptor.
 

@@ -146,8 +146,6 @@ static int overlapped_write_ready(rktio_fd_t *rfd);
 static intptr_t overlapped_read(rktio_fd_t *rfd, char *buffer, intptr_t len, rktio_err_t *err);
 static intptr_t overlapped_write(rktio_fd_t *rfd, const char *buffer, intptr_t len, rktio_err_t *err);
 
-static int poll_only_read_ready(rktio_fd_t *rfd);
-
 # define RKTIO_FD_BUFFSIZE 4096
 
 static void init_read_fd(rktio_t *rktio, rktio_fd_t *rfd);
@@ -677,6 +675,24 @@ static int try_get_fd_char(int fd, int *ready)
 }
 #endif
 
+#ifdef RKTIO_SYSTEM_WINDOWS
+static int poll_only_read_ready(rktio_fd_t *rfd)
+{
+  if (rktio_fd_is_regular_file(NULL, rfd))
+    return 1;
+
+  if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
+    DWORD avail;
+    if (PeekNamedPipe(rfd->fd, NULL, 0, NULL, &avail, NULL))
+      return avail > 0;
+    /* closed by the other side, or an error that a read will report */
+    return 1;
+  }
+
+  return WaitForSingleObject(rfd->fd, 0) != WAIT_TIMEOUT;
+}
+#endif
+
 static int do_poll_read_ready(rktio_t *rktio, rktio_fd_t *rfd, rktio_err_t *err)
 {
   if (rktio_fd_is_regular_file(rktio, rfd))
@@ -736,11 +752,11 @@ static int do_poll_read_ready(rktio_t *rktio, rktio_fd_t *rfd, rktio_err_t *err)
   }
 #endif
 #ifdef RKTIO_SYSTEM_WINDOWS
-  if (rfd->modes & RKTIO_OPEN_SOCKET)
-    return rktio_socket_poll_read_ready(rktio, rfd, err);
-
   if (rfd->modes & RKTIO_OPEN_POLL_ONLY)
     return (poll_only_read_ready(rfd) ? RKTIO_POLL_READY : RKTIO_POLL_NOT_READY);
+
+  if (rfd->modes & RKTIO_OPEN_SOCKET)
+    return rktio_socket_poll_read_ready(rktio, rfd, err);
 
   if (rfd->modes & RKTIO_OPEN_OVERLAPPED)
     return (overlapped_read_ready(rfd) ? RKTIO_POLL_READY : RKTIO_POLL_NOT_READY);
@@ -951,6 +967,22 @@ void rktio_poll_add(rktio_t *rktio, rktio_fd_t *rfd, rktio_poll_set_t *fds, int 
   RKTIO_FD_SET(rfd->fd, fds2);
 #endif  
 #ifdef RKTIO_SYSTEM_WINDOWS
+  if (rfd->modes & RKTIO_OPEN_POLL_ONLY) {
+    if (modes & RKTIO_POLL_READ) {
+      if (poll_only_read_ready(rfd))
+        rktio_poll_set_add_nosleep(rktio, fds);
+      else if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
+        /* There's no way to wait for data in a pipe without reading,
+           so look again after a while */
+        rktio_poll_set_limit_sleep(fds, 10);
+      } else
+        rktio_poll_set_add_handle(rktio, (intptr_t)rfd->fd, fds, 0);
+    }
+    if (modes & (RKTIO_POLL_WRITE | RKTIO_POLL_FLUSH))
+      rktio_poll_set_add_nosleep(rktio, fds);
+    return;
+  }
+
   if (rfd->modes & RKTIO_OPEN_SOCKET) {
     /* RKTIO_FD_SET(), etc., for Windows expects sockets */
     rktio_poll_set_t *fds2;
@@ -964,19 +996,6 @@ void rktio_poll_add(rktio_t *rktio, rktio_fd_t *rfd, rktio_poll_set_t *fds, int 
     }
     fds2 = RKTIO_GET_FDSET(fds, 2);
     RKTIO_FD_SET((intptr_t)rfd->sock, fds2);
-  } else if (rfd->modes & RKTIO_OPEN_POLL_ONLY) {
-    if (modes & RKTIO_POLL_READ) {
-      if (poll_only_read_ready(rfd))
-        rktio_poll_set_add_nosleep(rktio, fds);
-      else if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
-        /* There's no way to wait for data in a pipe without reading,
-           so look again after a while */
-        rktio_poll_set_limit_sleep(fds, 10);
-      } else
-        rktio_poll_set_add_handle(rktio, (intptr_t)rfd->fd, fds, 0);
-    }
-    if (modes & (RKTIO_POLL_WRITE | RKTIO_POLL_FLUSH))
-      rktio_poll_set_add_nosleep(rktio, fds);
   } else if (rfd->modes & RKTIO_OPEN_OVERLAPPED) {
     if (modes & RKTIO_POLL_READ) {
       if (overlapped_read_ready(rfd))
@@ -2489,7 +2508,7 @@ uintptr_t rktio_current_terminal_position(void)
 }
 
 /*========================================================================*/
-/* overlapped pipes and polling of borrowed handles                       */
+/* overlapped pipes                                                       */
 /*========================================================================*/
 
 #ifdef RKTIO_SYSTEM_WINDOWS
@@ -2743,22 +2762,6 @@ static intptr_t overlapped_write(rktio_fd_t *rfd, const char *buffer, intptr_t l
   LeaveCriticalSection(&ovl->lock);
 
   return result;
-}
-
-static int poll_only_read_ready(rktio_fd_t *rfd)
-{
-  if (rktio_fd_is_regular_file(NULL, rfd))
-    return 1;
-
-  if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
-    DWORD avail;
-    if (PeekNamedPipe(rfd->fd, NULL, 0, NULL, &avail, NULL))
-      return avail > 0;
-    /* closed by the other side, or an error that a read will report */
-    return 1;
-  }
-
-  return WaitForSingleObject(rfd->fd, 0) != WAIT_TIMEOUT;
 }
 
 #endif
