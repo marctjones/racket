@@ -2219,6 +2219,18 @@
 (test #t regexp-match? #px"[\u0406-\u04F0]" "\u04F0")
 (test #f regexp-match? #px"[\u0406-\u04F0]" "\u04F1")
 
+;; `regexp-split` and `regexp-match*` don't retain a pattern that can match ""
+(unless (eq? 'cgc (system-type 'gc))
+  (define (make-patterns op)
+    (for/list ([i 20])
+      (define rx (regexp (format "(x~a)*" i)))
+      (op rx "abc")
+      (make-weak-box rx)))
+  (for ([op (list regexp-split regexp-match*)])
+    (define bs (make-patterns op))
+    (collect-garbage)
+    (test #t < (for/sum ([b bs]) (if (weak-box-value b) 1 0)) 10)))
+
 (test #f regexp-match? "(?<!.)x" "éx")
 (test #f regexp-match? #"(?<!(?:ab|a))x" #"abx")
 (test #f regexp-match? #"(?<!(?:a|ab))x" #"abx")
