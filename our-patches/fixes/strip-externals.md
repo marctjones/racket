@@ -3,7 +3,7 @@
 Commit "Chez Scheme: strip and pbchunk use only as many external values as an entry declares", in `racket/src/ChezScheme/s/strip.ss`.
 It corrects our own patch for `PBCHUNK_EXTERNALS`, which could not handle the files that `compile-to-port` writes.
 
-## The problem
+## Problem
 
 Compiled code can refer to outside values: objects that are not in the file and are handed over when it is loaded. Racket does this
 with the literals of a module. `PBCHUNK_EXTERNALS=<n>` tells `strip-fasl-file` and `pbchunk-convert-file` how many there are.
@@ -18,12 +18,12 @@ the entry fills itself. So it stopped:
 
 Our first test did not notice, because it used `fasl-write`, which makes one entry that uses all of them.
 
-## The fix
+## Patch
 
 The reader now copies as many outside values as the entry declares, and none if it declares none. The loader in `c/fasl.c` does the same.
 The change is a few lines in one place. What is written does not change.
 
-## Tests
+## Tests (before and after)
 
 | Test | Without the fix | With it |
 |---|---|---|
@@ -33,7 +33,7 @@ The change is a few lines in one place. What is written does not change.
 
 To see the failure, undo the commit's change to `strip.ss`, build, and run `our-patches/tests/run.sh`.
 
-## Time
+## Performance (before and after)
 
 Linux x86_64, Xeon 2.1 GHz, 2026-12-31. Both versions were built from the same source except for this change, and run in turn.
 Each figure is the middle one of several processes' medians (3 for the first three lines, 12 for the others), each over 15 repeats.
@@ -53,7 +53,7 @@ There is no measurable difference. Runs differ by a few percent, and now and the
 - Programs do not run slower or faster: the code runs only while a file is stripped or converted.
 - pbchunk was not timed. It uses the same reader.
 
-## Alternatives
+## Alternatives and tradeoffs
 
 | Way | For | Against |
 |---|---|---|
@@ -62,8 +62,14 @@ There is no measurable difference. Runs differ by a few percent, and now and the
 | Skip a place that is already filled, instead of an error | No need to look at the number. | Would hide damaged files, and could leave a wrong value in the stripped file. |
 | Let each entry say how many there are, and drop `PBCHUNK_EXTERNALS` | Nothing to set, and nothing to get wrong. | The cleanest in the long run, but a larger change to our patch: the writer uses the number too. |
 
-## What stays
+What stays as it was:
 
 - `PBCHUNK_EXTERNALS` has to be right. If it is too low, the reader stops with "incompatible external vector". If it is too high,
   stripping works, but loading then asks for that many values and stops with "incompatible fasl graph external vector length".
 - The writer still declares all outside values for every entry it writes, also those that use none. The loader accepts that.
+
+## Not tested
+
+- The comparison of before and after ran on Linux x86_64 only. The tests with the fix also run on Linux arm64 and macOS, in the workflow "Compare systems".
+- Windows: neither test script runs there.
+- The time that pbchunk takes.

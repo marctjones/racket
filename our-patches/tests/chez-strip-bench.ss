@@ -1,4 +1,4 @@
-;; Times `strip-fasl-file`, for changes/strip-externals.md. Run it with the Chez Scheme of each version, several
+;; Times `strip-fasl-file`, for fixes/strip-externals.md. Run it with the Chez Scheme of each version, several
 ;; times in turn, since single runs vary by up to half:
 ;;   scheme --script chez-strip-bench.ss <scratch folder> <a large compiled file, such as scheme.boot>
 (define a (command-line-arguments))

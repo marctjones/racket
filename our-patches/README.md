@@ -17,7 +17,7 @@ Chez Scheme for portable bytecode first, about a minute).
 
 ## Explanations
 
-- [changes/strip-externals.md](changes/strip-externals.md): why `strip-fasl-file` failed on compiled code with outside values, the fix, what else was possible, and timings.
+- [fixes/strip-externals.md](fixes/strip-externals.md): why `strip-fasl-file` failed on compiled code with outside values, the fix, what else was possible, and timings.
 
 ## More tests
 
