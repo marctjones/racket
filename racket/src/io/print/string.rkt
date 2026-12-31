@@ -4,6 +4,19 @@
 
 (provide print-string)
 
+;; Returns the end of the grapheme cluster that starts at `i`, but stops
+;; before a `"` or `\` after the first character: some characters, such
+;; as U+0D4E, form a cluster with any graphic character after them
+(define (cluster-end str i)
+  (define end (+ i (string-grapheme-span str i)))
+  (let loop ([j (add1 i)])
+    (cond
+      [(j . >= . end) end]
+      [(let ([c (string-ref str j)])
+         (or (char=? c #\") (char=? c #\\)))
+       j]
+      [else (loop (add1 j))])))
+
 (define (print-string str o max-length)
   (let ([max-length (write-bytes/max #"\"" o max-length)])
     (define len (string-length str))
@@ -41,7 +54,7 @@
                  [i (add1 i)])
             (loop i i max-length))]
          [(char-graphic? c)
-          (loop start-i (+ i (string-grapheme-span str i)) max-length)]
+          (loop start-i (cluster-end str i) max-length)]
          [(char-blank? c)
           (loop start-i (add1 i) max-length)]
          [else
