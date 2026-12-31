@@ -772,4 +772,16 @@
 (test '(1 3) indexes-where '(1 2 3 4 5) even?)
 (test '(0 2 4) indexes-where '(1 2 3 4 5) odd?)
 
+;; ---------- long lists in remove* ----------
+(let ([l (range 20000)]
+      [start (current-process-milliseconds)])
+  (test '() remove* l l)
+  (test l remq* (range 20000 40000) l)
+  (test #t < (- (current-process-milliseconds) start) 1500))
+(let ([rs (append (range 20) (list 1.0 -0.0 "a" (list 1 "b") (vector 1)))]
+      [l (append (list 1 1.0 0.0 -0.0 (string #\a) (list 1 (string #\b)) (vector 1) 'x) (range 15 40))])
+  (for ([op (in-list (list remove* remv* remq* remw*))]
+        [same? (in-list (list equal? eqv? eq? equal-always?))])
+    (test (filter (lambda (x) (not (ormap (lambda (r) (same? r x)) rs))) l) op rs l)))
+
 (report-errs)

@@ -830,4 +830,14 @@
   (let ([s (impersonate-hash-set (mutable-set) #f #f #f #f impersonator-prop:p 11)])
     (test 11 get-impersonator-prop:p s)))
 
+;; long lists as sets
+(let ([l (for/list ([i 20000]) i)]
+      [m (for/list ([i 20000]) (+ i 10000))]
+      [start (current-process-milliseconds)])
+  (test '() set-subtract l l)
+  (test 10000 length (set-subtract l m))
+  (test 30000 length (set-union l m))
+  (test 10000 length (set-intersect l m))
+  (test #t < (- (current-process-milliseconds) start) 2000))
+
 (report-errs)
