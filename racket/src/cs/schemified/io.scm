@@ -530,6 +530,47 @@
          'racket/primitive
          "procedure?"
          p_0)))))
+(define bad-list$1
+  (|#%name|
+   bad-list
+   (lambda (who_0 orig-l_0)
+     (raise-arguments-error who_0 "not a proper list" "in" orig-l_0))))
+(define member-impl
+  (lambda (who_0 v_0 orig-l_0 eql?_0)
+    (letrec*
+     ((loop_0
+       (|#%name|
+        loop
+        (lambda (ls_0 turtle_0)
+          (if (null? ls_0)
+            #f
+            (if (not (pair? ls_0))
+              (raise-arguments-error who_0 "not a proper list" "in" orig-l_0)
+              (if (|#%app| eql?_0 v_0 (car ls_0))
+                ls_0
+                (let ((ls_1 (cdr ls_0)))
+                  (if (null? ls_1)
+                    #f
+                    (if (if (not (pair? ls_1)) #t (eq? ls_1 turtle_0))
+                      (raise-arguments-error
+                       who_0
+                       "not a proper list"
+                       "in"
+                       orig-l_0)
+                      (if (|#%app| eql?_0 v_0 (car ls_1))
+                        ls_1
+                        (let ((app_0 (cdr ls_1)))
+                          (loop_0 app_0 (cdr turtle_0))))))))))))))
+     (loop_0 orig-l_0 orig-l_0))))
+(define member
+  (case-lambda
+   ((v_0 ls_0) (member-impl 'member v_0 ls_0 equal?))
+   ((v_0 ls_0 eql?_0)
+    (begin
+      (if (if (procedure? eql?_0) (procedure-arity-includes? eql?_0 2) #f)
+        (void)
+        (raise-argument-error 'member "(procedure-arity-includes/c 2)" eql?_0))
+      (member-impl 'member v_0 ls_0 eql?_0)))))
 (define 1/reverse
   (|#%name|
    reverse
@@ -3339,17 +3380,17 @@
 (define m+s-mutex (|#%name| m+s-mutex (record-accessor struct:m+s 0)))
 (define m+s-sleep (|#%name| m+s-sleep (record-accessor struct:m+s 1)))
 (define m+s-handle (|#%name| m+s-handle (record-accessor struct:m+s 2)))
-(define cell.2$3 (unsafe-make-place-local (make-mutex)))
+(define cell.2$4 (unsafe-make-place-local (make-mutex)))
 (define start-rktio
   (lambda ()
     (begin
       (unsafe-start-uninterruptible)
       (assert-push-lock-level! 'rktio)
-      (mutex-acquire (unsafe-place-local-ref cell.2$3)))))
+      (mutex-acquire (unsafe-place-local-ref cell.2$4)))))
 (define end-rktio
   (lambda ()
     (begin
-      (mutex-release (unsafe-place-local-ref cell.2$3))
+      (mutex-release (unsafe-place-local-ref cell.2$4))
       (assert-pop-lock-level! 'rktio)
       (unsafe-end-uninterruptible))))
 (define make-rktio-mutex+sleep
@@ -3464,7 +3505,7 @@
   (lambda ()
     (begin
       (unsafe-place-local-set! cell.1 (|#%app| rktio_init))
-      (unsafe-place-local-set! cell.2$3 (make-mutex))
+      (unsafe-place-local-set! cell.2$4 (make-mutex))
       (unsafe-place-local-set!
        cell.3$1
        (make-rktio-mutex+sleep (unsafe-place-local-ref cell.1))))))
@@ -3682,12 +3723,12 @@
 (define sandman-poll-ctx-poll?
   (lambda (poll-ctx_0) (|#%app| poll-ctx-poll? poll-ctx_0)))
 (define cell.1$12 (unsafe-make-place-local #f))
-(define cell.2$2 (unsafe-make-place-local #f))
+(define cell.2$3 (unsafe-make-place-local #f))
 (define sandman-set-background-sleep!
   (lambda (sleep_0 fd_0)
     (begin
       (unsafe-place-local-set! cell.1$12 sleep_0)
-      (unsafe-place-local-set! cell.2$2 fd_0))))
+      (unsafe-place-local-set! cell.2$3 fd_0))))
 (define effect_2180
   (begin
     (void
@@ -3739,7 +3780,7 @@
                                     (if sleep-secs_0 sleep-secs_0 0.0)
                                     ps_0
                                     app_1
-                                    (unsafe-place-local-ref cell.2$2))))
+                                    (unsafe-place-local-ref cell.2$3))))
                                (|#%app| (unsafe-place-local-ref cell.1$12))
                                (|#%app|
                                 rktio_end_sleep
@@ -10394,7 +10435,7 @@
              temp7_1
              'stderr)))))))
 (define cell.1$11 (unsafe-make-place-local (make-stdin)))
-(define cell.2$1 (unsafe-make-place-local (make-stdout)))
+(define cell.2$2 (unsafe-make-place-local (make-stdout)))
 (define cell.3 (unsafe-make-place-local (make-stderr)))
 (define 1/current-input-port
   (make-parameter
@@ -10408,7 +10449,7 @@
    'current-input-port))
 (define 1/current-output-port
   (make-parameter
-   (unsafe-place-local-ref cell.2$1)
+   (unsafe-place-local-ref cell.2$2)
    (lambda (v_0)
      (begin
        (if (1/output-port? v_0)
@@ -10435,7 +10476,7 @@
          (open-input-fd.1 cust_0 unsafe-undefined in-fd_0 temp12_0)))
       (1/current-input-port (unsafe-place-local-ref cell.1$11))
       (unsafe-place-local-set!
-       cell.2$1
+       cell.2$2
        (let ((temp15_0 "stdout"))
          (let ((temp18_0
                 (|#%app|
@@ -10451,7 +10492,7 @@
               plumber_0
               out-fd_0
               temp15_1)))))
-      (1/current-output-port (unsafe-place-local-ref cell.2$1))
+      (1/current-output-port (unsafe-place-local-ref cell.2$2))
       (unsafe-place-local-set!
        cell.3
        (let ((temp20_0 "srderr"))
@@ -12967,8 +13008,8 @@
   (lambda (in_0)
     (if (eq? in_0 (unsafe-place-local-ref cell.1$11))
       (begin
-        (if (1/terminal-port? (unsafe-place-local-ref cell.2$1))
-          (1/flush-output (unsafe-place-local-ref cell.2$1))
+        (if (1/terminal-port? (unsafe-place-local-ref cell.2$2))
+          (1/flush-output (unsafe-place-local-ref cell.2$2))
           (void))
         (if (1/terminal-port? (unsafe-place-local-ref cell.3))
           (1/flush-output (unsafe-place-local-ref cell.3))
@@ -15899,6 +15940,7 @@
        (if v_0 (string->immutable-string v_0) #f)))
    'current-locale))
 (define cell.1$10 (unsafe-make-place-local #f))
+(define cell.2$1 (unsafe-make-place-local #f))
 (define sync-locale!
   (lambda ()
     (let ((loc_0 (1/current-locale)))
@@ -15909,6 +15951,7 @@
         (void)
         (begin
           (unsafe-place-local-set! cell.1$10 (1/current-locale))
+          (unsafe-place-local-set! cell.2$1 #f)
           (let ((app_0 (unsafe-place-local-ref cell.1)))
             (|#%app|
              rktio_set_locale
@@ -15966,6 +16009,48 @@
             (begin0
               (|#%app| rktio_to_bytes e_0)
               (|#%app| rktio_free e_0))))))))
+(define locale-known-encoding
+  (lambda ()
+    (if (locale-encoding-is-utf-8?)
+      'utf-8
+      (let ((loc_0 (1/current-locale)))
+        (let ((l+e_0 (unsafe-place-local-ref cell.2$1)))
+          (if (if l+e_0 (equal? (car l+e_0) loc_0) #f)
+            (cdr l+e_0)
+            (begin
+              (start-rktio)
+              (begin0
+                (begin
+                  (sync-locale!)
+                  (let ((e_0
+                         (|#%app|
+                          rktio_locale_encoding
+                          (unsafe-place-local-ref cell.1))))
+                    (let ((enc_0
+                           (if (vector? e_0)
+                             'other
+                             (let ((bstr_0 (|#%app| rktio_to_bytes e_0)))
+                               (begin
+                                 (|#%app| rktio_free e_0)
+                                 (if (member
+                                      bstr_0
+                                      '(#vu8(85 84 70 45 56)
+                                        #vu8(117 116 102 45 56)
+                                        #vu8(85 84 70 56)
+                                        #vu8(117 116 102 56)))
+                                   'utf-8
+                                   (if (member
+                                        bstr_0
+                                        '(#vu8(65 78 83 73 95 88 51 46 52 45 49 57 54 56)
+                                          #vu8(85 83 45 65 83 67 73 73)))
+                                     'ascii
+                                     'other)))))))
+                      (begin
+                        (unsafe-place-local-set!
+                         cell.2$1
+                         (cons (unsafe-place-local-ref cell.1$10) enc_0))
+                        enc_0))))
+                (end-rktio)))))))))
 (define 1/locale-string-encoding
   (|#%name|
    locale-string-encoding
@@ -17799,6 +17884,34 @@
   (lambda (c_0 enc_0) (cache-save! c_0 enc_0 cache-to_3068 set-cache-to2!)))
 (define bytes-close-converter/cached-from
   (lambda (c_0 enc_0) (cache-save! c_0 enc_0 cache-from set-cache-from!)))
+(define ascii-string?
+  (lambda (str_0 start_0 end_0)
+    (letrec*
+     ((loop_0
+       (|#%name|
+        loop
+        (lambda (i_0)
+          (let ((or-part_0 (fx= i_0 end_0)))
+            (if or-part_0
+              or-part_0
+              (if (char<? (string-ref str_0 i_0) '#\x80)
+                (loop_0 (fx+ i_0 1))
+                #f)))))))
+     (loop_0 start_0))))
+(define ascii-bytes?
+  (lambda (bstr_0 start_0 end_0)
+    (letrec*
+     ((loop_0
+       (|#%name|
+        loop
+        (lambda (i_0)
+          (let ((or-part_0 (fx= i_0 end_0)))
+            (if or-part_0
+              or-part_0
+              (if (fx< (unsafe-bytes-ref bstr_0 i_0) 128)
+                (loop_0 (fx+ i_0 1))
+                #f)))))))
+     (loop_0 start_0))))
 (define 1/string->bytes/locale
   (let ((string->bytes/locale_0
          (|#%name|
@@ -17840,7 +17953,13 @@
                  end_0
                  (string-length str4_0)
                  str4_0)
-                (if (locale-encoding-is-utf-8?)
+                (if (let ((enc_0 (locale-known-encoding)))
+                      (let ((or-part_0 (eq? enc_0 'utf-8)))
+                        (if or-part_0
+                          or-part_0
+                          (if (eq? enc_0 'ascii)
+                            (ascii-string? str4_0 start2_0 end_0)
+                            #f))))
                   (1/string->bytes/utf-8 str4_0 err-byte1_0 start2_0 end_0)
                   (let ((c_0 #f))
                     (let ((enc_0 (1/locale-string-encoding)))
@@ -17947,7 +18066,15 @@
                  end_0
                  (unsafe-bytes-length in-bstr8_0)
                  in-bstr8_0)
-                (if (locale-encoding-is-utf-8?)
+                (if (let ((or-part_0 (locale-encoding-is-utf-8?)))
+                      (if or-part_0
+                        or-part_0
+                        (let ((tmp_0 (locale-known-encoding)))
+                          (if (eq? tmp_0 'utf-8)
+                            (1/bytes-utf-8-length in-bstr8_0 #f start6_0 end_0)
+                            (if (eq? tmp_0 'ascii)
+                              (ascii-bytes? in-bstr8_0 start6_0 end_0)
+                              #f)))))
                   (1/bytes->string/utf-8 in-bstr8_0 err-char5_0 start6_0 end_0)
                   (let ((c_0 #f))
                     (let ((enc_0 (1/locale-string-encoding)))
@@ -17962,10 +18089,10 @@
                              (lambda (pos_0)
                                (call-with-values
                                 (lambda ()
-                                  (1/bytes-convert c_0 in-bstr8_0 pos_0))
+                                  (1/bytes-convert c_0 in-bstr8_0 pos_0 end_0))
                                 (lambda (bstr_0 in-used_0 status_0)
                                   (if (eq? status_0 'complete)
-                                    (if (eqv? pos_0 0)
+                                    (if (eqv? pos_0 start6_0)
                                       (1/bytes->string/utf-8 bstr_0)
                                       (list bstr_0))
                                     (if (not err-char5_0)
@@ -17978,14 +18105,14 @@
                                              (1/string->bytes/utf-8
                                               (string err-char5_0))))
                                         (if (eq? status_0 'aborts)
-                                          (if (eqv? pos_0 0)
+                                          (if (eqv? pos_0 start6_0)
                                             (1/bytes->string/utf-8
                                              (bytes-append bstr_0 err-bstr_0))
                                             (list bstr_0 err-bstr_0))
                                           (let ((r_0
                                                  (loop_0
                                                   (+ pos_0 in-used_0 1))))
-                                            (if (eqv? pos_0 0)
+                                            (if (eqv? pos_0 start6_0)
                                               (1/bytes->string/utf-8
                                                (apply-bytes-append
                                                 0
@@ -17997,7 +18124,7 @@
                                                (cons
                                                 err-bstr_0
                                                 r_0))))))))))))))
-                          (loop_0 0)))
+                          (loop_0 start6_0)))
                        (lambda ()
                          (let ((c_1 c_0))
                            (cache-save!
