@@ -1,0 +1,22 @@
+#lang racket/base
+;; Issue 383: opt/c could not be used on predicate/c or (-> any/c boolean?) in a module.
+(require racket/contract "check.rkt")
+(define-syntax-rule (is what e want) (check-equal what (raised (lambda () e)) (list want)))
+(define-syntax-rule (refused what e rx) (check what (let ([m (raised (lambda () e))]) (and (string? m) (regexp-match? rx m)))))
+;; compiles and runs a module; the last expression is the result
+(define (module-result . body)
+  (parameterize ([current-namespace (make-base-namespace)])
+    (raised (lambda () (eval `(module m racket (provide result) ,@body)) (dynamic-require (quote (quote m)) (quote result))))))
+(define (uses ctc . more)
+  (module-result `(define c (opt/c ,ctc)) `(define (on v) (contract c v 'pos 'neg)) `(define result (list ,@more))))
+(define-syntax-rule (mod what got want) (check-equal what got (list want)))
+(mod "(-> any/c boolean?), a good function" (uses '(-> any/c boolean?) '((on even?) 2)) '(#t))
+(mod "predicate/c, a good function" (uses 'predicate/c '((on even?) 2)) '(#t))
+(mod "in or/c" (uses '(or/c (-> any/c boolean?) integer?) '((on even?) 2) '(on 5)) '(#t 5))
+(mod "neither is flat" (uses 'predicate/c '(flat-contract? c) '(chaperone-contract? c)) '(#f #t))
+(mod "or/c of it is not flat" (uses '(or/c predicate/c #f) '(flat-contract? c)) '(#f))
+(define (bad ctc) (let ([m (uses ctc '((on (lambda (x) 5)) 1))]) (and (string? m) (regexp-match? #rx"boolean[?]" m) (regexp-match? #rx"blaming: pos" m))))
+(check "a result that is no boolean is refused, ->" (bad '(-> any/c boolean?)))
+(check "a result that is no boolean is refused, predicate/c" (bad 'predicate/c))
+(check "a result that is no boolean is refused, in or/c" (bad '(or/c predicate/c #f)))
+(finish)
