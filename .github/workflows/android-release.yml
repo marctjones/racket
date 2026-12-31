@@ -28,7 +28,7 @@ jobs:
           B=racket/src/build/cs/c; K=racket-9.4-android-${{ matrix.cpu }}; mkdir -p $K/{lib,include,boot,licenses}
           cp racket/lib/libracketcs.a racket/lib/system.rktd $K/lib/; cp racket/include/{chezscheme,racketcs,racketcsboot}.h $K/include/
           for f in petite scheme racket; do cp $B/$f-v.boot $K/boot/$f.boot; done
-          cp -R racket/collects racket/etc $K/
+          cp -a racket/collects racket/etc $K/
           cp our-patches/android/README.md $K/
           cp LICENSE.txt $K/licenses/; cp racket/src/LICENSE-{MIT,APACHE}.txt $K/licenses/
           for f in LICENSE NOTICE zlib/LICENSE zlib/README lz4/lib/LICENSE; do [ -f racket/src/ChezScheme/$f ] && cp racket/src/ChezScheme/$f $K/licenses/ChezScheme-$(echo $f | tr / -); done; ls $K/licenses
@@ -36,8 +36,9 @@ jobs:
           sh r.sh --in-place --dest $PWD/official > /dev/null; official/bin/racket --version
           mkdir -p mod hostzo && cp our-patches/mobile-trial/embed.rkt mod/
           if [ ${{ matrix.mach }} = tarm64le ]; then
-            ls -l $B/*xpatch*; mkdir $K/cross; cp $B/{compile,library}-xpatch.tarm64le $K/cross/
-            official/bin/racket -MCR $PWD/hostzo: --cross-compiler tarm64le $PWD/$K/cross -X $K/collects -G $K/etc -l racket/base -l compiler/cm -e '(managed-compile-zo "mod/embed.rkt")'
+            ls -l $B/*xpatch*; mkdir $K/cross; cp our-patches/android/cross-setup.sh $K/cross/; cp $B/{compile,library}-xpatch.tarm64le $K/cross/
+            sh our-patches/android/cross-setup.sh $PWD/official $PWD/$K $PWD/hostzo
+            official/bin/racket -MCR $PWD/hostzo: --cross-compiler tarm64le $PWD/$K/cross -X $PWD/$K/collects -G $PWD/$K/etc -l racket/base -l compiler/cm -e '(managed-compile-zo "mod/embed.rkt")'
           else official/bin/racket -l racket/base -l compiler/cm -e '(managed-compile-zo "mod/embed.rkt")'; fi
           ls -l mod/compiled; head -c 40 mod/compiled/embed_rkt.zo | strings; head -c 40 mod/compiled/embed_rkt.zo | grep -aq ${{ matrix.mach }}
           T=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin

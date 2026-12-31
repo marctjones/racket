@@ -17,9 +17,12 @@ An example is `our-patches/mobile-trial/embed.c` in the repository.
 ## Compile your modules on x86_64 Linux
 
 Use Racket CS 9.4. For x86_64 Android, `raco make` makes the right files, since Android uses the same machine code as Linux.
-For arm64, keep the host's own files apart, so that the two don't mix (run it in this folder; `HOSTZO` is an empty folder of yours, as a full path):
+For arm64, the host's Racket needs its own compiled copy of these libraries, in a folder that you choose (`HOSTZO`). Make it once, then compile.
+All paths are full paths, `RACKET` is where Racket 9.4 is installed in place (minimal Racket is enough) and `KIT` is this folder:
 
-    racket -MCR HOSTZO: --cross-compiler tarm64le cross -X collects -G etc -l racket/base -l compiler/cm -e '(managed-compile-zo "program.rkt")'
+    sh KIT/cross/cross-setup.sh RACKET KIT HOSTZO
+    RACKET/bin/racket -MCR HOSTZO: --cross-compiler tarm64le KIT/cross -X KIT/collects -G KIT/etc \
+      -l racket/base -l compiler/cm -e '(managed-compile-zo "program.rkt")'
 
 ## Know before you start
 
