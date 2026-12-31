@@ -1,5 +1,6 @@
 #lang racket/base
-;; Test for PLT_FFI_LIB_REDIRECT and for a missing absolute path that is looked for by its base name.
+;; Test for PLT_FFI_LIB_REDIRECT, and for a missing absolute path that is looked for by its base name
+;; when the variable lists a folder.
 ;; Run by run.sh:  racket ffi-redirect.rkt <mode>
 (require ffi/unsafe)
 (define mode (vector-ref (current-command-line-arguments) 0))
@@ -9,8 +10,8 @@
     (= 42 ((get-ffi-obj "our_patches_stub" (ffi-lib name) (_fun -> _int))))))
 (define ok?
   (case mode
-    [("none") (not (stub? gone))]
-    [("dirs") (stub? gone)]
+    [("none" "library-folder") (not (stub? gone))]
+    [("dirs" "library-folder-on") (stub? gone)]
     [("map") (and (stub? "libnothere") (stub? gone))]
     [("existing") (stub? "libm")]
     [else (error "unknown mode" mode)]))

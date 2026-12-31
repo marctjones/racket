@@ -1,0 +1,5 @@
+#hash((name . "waiting for a Windows handle takes its input away")
+      (before . plain)
+      (tests . (("tests/windows/faults.rkt" "12")))
+      (timings . ())
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

@@ -1,0 +1,20 @@
+#lang racket/base
+;; Measures what the patch for issue 13 changed: tcp-accept. For before-after.rkt.
+(require racket/tcp)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define l (tcp-listen 0 100 #t "127.0.0.1"))
+(define-values (a port b c) (tcp-addresses l #t))
+(define (once)
+  (define-values (i o) (tcp-connect "127.0.0.1" port))
+  (define-values (i2 o2) (tcp-accept l))
+  (close-input-port i) (close-output-port o)
+  (close-input-port i2) (close-output-port o2))
+(measure "connect, accept and close" 300 (once))

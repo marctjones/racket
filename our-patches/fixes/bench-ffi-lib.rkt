@@ -1,0 +1,15 @@
+#lang racket/base
+;; Measures `ffi-lib`, for the ffi-lib patch and issue 96. For before-after.rkt.
+(require ffi/unsafe)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tus\n" name (/ (* 1e3 (- (current-inexact-milliseconds) t)) n))))
+(define present (case (system-type) [(macosx) "libSystem"] [(windows) "msvcrt"] [else "libm"]))
+(measure "a library that is there" 20000 (ffi-lib present '("6" #f)))
+(measure "a missing library" 10000 (ffi-lib "libnosuchthing" #:fail void))
+(measure "a missing absolute path" 10000 (ffi-lib "/nonexistent/libnosuchthing.so" #:fail void))
