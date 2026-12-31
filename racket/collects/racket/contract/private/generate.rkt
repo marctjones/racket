@@ -158,7 +158,7 @@
                        (procedure-arity-includes? _fail 1))))
     (raise-argument-error 'contract-random-generate
                           (format "~s" '(or/c #f (-> any) (-> boolean? any)))
-                          3
+                          2
                           ctc fuel _fail))
   (define fail
     (cond

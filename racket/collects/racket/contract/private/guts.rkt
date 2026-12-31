@@ -273,10 +273,11 @@
              [i (in-naturals)])
     (define ctc (coerce-contract/f x))
     (unless (flat-contract-struct? ctc)
-      (raise-argument-error name
-                            "flat-contract?"
-                            i 
-                            xs))
+      (apply raise-argument-error
+             name
+             "flat-contract?"
+             i
+             xs))
     ctc))
 
 ;; coerce-chaperone-contract : symbol any/c -> contract
@@ -642,6 +643,7 @@
      (or (and (=-contract? that)
               (= this-val (=-contract-val that)))
          (and (between/c-s? that)
+              (real? this-val)
               (<= (between/c-s-low that) this-val (between/c-s-high that)))
          (and (predicate-contract? that)
               (predicate-contract-sane? that)

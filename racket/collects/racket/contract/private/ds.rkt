@@ -308,7 +308,7 @@ it around flattened out.
                    (wrap-get struct (+ i 1)))]
               [else
                (raise-argument-error selector-name
-                                     'name
+                                     (format "~a?" 'name)
                                      struct)]))
           
           (define (lazy-contract-name ctc)

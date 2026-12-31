@@ -165,15 +165,15 @@
                                 (list #'kwd))]
            [(#:flat)
             (raise-syntax-error 'recursive-contract
-                                "#:impersonator keyword must appear right after the expression"
+                                "#:flat keyword must appear right after the expression"
                                 stx
                                 (list #'kwd))]
            [else
             (raise-syntax-error 
              'recursive-contract
-             "type must be one of #:impersonator, #:chaperone, or #:flat"
+             "unknown keyword, expected #:list-contract? or #:extra-delay"
              stx
-             type)])]))
+             #'kwd)])]))
     #`(#,maker '#,stx
                (λ () #,arg)
                '#,(syntax-local-infer-name stx)

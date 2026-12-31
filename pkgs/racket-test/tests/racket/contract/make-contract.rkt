@@ -3,6 +3,53 @@
 (require "test-util.rkt")
 
 (parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/class 'racket/contract
+                                               'racket/contract/combinator)])
+  (ctest #f contract-stronger? 1+2i (between/c 0 5))
+  (ctest #f contract-stronger? 1+2i real?)
+  (define (says rx) (λ (x) (regexp-match? rx (exn-message x))))
+  (contract-error-test
+   'coerce-flat-contracts-message
+   '(coerce-flat-contracts 'me (list integer? (-> integer? integer?)))
+   (says #rx"^me: contract violation"))
+  (contract-error-test
+   'contract-random-generate-message
+   '(contract-random-generate integer? 5 'bad)
+   (says #rx"^contract-random-generate: contract violation"))
+  (contract-error-test
+   'class-unseal-message
+   '(class-unseal object% "key" void)
+   (says #rx"^class-unseal: contract violation"))
+  (contract-error-test
+   'define-contract-struct-selector-message
+   '(begin (eval '(define-contract-struct faults-kons (hd tl))) (eval '(faults-kons-hd 5)))
+   (says #rx"^faults-kons-hd: contract violation\n  expected: faults-kons[?]"))
+  (contract-error-test
+   'raise-blame-error-bad-list
+   '(contract (make-contract #:late-neg-projection
+                             (λ (b) (λ (v n) (raise-blame-error b v #:missing-party n '(expected: 5 "x")))))
+              1 'pos 'neg)
+   (says #rx"^raise-blame-error: contract violation"))
+  (contract-error-test
+   'method-arity-message
+   '(contract (object/c [m (->m integer? any)])
+              (new (class object% (super-new) (define/public (m) 1))) 'pos 'neg)
+   (says #rx"accepts: 0 "))
+  (contract-error-test
+   'recursive-contract-late-flat
+   '(eval '(recursive-contract integer? #:list-contract? #:flat))
+   (says #rx"#:flat keyword must appear"))
+  (test/spec-passed/result
+   'contract-exercise-->i-keywords
+   '(let ([called #f])
+      (contract-exercise
+       (contract (->i ([x integer?] #:b [b integer?] #:a [a string?]) [r integer?])
+                 (λ (x #:b b #:a a) (set! called (and (integer? b) (string? a))) 1)
+                 'pos 'neg))
+      called)
+   #t))
+
+(parameterize ([current-contract-namespace
                 (make-basic-contract-namespace 'racket/contract 
                                                'racket/contract/private/blame)])
 (contract-eval

@@ -68,7 +68,7 @@
                                         " and arbitrarily many more"
                                         "")
                                     val
-                                    (arity-as-string val)))))))
+                                    (arity-as-string val method?)))))))
 
     (define (should-have-supplied kwd)
       (escape
@@ -185,7 +185,7 @@
                [(arity-at-least? v)
                 (list
                  (format "~a, or arbitrarily many more ~aarguments" 
-                         (arity-at-least-value (adjust v))
+                         (adjust (arity-at-least-value v))
                          normal-str))]
                [else
                 (list (format "or ~a ~aarguments" (adjust v) normal-str))])]

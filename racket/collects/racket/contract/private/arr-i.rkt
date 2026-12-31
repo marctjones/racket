@@ -127,14 +127,15 @@
                                #:when (and (not (->i-arg-optional? arg-ctc))
                                            (not (->i-arg-kwd arg-ctc))))
                       (contract-random-generate/choose (->i-arg-contract arg-ctc) fuel)))
-       (define kwd-gens (for/list ([arg-ctc (in-list (->i-arg-ctcs ctc))]
-                                   #:when (and (not (->i-arg-optional? arg-ctc))
-                                               (->i-arg-kwd arg-ctc)))
+       (define kwd-arg-ctcs (sort (for/list ([arg-ctc (in-list (->i-arg-ctcs ctc))]
+                                             #:when (and (not (->i-arg-optional? arg-ctc))
+                                                         (->i-arg-kwd arg-ctc)))
+                                    arg-ctc)
+                                  keyword<?
+                                  #:key ->i-arg-kwd))
+       (define kwd-gens (for/list ([arg-ctc (in-list kwd-arg-ctcs)])
                           (contract-random-generate/choose (->i-arg-contract arg-ctc) fuel)))
-       (define dom-kwds (for/list ([arg-ctc (in-list (->i-arg-ctcs ctc))]
-                                   #:when (and (not (->i-arg-optional? arg-ctc))
-                                               (->i-arg-kwd arg-ctc)))
-                          (->i-arg-kwd arg-ctc)))
+       (define dom-kwds (map ->i-arg-kwd kwd-arg-ctcs))
        (define rng-ctcs (map cdr (->i-rng-ctcs ctc)))
        (define rng-exers
          (and rng-ctcs
@@ -143,7 +144,8 @@
                   ((contract-struct-exercise rng-ctc) fuel))
                 exer)))
        (cond
-         [(andmap values gens)
+         [(and (andmap values gens)
+               (andmap values kwd-gens))
           (define env (contract-random-generate-get-current-environment))
           (values (λ (f)
                     (call-with-values

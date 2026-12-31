@@ -356,12 +356,12 @@
      raw-blame x fmt args))
   (unless (or (string? fmt)
               (and (list? fmt)
-                   (ormap (λ (x) (or (symbol? x) (string? x)))
+                   (andmap (λ (x) (or (symbol? x) (string? x)))
                           fmt)))
     (apply
      raise-argument-error
      'raise-blame-error
-     (format "~s" '(or/c string? (list/c (or/c string? symbol?))))
+     (format "~s" '(or/c string? (listof (or/c string? symbol?))))
      2
      raw-blame x fmt args))
   

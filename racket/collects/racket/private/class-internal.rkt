@@ -2957,9 +2957,9 @@ An example
 
 (define (class-unseal cls sym wrong-key-proc)
   (unless (class? cls)
-    (raise-argument-error 'class-seal "class?" cls))
+    (raise-argument-error 'class-unseal "class?" cls))
   (unless (symbol? sym)
-    (raise-argument-error 'class-seal "symbol?" seal-sym))
+    (raise-argument-error 'class-unseal "symbol?" sym))
 
   (define old-seals (and (has-seals? cls) (get-seals cls)))
   (define has-seal-with-sym?
