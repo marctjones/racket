@@ -163,6 +163,7 @@
 (define-constant RKTIO_ERROR_CONVERT_PREMATURE_END 30)
 (define-constant RKTIO_ERROR_CONVERT_OTHER 31)
 (define-constant RKTIO_ERROR_DLL 32)
+(define-constant RKTIO_ERROR_SAME_FILE 33)
 (define-type rktio_ok_t int)
 (define-type rktio_tri_t int)
 (define-type rktio_bool_t int)
