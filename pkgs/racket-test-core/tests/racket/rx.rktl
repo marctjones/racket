@@ -2239,6 +2239,20 @@
 (test #t regexp-match? #px"^\\p{C}$" "\uE000")
 (test #t regexp-match? #px"^\\p{Co}$" "\uE000")
 
+;; Strings of 64 characters or more are converted to bytes in pieces;
+;; check matches near the ends of pieces
+
+(for* ([n (in-list '(60 63 64 65 127 128 129 191 192 193 448 960 4095 4096 4097 9000))]
+       [pre (in-list (list "" "\u03BB" "\U1F600"))])
+  (define s (string-append pre (make-string n #\a) "\u03BBz" (make-string 70 #\b)))
+  (define at (+ (string-length pre) n))
+  (test (list (cons at (+ at 2))) regexp-match-positions #rx"\u03BBz" s)
+  (test (list (cons at (+ at 1))) regexp-match-positions #px"\\p{Ll}(?=z)" s)
+  (test (list (cons at (+ at 2))) regexp-match-positions #rx"(?<=a)\u03BBz|^\u03BBz" s 0)
+  (test (list (cons (+ at 2) (+ at 72))) regexp-match-positions #rx"b+$" s)
+  (test #f regexp-match-positions #rx"z" s 0 at)
+  (test (string-append pre (make-string n #\a) "-" (make-string 70 #\b)) regexp-replace #rx"\u03BBz" s "-"))
+
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (report-errs)

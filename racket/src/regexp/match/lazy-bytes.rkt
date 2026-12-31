@@ -5,6 +5,7 @@
 ;; long character string.
 
 (provide make-lazy-bytes
+         make-string-source
          lazy-bytes-before-end?
          lazy-bytes-ref
          lazy-bytes-bstr
@@ -14,7 +15,7 @@
 
 (struct lazy-bytes ([bstr #:mutable] ; buffered bytes
                     [end #:mutable]  ; number of available bytes --- plus discarded bytes
-                    in               ; input port
+                    in               ; input port or `string-source`
                     skip-amt         ; offset into the port; 0 if `(not peek?)`
                     prefix-len       ; length of prefix (not from port)
                     peek?            ; peeking mode
@@ -26,6 +27,17 @@
                     [discarded-count #:mutable] ; bytes discarded, if not `peek?`
                     max-peek)        ; maximum number of bytes to peek or #f
   #:authentic)
+
+;; Reading from a string directly is much faster than making a port for
+;; it, which matters when a loop finds many matches in a long string
+(struct string-source (str
+                       [pos #:mutable]   ; next character to convert
+                       end
+                       [chunk #:mutable]) ; how many characters to convert next
+  #:authentic)
+
+(define (make-string-source str start end)
+  (string-source str start end 64))
 
 (define (make-lazy-bytes in skip-amt prefix
                          peek? immediate-only? progress-evt
@@ -100,6 +112,31 @@
     (define bstr (lazy-bytes-bstr s))
     (cond
      [(lazy-bytes-failed? s) #f]
+     [(string-source? (lazy-bytes-in s))
+      (define src (lazy-bytes-in s))
+      (define pos (string-source-pos src))
+      (define end (string-source-end src))
+      (cond
+        [(= pos end) #f]
+        [else
+         (define chunk (string-source-chunk src))
+         (define new-pos (min end (+ pos chunk)))
+         (define new-bstr (string->bytes/utf-8 (string-source-str src) 0 pos new-pos))
+         (define new-len (+ len (bytes-length new-bstr)))
+         (cond
+           [(eqv? len 0)
+            (set-lazy-bytes-bstr! s new-bstr)]
+           [(new-len . <= . (bytes-length bstr))
+            (bytes-copy! bstr len new-bstr)]
+           [else
+            (define bstr2 (make-bytes (max new-len (* 2 (bytes-length bstr)))))
+            (bytes-copy! bstr2 0 bstr 0 len)
+            (bytes-copy! bstr2 len new-bstr)
+            (set-lazy-bytes-bstr! s bstr2)])
+         (set-string-source-pos! src new-pos)
+         (set-string-source-chunk! src (min 4096 (* 2 chunk)))
+         (set-lazy-bytes-end! s (+ new-len discarded-count))
+         #t])]
      [(len . < . (bytes-length bstr))
       ;; Room in current byte string
       (define n ((if (lazy-bytes-immediate-only? s)
