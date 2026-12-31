@@ -211,7 +211,7 @@
 (define (read-byte/not-eof in)
   (define b (read-byte in))
   (when (eof-object? b)
-    (error 'inflate "unexpected end-of-file\n  stream: ~e" in))
+    (error 'inflate "unexpected EOF\n  stream: ~e" in))
   b)
 
 (define (inflate input-port output-port)
@@ -269,6 +269,7 @@
   (define buf-max 0) ; number of bytes in buffer
   (define buf-pos 0) ; index into buffer = number of used peeked bytes
   (define hit-eof? #f)
+  (define pad-bits 0) ; number of bits added to the bit buffer after the end of the input
 
   (define bb 0) ; /* bit buffer */
   (define bk 0) ; /* bits in bit buffer */
@@ -292,7 +293,9 @@
             (cond
               [(eof-object? got)
                (set! hit-eof? #t)
-               ;; Treat an EOF as a -1 "byte":
+               ;; Treat an EOF as a -1 "byte", since decoding looks ahead;
+               ;; `check-eof` detects when such a byte is used
+               (set! pad-bits (+ pad-bits 8))
                (bytes-set! buffer buf-pos 255)
                (set! buf-max (add1 buf-pos))]
               [(fixnum? got)
@@ -308,6 +311,11 @@
           (set! bb (+ bb (arithmetic-shift v bk)))
           (set! bk (+ bk 8))
           (NEEDBITS n))))
+  ;; To be called after consuming bits when `hit-eof?`: bits that were
+  ;; added after the end of the input must still be in the bit buffer
+  (define (check-eof)
+    (when (< bk pad-bits)
+      (error 'inflate "unexpected EOF\n  stream: ~e" input-port)))
   (define (DUMPBITS n)
     (set! bb (arithmetic-shift bb (- n)))
     (set! bk (- bk n)))
@@ -625,6 +633,7 @@
 	    (begin ; /* it's an EOB or a length */
 	      ; /* exit if end of block */
 	      (when (= e 15)
+		(when hit-eof? (check-eof))
 		(return #t))
 	      
 	      ; /* get length of block to copy */
@@ -665,8 +674,8 @@
 		(check-flush)
 		(unless (zero? n)
 		  (loop)))))
-        (unless hit-eof?
-          (loop)))))
+        (when hit-eof? (check-eof))
+        (loop))))
   
   (define (inflate_stored)
     ; /* "decompress" an inflated type 0 (stored) block. */
@@ -685,6 +694,7 @@
 	  (error 'inflate "error in compressed data")
 	  (return #f)) ; /* error in compressed data */
 	(DUMPBITS 16)
+	(when hit-eof? (check-eof))
 	
 	; /* read and output the compressed data */
 	(let loop ([n n])
@@ -694,6 +704,7 @@
 	    (set! wp (add1 wp))
 	    (check-flush)
 	    (DUMPBITS 8)
+	    (when hit-eof? (check-eof))
 	    (loop (sub1 n))))
 	
 	#t)))
@@ -829,6 +840,7 @@
     
     ; /* read in block type */
     (define t (bitwise-and (GETBITS 2) 3))
+    (when hit-eof? (check-eof))
 
     (values e-result
 	    (case t
