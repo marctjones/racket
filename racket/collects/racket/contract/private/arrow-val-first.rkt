@@ -1460,10 +1460,11 @@ plus1 arg list construction: build-plus-one-arity-function/real
                  (let loop ([args args]
                             [projs mandatory+optional-dom-projs])
                    (cond
-                     [(and (null? projs) (null? args)) '()]
+                     [(null? args)
+                      ;; optional arguments may be missing
+                      (if rest-proj (rest-proj '() neg-party) '())]
                      [(null? projs)
                       (rest-proj args neg-party)]
-                     [(null? args) (error 'cant-happen::dynamic->*)]
                      [else (cons ((car projs) (car args) neg-party)
                                  (loop (cdr args) (cdr projs)))])))
                (define (result-checker . results)

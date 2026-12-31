@@ -633,6 +633,35 @@
       (void)))
 
   (test/spec-passed/result
+   'dynamic->*11
+   '((contract (dynamic->* #:mandatory-domain-contracts (list integer?)
+                           #:optional-domain-contracts (list integer?)
+                           #:range-contracts #f)
+               (λ (x [y 2]) (list x y)) 'pos 'neg)
+     1)
+   '(1 2))
+
+  (test/spec-passed/result
+   'dynamic->*12
+   '((contract (dynamic->* #:mandatory-domain-contracts (list integer?)
+                           #:optional-domain-contracts (list integer? integer?)
+                           #:optional-keywords '(#:k)
+                           #:optional-keyword-contracts (list integer?)
+                           #:rest-contract (listof integer?)
+                           #:range-contracts #f)
+               (λ (x [y 2] [z 3] #:k [k 4] . r) (list x y z k r)) 'pos 'neg)
+     1 #:k 5)
+   '(1 2 3 5 ()))
+
+  (test/neg-blame
+   'dynamic->*13
+   '((contract (dynamic->* #:mandatory-domain-contracts (list integer?)
+                           #:rest-contract (non-empty-listof integer?)
+                           #:range-contracts #f)
+               (λ (x . r) r) 'pos 'neg)
+     1))
+
+  (test/spec-passed/result
    '->-order-of-evaluation1
    '(let ([l '()])
       (-> (begin (set! l (cons 1 l)) #f)
