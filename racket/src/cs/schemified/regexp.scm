@@ -345,6 +345,26 @@
 (define check-list
   (lambda (l_0)
     (if (list? l_0) (void) (raise-argument-error$1 'in-list "list?" l_0))))
+(define any-hash-iterate-first
+  (lambda (ht_0)
+    (if (immutable? ht_0)
+      (unsafe-immutable-hash-iterate-first ht_0)
+      (hash-iterate-first ht_0))))
+(define any-hash-iterate-next
+  (lambda (ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-next ht_0 i_0)
+      (unsafe-immutable-hash-iterate-next ht_0 i_0))))
+(define any-hash-iterate-key
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0 bad-v_0)))))
 (define check-in-hash-keys
   (lambda (ht_0)
     (if (hash? ht_0)
@@ -3157,14 +3177,14 @@
                        for-loop
                        (lambda (i_0)
                          (if i_0
-                           (let ((n_0 (hash-iterate-key ht_0 i_0)))
+                           (let ((n_0 (any-hash-iterate-key ht_0 i_0)))
                              (begin
                                (if (positive? (hash-ref group-sizes_0 n_0 0))
                                  (void)
                                  (might-be-empty-error_0))
-                               (for-loop_0 (hash-iterate-next ht_0 i_0))))
+                               (for-loop_0 (any-hash-iterate-next ht_0 i_0))))
                            (values))))))
-                    (for-loop_0 (hash-iterate-first ht_0))))
+                    (for-loop_0 (any-hash-iterate-first ht_0))))
                  (void)
                  max-lookbehind_0)))))))))
 (define merge-depends-sizes
@@ -3179,13 +3199,13 @@
             for-loop
             (lambda (ht2_1 i_0)
               (if i_0
-                (let ((k_0 (hash-iterate-key ht1_0 i_0)))
+                (let ((k_0 (any-hash-iterate-key ht1_0 i_0)))
                   (let ((ht2_2
                          (let ((ht2_2 (hash-set ht2_1 k_0 #t)))
                            (values ht2_2))))
-                    (for-loop_0 ht2_2 (hash-iterate-next ht1_0 i_0))))
+                    (for-loop_0 ht2_2 (any-hash-iterate-next ht1_0 i_0))))
                 ht2_1)))))
-         (for-loop_0 ht2_0 (hash-iterate-first ht1_0)))))))
+         (for-loop_0 ht2_0 (any-hash-iterate-first ht1_0)))))))
 (define convert
   (lambda (rx_0)
     (if (eq? rx_0 'any)

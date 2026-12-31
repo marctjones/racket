@@ -1986,6 +1986,36 @@
 (define check-list
   (lambda (l_0)
     (if (list? l_0) (void) (raise-argument-error$1 'in-list "list?" l_0))))
+(define any-hash-iterate-first
+  (lambda (ht_0)
+    (if (immutable? ht_0)
+      (unsafe-immutable-hash-iterate-first ht_0)
+      (hash-iterate-first ht_0))))
+(define any-hash-iterate-next
+  (lambda (ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-next ht_0 i_0)
+      (unsafe-immutable-hash-iterate-next ht_0 i_0))))
+(define any-hash-iterate-key
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0 bad-v_0)))))
+(define any-hash-iterate-key+value
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0 bad-v_0)))))
 (define check-in-hash
   (lambda (ht_0)
     (if (hash? ht_0) (void) (raise-argument-error$1 'in-hash "hash?" ht_0))))
@@ -21249,14 +21279,16 @@
                             for-loop
                             (lambda (fuel_3 i_0)
                               (if i_0
-                                (let ((k_0 (hash-iterate-key v_1 i_0 #f)))
+                                (let ((k_0 (any-hash-iterate-key v_1 i_0 #f)))
                                   (let ((next-k-proc_0
                                          (|#%name|
                                           next-k-proc
                                           (lambda (fuel_4)
                                             (for-loop_0
                                              fuel_4
-                                             (hash-iterate-next v_1 i_0))))))
+                                             (any-hash-iterate-next
+                                              v_1
+                                              i_0))))))
                                     (if (not fuel_3)
                                       fuel_3
                                       (let ((fuel_4
@@ -21269,7 +21301,7 @@
                                                  fuel_3)))))
                                         (next-k-proc_0 fuel_4)))))
                                 fuel_3)))))
-                         (for-loop_0 fuel_2 (hash-iterate-first v_1))))
+                         (for-loop_0 fuel_2 (any-hash-iterate-first v_1))))
                       #f)
                     (if (stencil-vector? v_1)
                       (if (not print-graph?_0)
@@ -21515,7 +21547,7 @@
                                                    (lambda (unquoted?_0 i_0)
                                                      (if i_0
                                                        (let ((k_0
-                                                              (hash-iterate-key
+                                                              (any-hash-iterate-key
                                                                v_1
                                                                i_0)))
                                                          (let ((unquoted?_1
@@ -21542,13 +21574,14 @@
                                                                    unquoted?_1))))
                                                            (for-loop_0
                                                             unquoted?_1
-                                                            (hash-iterate-next
+                                                            (any-hash-iterate-next
                                                              v_1
                                                              i_0))))
                                                        unquoted?_0)))))
                                                 (for-loop_0
                                                  #f
-                                                 (hash-iterate-first v_1)))))
+                                                 (any-hash-iterate-first
+                                                  v_1)))))
                                           (done!_0 v_1 unquoted?_0)))
                                       (if (stencil-vector? v_1)
                                         (begin
@@ -27503,7 +27536,7 @@
                            (if i_0
                              (call-with-values
                               (lambda ()
-                                (hash-iterate-key+value ctime-hash_0 i_0))
+                                (any-hash-iterate-key+value ctime-hash_0 i_0))
                               (lambda (key_0 value_0)
                                 (let ((new-hash_1
                                        (let ((new-hash_1
@@ -27514,11 +27547,11 @@
                                          (values new-hash_1))))
                                   (for-loop_0
                                    new-hash_1
-                                   (hash-iterate-next ctime-hash_0 i_0)))))
+                                   (any-hash-iterate-next ctime-hash_0 i_0)))))
                              new-hash_0)))))
                       (for-loop_0
                        main-hash_0
-                       (hash-iterate-first ctime-hash_0))))))))))))))
+                       (any-hash-iterate-first ctime-hash_0))))))))))))))
 (define 1/port-file-stat
   (|#%name|
    port-file-stat
@@ -34674,7 +34707,7 @@
                 for-loop
                 (lambda (fold-var_0 i_0)
                   (if i_0
-                    (let ((topic_0 (hash-iterate-key topics_0 i_0)))
+                    (let ((topic_0 (any-hash-iterate-key topics_0 i_0)))
                       (let ((fold-var_1
                              (let ((fold-var_1
                                     (cons
@@ -34700,9 +34733,9 @@
                                (values fold-var_1))))
                         (for-loop_0
                          fold-var_1
-                         (hash-iterate-next topics_0 i_0))))
+                         (any-hash-iterate-next topics_0 i_0))))
                     fold-var_0)))))
-             (for-loop_0 null (hash-iterate-first topics_0)))))))))))
+             (for-loop_0 null (any-hash-iterate-first topics_0)))))))))))
 (define make-root-logger (lambda () (create-logger.1 #f 'none #f)))
 (define cell.1$8 (unsafe-make-place-local (make-root-logger)))
 (define unsafe-root-logger (lambda () (unsafe-place-local-ref cell.1$8)))
