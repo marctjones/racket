@@ -484,6 +484,9 @@
            [(< n 0) -inf.0])]
         [else
          (exact->inexact (* n (expt 10 exp)))]))
+    ;; an exact 0 has no sign, so add it to an inexact result:
+    (define (add-sign x)
+      (if (and (eqv? x 0.0) (eqv? ch #\-)) -0.0 x))
     ;; used to reconstruct input for error reporting:
     (define (n->string n exp)
       (define s (number->string n))
@@ -538,7 +541,7 @@
              (eqv? c (char->integer #\E)))
          (read-byte i)
          (read-exponent (* sgn n) c exp)]
-        [else (exact->inexact (* sgn n (expt 10 exp)))]))
+        [else (add-sign (exact->inexact (* sgn n (expt 10 exp))))]))
     ;; need at least one digit, maybe after +/-:
     (define (read-exponent n mark exp)
       (define c (read-byte i))
@@ -571,7 +574,7 @@
         [(digit-byte? c)
          (read-byte i)
          (read-exponent-rest n exp (+ (* 10 exp2) (to-number c)) sgn)]
-        [else (safe-exponential->inexact n (+ exp (* sgn exp2)))]))
+        [else (add-sign (safe-exponential->inexact n (+ exp (* sgn exp2))))]))
     (start))
   ;;
   (define (read-json [top? #f])
