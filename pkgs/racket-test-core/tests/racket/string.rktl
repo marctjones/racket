@@ -420,6 +420,22 @@
           string-join (car strs+res)
           #:before-first "Todo: " ", " #:before-last " and " #:after-last ".")))
 
+;; ---------- string-normalize-nfc, etc. ----------
+;; A string of only low characters is just copied
+
+(for ([f (in-list (list string-normalize-nfc string-normalize-nfd string-normalize-nfkc string-normalize-nfkd))])
+  (define s (string->immutable-string (build-string 200 (lambda (i) (integer->char (modulo i 128))))))
+  (test s f s)
+  (test #f immutable? (f s))
+  (test "" f "")
+  ;; the last characters decide:
+  (test (string-append s (f "\uE9\uA0\uBD\u301")) f (string-append s "\uE9\uA0\uBD\u301")))
+(test "a\uE9\uA0\uBD\uFF" string-normalize-nfc "a\uE9\uA0\uBD\uFF")
+(test "a\uE9" string-normalize-nfc "ae\u301")
+(test "ae\u301\uA0" string-normalize-nfd "a\uE9\uA0")
+(test "a\uE9 1\u20442" string-normalize-nfkc "a\uE9\uA0\uBD")
+(test "ae\u301 1\u20442" string-normalize-nfkd "a\uE9\uA0\uBD")
+
 ;; ---------- string-trim & string-normalize-spaces ----------
 (let ()
   (define spaces '("" " " "  " "\r" "\r\n\t "))
