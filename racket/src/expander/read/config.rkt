@@ -36,7 +36,8 @@
                       st)) ; other shared mutable state
 
 (struct read-config-state ([accum-str #:mutable] ; string-buffer cache
-                           [graph #:mutable]))   ; #f or hash of number -> value
+                           [graph #:mutable]     ; #f or hash of number -> value
+                           [vector-padding #:mutable])) ; count of elements added for declared vector lengths
 
 (define-parameter-like current-read-config #f) ; for `read/recursive`
 
@@ -82,7 +83,8 @@
                #hasheq()     ; parameter-override
                (make-hasheq) ; parameter-cache
                (read-config-state #f    ; accum-str
-                                  #f))) ; graph
+                                  #f    ; graph
+                                  0)))  ; vector-padding
 
 (define (read-config-update config
                             #:for-syntax? for-syntax?
@@ -98,7 +100,7 @@
                 [next-readtable next-readtable]
                 [keep-comment? keep-comment?]
                 [st (if local-graph?
-                        (read-config-state #f #f)
+                        (read-config-state #f #f (read-config-state-vector-padding (read-config-st config)))
                         (read-config-st config))]
                 [parameter-override #hasheq()]
                 [parameter-cache (make-hasheq)]))
