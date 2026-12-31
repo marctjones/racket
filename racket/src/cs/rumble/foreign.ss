@@ -602,15 +602,21 @@
    [(types abi) (make-cstruct-type types abi #f 'atomic)]
    [(types abi alignment) (make-cstruct-type types abi alignment 'atomic)]
    [(types abi alignment malloc-mode)
-    (let ([make-decls
-           (lambda (id next!-id)
-             (let-values ([(reps decls) (types->reps types next!-id)])
-               (append decls
-                       `((define-ftype ,id
-                           (struct ,@(map (lambda (rep)
-                                            `[,(next!-id) ,rep])
-                                          reps)))))))])
-      (let-values ([(size alignment) (ctypes-sizeof+alignof types alignment)])
+    (let-values ([(size struct-alignment) (ctypes-sizeof+alignof types alignment)])
+      (let ([make-decls
+             (lambda (id next!-id)
+               (let-values ([(reps decls) (types->reps types next!-id)])
+                 (append decls
+                         `((define-ftype ,id
+                             ,(if (and alignment
+                                       (ormap (lambda (type) (> (ctype-alignof type) alignment)) types))
+                                  ;; layout differs from the natural one, so spell out the padding
+                                  `(packed
+                                    (struct ,@(padded-fields types reps alignment size next!-id)))
+                                  `(struct ,@(map (lambda (rep)
+                                                    `[,(next!-id) ,rep])
+                                                  reps))))))))]
+            [alignment struct-alignment])
         (create-compound-ctype 'struct 'struct
                                'struct
                                types
@@ -801,9 +807,12 @@
          ;; Everything else is pointer-sized:
          (foreign-sizeof 'void*))]))
 
+;; An `alignment` is an upper bound on the alignment of each member, as in
+;; `#pragma pack` for C, and so also on the alignment of the whole struct;
+;; `compute-offsets` in `ffi/unsafe` must agree
 (define (ctypes-sizeof+alignof base alignment)
   (let ([align (lambda (size algn)
-                 (let ([amt (modulo size (or alignment algn))])
+                 (let ([amt (modulo size algn)])
                    (if (zero? amt)
                        size
                        (+ size (- algn amt)))))])
@@ -812,11 +821,28 @@
        [(null? types) (values (align size max-align)
                               max-align)]
        [else (let ([sz (ctype-sizeof (car types))]
-                   [algn (ctype-alignof (car types))])
+                   [algn (let ([algn (ctype-alignof (car types))])
+                           (if alignment (min algn alignment) algn))])
                (loop (cdr types)
                      (+ (align size algn)
                         sz)
                      (max algn max-align)))]))))
+
+;; Field declarations for a struct whose members are aligned to at most
+;; `alignment`, with padding as explicit fields:
+(define (padded-fields types reps alignment total-size next!-id)
+  (let ([pad (lambda (amt)
+               (if (eqv? amt 0)
+                   '()
+                   `([,(next!-id) (array ,amt unsigned-8)])))])
+    (let loop ([types types] [reps reps] [offset 0])
+      (cond
+       [(null? types) (pad (- total-size offset))]
+       [else
+        (let ([amt (modulo (- offset) (min alignment (ctype-alignof (car types))))])
+          (append (pad amt)
+                  `([,(next!-id) ,(car reps)])
+                  (loop (cdr types) (cdr reps) (+ offset amt (ctype-sizeof (car types))))))]))))
 
 (define/who (ctype-alignof c)
   (check who ctype? c)
