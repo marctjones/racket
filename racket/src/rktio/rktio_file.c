@@ -115,6 +115,22 @@ static rktio_fd_t *open_read(rktio_t *rktio, const char *filename, int modes)
 #endif
 }
 
+#ifdef RKTIO_SYSTEM_WINDOWS
+/* Recognizes `\\.\pipe\name`, `\\?\pipe\name` and
+   `\\server\pipe\name` */
+static int is_named_pipe_path(const wchar_t *wp)
+{
+# define IS_WIDE_SEP(c) (((c) == L'\\') || ((c) == L'/'))
+  if (!IS_WIDE_SEP(wp[0]) || !IS_WIDE_SEP(wp[1]))
+    return 0;
+  wp += 2;
+  if (!*wp || IS_WIDE_SEP(*wp))
+    return 0;
+  while (*wp && !IS_WIDE_SEP(*wp)) wp++;
+  return (*wp && !_wcsnicmp(wp + 1, L"pipe", 4) && IS_WIDE_SEP(wp[5]) && wp[6]);
+}
+#endif
+
 static rktio_fd_t *open_write(rktio_t *rktio, const char *filename, int modes, int perm_bits)
 {
 #ifdef RKTIO_SYSTEM_UNIX
@@ -154,7 +170,7 @@ static rktio_fd_t *open_write(rktio_t *rktio, const char *filename, int modes, i
 #endif
 #ifdef RKTIO_SYSTEM_WINDOWS
   HANDLE fd;
-  int hmode;
+  int hmode, overlapped;
   rktio_fd_t *rfd;
   wchar_t *wp;
 
@@ -170,7 +186,11 @@ static rktio_fd_t *open_write(rktio_t *rktio, const char *filename, int modes, i
 
   wp = WIDE_PATH_temp(filename);
   if (!wp) return NULL;
-    
+
+  /* A named pipe that is used in both directions needs overlapped
+     operations, because the system otherwise performs one at a time */
+  overlapped = ((modes & RKTIO_OPEN_READ) && is_named_pipe_path(wp));
+
   fd = CreateFileW(wp,
 		   GENERIC_WRITE | ((modes & RKTIO_OPEN_READ) ? GENERIC_READ : 0),
 		   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -179,7 +199,12 @@ static rktio_fd_t *open_write(rktio_t *rktio, const char *filename, int modes, i
 		   (FILE_FLAG_BACKUP_SEMANTICS /* lets us detect directories in NT */
                     | ((perm_bits & RKTIO_PERMISSION_WRITE)
                        ? 0
-                       : FILE_ATTRIBUTE_READONLY)),
+                       : FILE_ATTRIBUTE_READONLY)
+                    | (overlapped
+                       ? (FILE_FLAG_OVERLAPPED
+                          /* don't let the server act with our identity */
+                          | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)
+                       : 0)),
 		   NULL);
 
   if (fd == INVALID_HANDLE_VALUE) {
@@ -218,7 +243,11 @@ static rktio_fd_t *open_write(rktio_t *rktio, const char *filename, int modes, i
     }
   }
 
-  rfd = rktio_system_fd(rktio, (intptr_t)fd, modes);
+  rfd = rktio_system_fd(rktio, (intptr_t)fd,
+                        (modes
+                         | (overlapped
+                            ? (RKTIO_OPEN_OVERLAPPED | RKTIO_OPEN_NOT_REGFILE | RKTIO_OPEN_NOT_DIR)
+                            : 0)));
 
   if (rktio_fd_is_directory(rktio, rfd)) {
     rktio_close(rktio, rfd);

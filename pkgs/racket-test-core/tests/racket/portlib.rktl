@@ -1458,6 +1458,54 @@
   (test 1 peek-bytes-avail! bstr 0 #f fi)
   (test #"z" subbytes bstr 0 1))
 
+;; --------------------------------------------------
+;; A named pipe that is used in both directions: a write must not wait until a read of the same pipe has ended.
+;; Only Racket CS has the 'overlapped mode, which the server's end needs here.
+
+(when (and (eq? (system-type) 'windows) (eq? (system-type 'vm) 'chez-scheme))
+  (define kernel32 (ffi-lib "kernel32"))
+  (define CreateNamedPipeW
+    (get-ffi-obj 'CreateNamedPipeW kernel32
+                 (_fun _string/utf-16 _uint32 _uint32 _uint32 _uint32 _uint32 _uint32 _pointer -> _intptr)))
+  (define PIPE_ACCESS_DUPLEX 3)
+  (define FILE_FLAG_OVERLAPPED #x40000000)
+  (define name (format "\\\\.\\pipe\\racket-test-~a" (current-inexact-milliseconds)))
+  (define handle (CreateNamedPipeW name (bitwise-ior PIPE_ACCESS_DUPLEX FILE_FLAG_OVERLAPPED) 0 1 4096 4096 0 #f))
+  (test #f = -1 handle)
+  (define-values (ci co) (open-input-output-file name #:exists 'update))
+  (define-values (si so) (unsafe-file-descriptor->port handle 'server '(read write overlapped)))
+  (define (send-line str o) (thread (lambda () (write-string str o) (newline o) (flush-output o))))
+  (define (receive-line i)
+    (define ch (make-channel))
+    (thread (lambda () (channel-put ch (read-line i))))
+    ch)
+  (define client-got (receive-line ci))
+  (define server-got (receive-line si))
+  ;; Let both of them wait for input
+  (test #f sync/timeout 0.2 client-got server-got)
+  (send-line "question" co)
+  (test "question" sync/timeout 10 server-got)
+  (send-line "answer" so)
+  (test "answer" sync/timeout 10 client-got)
+  ;; More in both directions at once than the system's buffers hold
+  (define n 1000000)
+  (define (send-bytes o) (thread (lambda () (write-bytes (make-bytes n 65) o) (flush-output o))))
+  (define (count-bytes i)
+    (define ch (make-channel))
+    (thread (lambda () (channel-put ch (bytes-length (read-bytes n i)))))
+    ch)
+  (define senders (list (send-bytes co) (send-bytes so)))
+  (define counts (list (count-bytes ci) (count-bytes si)))
+  (for ([c (in-list counts)]) (test n sync/timeout 60 c))
+  (for ([t (in-list senders)]) (test t sync/timeout 10 t))
+  (close-input-port ci)
+  (close-output-port co)
+  (test eof read-byte si)
+  (close-input-port si)
+  (close-output-port so))
+
+;; --------------------------------------------------
+
 (let ()
   ;; Check `special-filter-input-port` with `peeking-input-port`
   (define-values (i o) (make-pipe-with-specials))
