@@ -1240,5 +1240,17 @@
     (black-box ht)))
 
 ;; ----------------------------------------
+;; `eq-hash-code` on many objects: codes stay the same, and are quick to make
+
+(let ([boxes (for/list ([i (in-range 1000)]) (box i))]
+      [start (current-process-milliseconds)])
+  (define codes (map eq-hash-code boxes))
+  (for ([i (in-range 1000000)])
+    (eq-hash-code (box i)))
+  (test #t < (- (current-process-milliseconds) start) 1000)
+  (test codes map eq-hash-code boxes)
+  (test 1000 hash-count (for/hasheqv ([c (in-list codes)]) (values c #t))))
+
+;; ----------------------------------------
 
 (report-errs)
