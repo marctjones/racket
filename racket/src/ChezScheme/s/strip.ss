@@ -444,7 +444,7 @@
                                  [ptr (fasl) (build! fasl t)]
                                  [else (void)]))
                      fld*))))]
-          [rtd-ref (uid) (build-graph! x t (lambda () (build! uid #t)))]
+          [rtd-ref (uid) (build-graph! x t (lambda () (build! uid t)))]
           [closure (offset c) (build-graph! x t (lambda () (build! c t)))]
           [flonum (high low) (build-graph! x t void)]
           [small-integer (iptr) (build-graph! x t void)]
@@ -489,16 +489,26 @@
           [else
            (sorry! "unrecognized top-level fasl-record-type ~s" x)])))
 
+    ;; Support for fasl streams that expect externals (Racket linklets are loaded with a vector of
+    ;; literals): PBCHUNK_EXTERNALS=<n> in the environment makes the reader supply n placeholder externals
+    ;; and the writer re-emit them as references to the externals part of the graph.
+    (define external-marker-base #x40000000)
+    (define external-graph-base 0)
+    (define (external-count)
+      (let ([s (getenv "PBCHUNK_EXTERNALS")])
+        (or (and s (string->number s)) 0)))
+
     (define (write-one-entry p situation fasl)
       (let ([t (make-table)])
         (build! fasl t)
         (let-values ([(bv* size)
                       (let-values ([(p extractor) ($open-bytevector-list-output-port)])
-                        (let ([n (table-count t)])
-                          (unless (fx= n 0)
+                        (let ([n (table-count t)] [ext (external-count)])
+                          (set! external-graph-base n)
+                          (unless (and (fx= n 0) (fx= ext 0))
                             (put-u8 p (constant fasl-type-graph))
-                            (put-uptr p n)
-                            (put-uptr p 0)))
+                            (put-uptr p (fx+ n ext))
+                            (put-uptr p ext)))
                         (write-fasl p t fasl)
                         (extractor))])
           ($write-fasl-bytevectors p bv* size situation (constant fasl-type-fasl)))))
@@ -604,8 +614,9 @@
           [rtd-ref (uid)
            (write-graph p t x
              (lambda ()
-               (put-uptr p 0)
-               (write-fasl p t uid)))]
+               (put-u8 p (constant fasl-type-rtd))
+               (write-fasl p t uid)
+               (put-uptr p 0)))]
           [closure (offset c)
            (write-graph p t x
              (lambda ()
@@ -675,8 +686,15 @@
            (put-u8 p (constant fasl-type-small-integer))
            (put-iptr p iptr)]
           [atom (ty uptr)
-           (put-u8 p ty)
-           (put-uptr p uptr)]
+           (cond
+             [(and (eqv? ty (constant fasl-type-immediate)) (fx>= uptr external-marker-base))
+              ;; placeholder for an external (e.g., a Racket linklet literal): write a reference
+              ;; to the slot where the loader will put it, just below the top of the graph
+              (put-u8 p (constant fasl-type-graph-ref))
+              (put-uptr p (fx+ external-graph-base (fx- uptr external-marker-base)))]
+             [else
+              (put-u8 p ty)
+              (put-uptr p uptr)])]
           [reloc (type-etc code-offset item-offset fasl)
            (put-u8 p type-etc)
            (put-uptr p code-offset)
@@ -892,7 +910,13 @@
         (lambda (ifn)
           (let ([ip ($open-file-input-port fasl-who ifn)])
             (on-reset (close-port ip)
-                      (read-and-strip-from-port ip ifn #f)))))
+                      (read-and-strip-from-port ip ifn
+                        (let ([n (external-count)])
+                          (and (fx> n 0)
+                               (let ([g (make-vector n)])
+                                 (do ([i 0 (fx+ i 1)]) ((fx= i n) g)
+                                   (vector-set! g i (fasl-atom (constant fasl-type-immediate)
+                                                               (fx+ external-marker-base i)))))))))))) 
       (define convert-fasl-file
         (lambda (who ifn ofn options write)
           (unless (string? ifn) ($oops who "~s is not a string" ifn))

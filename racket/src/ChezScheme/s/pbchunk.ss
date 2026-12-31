@@ -44,6 +44,7 @@
   (nongenerative))
 
 (define (fasl-pbchunk! who c-ofns reg-proc-names start-index entry* handle-entry finish-fasl-update)
+  (set! chunk-seen 0)
   ;; first "print" C code into a buffer representing the output text,
   ;; then break up that text into into separate files named by `c-ofns`
   (let* ([seen-table (make-eq-hashtable)]
@@ -166,6 +167,10 @@
     (chunk! v ci)
     (chunk-info-counter ci)))
 
+(define chunk-seen 0)
+(define (env-count name default)
+  (let ([s (getenv name)]) (or (and s (string->number s)) default)))
+
 (define (chunk! v ci)
   (unless (eq-hashtable-ref (chunk-info-seen ci) v #f)
     (eq-hashtable-set! (chunk-info-seen ci) v #t)
@@ -201,7 +206,11 @@
     [(closure offset c)
      (chunk! c ci)]
     [(code flags free name arity-mask info pinfo* bytes m vreloc)
-     (chunk-code! name bytes vreloc ci)
+     ;; PBCHUNK_FROM / PBCHUNK_TO (env) restrict conversion to a range of code objects (for bisecting)
+     (let ([k chunk-seen])
+       (set! chunk-seen (fx+ k 1))
+       (when (and (fx>= k (env-count "PBCHUNK_FROM" 0)) (fx< k (env-count "PBCHUNK_TO" 1000000000)))
+         (chunk-code! name bytes vreloc ci)))
      (chunk-vector! vreloc ci)]
     [(reloc type-etc code-offset item-offset elem)
      (chunk! elem ci)]
