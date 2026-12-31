@@ -6,7 +6,29 @@
 (define-racket-record-type locked-iterable-hash
   [fields (mutable lock)
           (mutable cells)      ; vector of cells for iteration
-          (mutable retry?)])   ; is `cells` maybe incomplete?
+          (mutable state)])    ; see below
+
+;; The `state` field combines two values:
+;;   - `retry?`: is `cells` maybe incomplete?
+;;   - `removed`: all of `cells` before this index are for removed keys
+;; It is #t or #f for `retry?` when `removed` is 0; otherwise, it is
+;; `removed` as positive for a true `retry?` or negative for a false
+;; `retry?`. A separate field would change the record's size, and
+;; compiled Racket code that has an inlined constructor would have to be
+;; recompiled. Use these functions with the lock held.
+(define (locked-iterable-hash-retry? ht)
+  (let ([s (locked-iterable-hash-state ht)])
+    (if (fixnum? s) (fx> s 0) s)))
+(define (locked-iterable-hash-removed ht)
+  (let ([s (locked-iterable-hash-state ht)])
+    (if (fixnum? s) (fxabs s) 0)))
+(define (set-locked-iterable-hash-retry?+removed! ht retry? removed)
+  (set-locked-iterable-hash-state! ht (cond
+                                       [(eq? removed 0) retry?]
+                                       [retry? removed]
+                                       [else (fx- removed)])))
+(define (set-locked-iterable-hash-retry?! ht retry?)
+  (set-locked-iterable-hash-retry?+removed! ht retry? (locked-iterable-hash-removed ht)))
 
 ;; To support iteration and locking, we wrap Chez's mutable hash
 ;; tables in a `mutable-hash` record
@@ -169,8 +191,8 @@
        (when (eq? (cdr p) none2)
          ;; Flushing `cells` allows the vector to shrink if entries are removed
          (set-locked-iterable-hash-cells! ht #f)
-         ;; Setting `hash-retry?` ensures that the vector is grown until it covers all entries
-         (set-locked-iterable-hash-retry?! ht #t))
+         ;; Setting `retry?` ensures that the vector is grown until it covers all entries
+         (set-locked-iterable-hash-retry?+removed! ht #t 0))
        (set-cdr! p v))]
     [else
      (hashtable-set! (mutable-hash-ht ht) k v)])
@@ -223,7 +245,7 @@
 (define (mutable-hash-clear! ht)
   (lock-acquire (mutable-hash-lock ht))
   (set-locked-iterable-hash-cells! ht #f)
-  (set-locked-iterable-hash-retry?! ht #t)
+  (set-locked-iterable-hash-retry?+removed! ht #t 0)
   (hashtable-clear! (mutable-hash-ht ht))
   (lock-release (mutable-hash-lock ht)))
 
@@ -853,7 +875,7 @@
    [(intmap? ht)
     (intmap-iterate-first ht)]
    [(locked-iterable-hash? ht)
-    (locked-iterable-hash-iterate-next ht #f)]
+    (locked-iterable-hash-iterate-first ht)]
    [(and (impersonator? ht)
          (authentic-hash? (impersonator-val ht)))
     ;; `hash-iterate-first` must not hash any keys:
@@ -876,6 +898,34 @@
     ;; `hash-iterate-next` must not hash any keys:
     (hash-iterate-next (impersonator-val ht) i)]
    [else (raise-argument-error who "hash?" 0 ht i)]))
+
+;; Removing a key leaves its position in the `cells` vector, because
+;; another iteration may be using the vector. To avoid checking the
+;; same removed keys every time that an iteration starts, keep track of
+;; how many are at the start of the vector.
+(define (locked-iterable-hash-iterate-first ht)
+  (lock-acquire (locked-iterable-hash-lock ht))
+  (let ([vec (locked-iterable-hash-cells ht)]
+        [removed (locked-iterable-hash-removed ht)])
+    (lock-release (locked-iterable-hash-lock ht))
+    (cond
+     [(not vec) (locked-iterable-hash-iterate-next ht #f)]
+     [else
+      (let ([len (#%vector-length vec)])
+        (let loop ([i removed])
+          (cond
+           [(and (fx< i len)
+                 (bwp-object? (car (extract-weak-cell (#%vector-ref vec i)))))
+            (loop (fx+ i 1))]
+           [else
+            (when (fx> i removed)
+              (lock-acquire (locked-iterable-hash-lock ht))
+              (when (eq? vec (locked-iterable-hash-cells ht))
+                (set-locked-iterable-hash-retry?+removed! ht (locked-iterable-hash-retry? ht) i))
+              (lock-release (locked-iterable-hash-lock ht)))
+            (if (fx< i len)
+                i
+                (locked-iterable-hash-iterate-next ht (fx- i 1)))])))])))
 
 (define (locked-iterable-hash-iterate-next ht init-i)
   (let loop ([i (or init-i -1)])
