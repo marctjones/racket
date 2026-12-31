@@ -138,7 +138,7 @@
         (list* " " hour24 ":" minute ":" second " "
                (let* ([delta (date-time-zone-offset date)]
                       [hours (quotient delta 3600)]
-                      [minutes (modulo (quotient delta 60) 60)])
+                      [minutes (quotient (remainder (abs delta) 3600) 60)])
                  (list
                   (if (negative? delta) "-" "+")
                   (add-zero (abs hours))

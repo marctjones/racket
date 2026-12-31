@@ -72,6 +72,18 @@
   (test-string 'iso-8601 #t "2006-05-04T03:02:01")
   (test-string 'rfc2822 #f "Thu, 4 May 2006")
   (test-string 'rfc2822 #t "Thu, 4 May 2006 03:02:01 -0600")
+  ;; time zones that are not a whole number of hours from UTC
+  (let ([test-offset
+         (lambda (offset result)
+           (test (parameterize ([date-display-format 'rfc2822])
+                   (date->string (struct-copy date d [time-zone-offset offset]) #t))
+                 `(rfc2822 ,offset)
+                 (string-append "Thu, 4 May 2006 03:02:01 " result)))])
+    (test-offset 0 "+0000")
+    (test-offset 20700 "+0545")
+    (test-offset -900 "-0015")
+    (test-offset -12600 "-0330")
+    (test-offset -17100 "-0445"))
   (test-string 'julian #f "JD 2 453 860")
   (test-string 'julian #t "JD 2 453 860, 03:02:01")
   
