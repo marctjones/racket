@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Issue 4: waiting for a system-level socket. See issue-4.md.
-(require "common.rkt" ffi/unsafe/port ffi/unsafe/schedule racket/runtime-path)
+(require "common.rkt" ffi/unsafe/port ffi/unsafe/schedule racket/port racket/runtime-path)
 (define-runtime-path here "issue-4.rkt")
 
 ;; Processor time of a wait for 1 s, and how often Racket looked at the socket in its first 900 ms
