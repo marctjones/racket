@@ -12969,7 +12969,7 @@
               #f
               #f
               #t
-              #t
+              #f
               #f
               who_0
               in_0
@@ -12986,7 +12986,7 @@
                 loop
                 (lambda (got_0)
                   (let ((v_1
-                         (let ((temp78_0 (+ start_0 got_0)))
+                         (let ((temp79_0 (+ start_0 got_0)))
                            (read-some-bytes!.1
                             #t
                             #f
@@ -12997,7 +12997,7 @@
                             who_0
                             in_0
                             bstr_0
-                            temp78_0
+                            temp79_0
                             end_0))))
                     (if (eof-object? v_1)
                       got_0
@@ -13275,7 +13275,7 @@
               #f
               #t
               #f
-              #t
+              #f
               #f
               who_0
               in_0
@@ -13292,9 +13292,9 @@
                 loop
                 (lambda (got_0)
                   (let ((v_1
-                         (let ((temp128_0 (+ start_0 got_0)))
-                           (let ((temp130_0 (+ got_0 skip_0)))
-                             (let ((temp128_1 temp128_0))
+                         (let ((temp130_0 (+ start_0 got_0)))
+                           (let ((temp132_0 (+ got_0 skip_0)))
+                             (let ((temp130_1 temp130_0))
                                (peek-some-bytes!.1
                                 #f
                                 #f
@@ -13305,9 +13305,9 @@
                                 who_0
                                 in_0
                                 bstr_0
-                                temp128_1
+                                temp130_1
                                 end_0
-                                temp130_0))))))
+                                temp132_0))))))
                     (if (eof-object? v_1)
                       got_0
                       (let ((new-got_0 (+ got_0 v_1)))
@@ -13507,12 +13507,12 @@
         bstr45_0)
        (maybe-flush-stdout in48_0)
        (let ((in_0 (->core-input-port.1 unsafe-undefined in48_0 #f)))
-         (let ((temp150_0 (unwrap-progress-evt progress-evt47_0)))
+         (let ((temp152_0 (unwrap-progress-evt progress-evt47_0)))
            (peek-some-bytes!.1
             #t
             enable-break?41_0
             #t
-            temp150_0
+            temp152_0
             #t
             zero-ok?40_0
             who44_0
@@ -13772,7 +13772,7 @@
                      #f
                      #t
                      #f
-                     #t
+                     special-ok?6_0
                      zero-ok?1_0
                      who13_0
                      orig-in14_0
@@ -13785,7 +13785,7 @@
                (values v_0 0)
                (if (zero? v_0)
                  (values 0 0)
-                 (let ((temp95_0 (+ start16_0 amt_0)))
+                 (let ((temp96_0 (+ start16_0 amt_0)))
                    (call-with-values
                     (lambda ()
                       (utf-8-decode!.1
@@ -13797,7 +13797,7 @@
                        v_0
                        str15_0
                        start16_0
-                       temp95_0))
+                       temp96_0))
                     (lambda (used-bytes_0 got-chars_0 state_0)
                       (let ((actually-used-bytes_0
                              (-
@@ -13839,30 +13839,30 @@
                                      (lambda ()
                                        (if (eq? v_1 0)
                                          (values 0 0 state_1)
-                                         (let ((temp108_0
+                                         (let ((temp109_0
                                                 (if (integer? v_1) v_1 0)))
-                                           (let ((temp111_0 (+ start_0 amt_1)))
-                                             (let ((temp113_0
+                                           (let ((temp112_0 (+ start_0 amt_1)))
+                                             (let ((temp114_0
                                                     (if (utf-8-state? state_1)
                                                       state_1
                                                       #f)))
-                                               (let ((temp114_0
+                                               (let ((temp115_0
                                                       (if (integer? v_1)
                                                         'state
                                                         'error)))
-                                                 (let ((temp113_1 temp113_0)
-                                                       (temp111_1 temp111_0)
-                                                       (temp108_1 temp108_0))
+                                                 (let ((temp114_1 temp114_0)
+                                                       (temp112_1 temp112_0)
+                                                       (temp109_1 temp109_0))
                                                    (utf-8-decode!.1
-                                                    temp114_0
+                                                    temp115_0
                                                     '#\xfffd
-                                                    temp113_1
+                                                    temp114_1
                                                     bstr_0
                                                     0
-                                                    temp108_1
+                                                    temp109_1
                                                     str15_0
                                                     start_0
-                                                    temp111_1))))))))
+                                                    temp112_1))))))))
                                      (lambda (used-bytes_1
                                               got-chars_1
                                               new-state_0)
@@ -13995,25 +13995,25 @@
                  (|#%name|
                   loop
                   (lambda (got_0 total-used-bytes_0)
-                    (let ((temp126_0 (+ start28_0 got_0)))
-                      (let ((temp130_0
+                    (let ((temp127_0 (+ start28_0 got_0)))
+                      (let ((temp131_0
                              (if just-peek?19_0
                                (+ skip20_0 total-used-bytes_0)
                                0)))
-                        (let ((temp126_1 temp126_0))
+                        (let ((temp127_1 temp127_0))
                           (call-with-values
                            (lambda ()
                              (read-some-chars!.1
                               0
                               just-peek?19_0
                               #t
-                              temp130_0
+                              temp131_0
                               #f
                               #f
                               who25_0
                               in26_0
                               str27_0
-                              temp126_1
+                              temp127_1
                               end29_0))
                            (lambda (v_1 used-bytes_1)
                              (if (eof-object? v_1)
