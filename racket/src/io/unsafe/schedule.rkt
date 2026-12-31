@@ -40,9 +40,12 @@
                                           (lambda (ps)
                                             (define rfd (rktio_system_fd rktio
                                                                          fd
-                                                                         (case mode
-                                                                           [(read) RKTIO_OPEN_READ]
-                                                                           [else RKTIO_OPEN_WRITE])))
+                                                                         ;; On Windows, `fd` is always a socket
+                                                                         (bitwise-ior
+                                                                          RKTIO_OPEN_SOCKET
+                                                                          (case mode
+                                                                            [(read) RKTIO_OPEN_READ]
+                                                                            [else RKTIO_OPEN_WRITE]))))
                                             (rktio_poll_add rktio rfd ps (case mode
                                                                            [(read) RKTIO_POLL_READ]
                                                                            [else RKTIO_POLL_WRITE]))

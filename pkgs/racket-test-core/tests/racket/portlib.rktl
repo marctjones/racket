@@ -7,7 +7,8 @@
 
 (require racket/port
          ffi/unsafe
-         ffi/unsafe/port)
+         ffi/unsafe/port
+         ffi/unsafe/schedule)
 
 (define thread-procs (list thread
                            (lambda (thunk) (thread #:pool 'own thunk))))
@@ -1470,6 +1471,35 @@
   (write-special 'hello o)
   (write-special 'again o)
   (test #"abczz" peek-bytes 5 0 pi))
+
+;; --------------------------------------------------
+;; Waiting for a system-level socket sleeps, instead of polling it all the time, and ends when there is something to read
+
+(let ()
+  (define l (tcp-listen 0 4 #t "127.0.0.1"))
+  (define-values (la lp ra rp) (tcp-addresses l #t))
+  (define-values (ci co) (tcp-connect "127.0.0.1" lp))
+  (define-values (si so) (tcp-accept l))
+  (define s (unsafe-port->socket ci))
+  (define polls 0)
+  (struct ready ()
+    #:property prop:evt
+    (unsafe-poller
+     (lambda (self wakeups)
+       (set! polls (add1 polls))
+       (cond
+         [(unsafe-poll-fd s 'read) (values '(ready) #f)]
+         [else
+          (when wakeups (unsafe-poll-ctx-fd-wakeup wakeups s 'read))
+          (values #f self)]))))
+  (test #f sync/timeout 0.5 (ready))
+  (test #t < polls 100)
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" so) (flush-output so)))
+  (test 'ready sync/timeout 10 (ready))
+  (test #"x" read-bytes 1 ci)
+  (for-each close-input-port (list ci si))
+  (for-each close-output-port (list co so))
+  (tcp-close l))
 
 ;; --------------------------------------------------
 ;; Ports for a system-level socket. With `no-close`, the original ports still own the socket.
