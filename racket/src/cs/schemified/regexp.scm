@@ -3097,7 +3097,7 @@
                                                       (values
                                                        0
                                                        0
-                                                       (max max1_0 lb1_0)))))
+                                                       (+ max1_0 lb1_0)))))
                                                  (if (rx:cut? rx_1)
                                                    (validate_0
                                                     (rx:cut-rx rx_1))
