@@ -383,6 +383,15 @@ typedef struct rktio_fd_t rktio_fd_t;
  */
 #define RKTIO_OPEN_REPLACE_PERMS (1<<15)
 /**
+ * Windows only: a handle that is used only for polling with
+ * `rktio_poll_read_ready`, `rktio_poll_write_ready` and
+ * `rktio_poll_add`, and then forgotten. Nothing is read ahead. A pipe
+ * is ready for reading when it has data or is closed, and any other
+ * handle that is not a file is ready when the system says that it is
+ * signaled.
+ */
+#define RKTIO_OPEN_POLL_ONLY   (1<<18)
+/**
  * Enables tracking of terminal output as repoted by
  * `rktio_current_terminal_position`. Implied when
  * `RKTIO_OPEN_NOT_REGFILE` is inferred and the file descriptor is a

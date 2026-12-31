@@ -8,7 +8,8 @@
 (require racket/port
          ffi/unsafe
          ffi/unsafe/port
-         ffi/unsafe/schedule)
+         ffi/unsafe/schedule
+         compiler/find-exe)
 
 (define thread-procs (list thread
                            (lambda (thunk) (thread #:pool 'own thunk))))
@@ -1432,6 +1433,30 @@
                                  (lambda (v) (if (eof-object? v) v bstr))))
                      read-bytes write-bytes integer->byte list->bytes bytes?))
   (check-can-reuse read-string-evt read-string write-string integer->char list->string string?))
+
+;; --------------------------------------------------
+;; Waiting for a system-level file descriptor or handle that belongs to a port doesn't take any input away, sleeps,
+;; and leaves the descriptor open
+
+(let ()
+  (define-values (sp o i e)
+    (subprocess #f #f #f (find-exe) "-l" "racket/base" "-e"
+                (format "~s" '(begin
+                                (sleep 1)
+                                (write-string "0123456789")
+                                (flush-output)
+                                (void (read-line))))))
+  (define fd (unsafe-port->file-descriptor o))
+  (test #f sync/timeout 0.3 (unsafe-fd->evt fd 'read #f))
+  (for ([_ (in-range 5)])
+    (test #t evt? (sync/timeout 30 (unsafe-fd->evt fd 'read #f))))
+  (unsafe-fd->evt fd 'remove #f)
+  (test "0123456789" read-string 10 o)
+  (close-output-port i)
+  (subprocess-wait sp)
+  (test eof read-char o)
+  (close-input-port o)
+  (close-input-port e))
 
 ;; --------------------------------------------------
 

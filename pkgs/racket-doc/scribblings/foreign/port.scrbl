@@ -163,4 +163,9 @@ closed. Unlike the semaphore result of @racket[unsafe-file-descriptor->semaphore
 @racket[unsafe-fd->evt] is not triggered or unregistered by closing a port---not
 even a port from @racket[unsafe-file-descriptor->port] or @racket[unsafe-socket->port].
 
+On Windows, when @racket[socket?] is @racket[#f] and @racket[fd] is not a
+file or pipe, such as the handle of an event object, then the result event
+is ready for reading when the operating system reports that the handle is
+signaled. Waiting never consumes data from a pipe.
+
 @history[#:added "7.2.0.6"]}
