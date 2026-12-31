@@ -180,6 +180,29 @@
                       'neg)
             m 11)))
 
+  (parameterize ([current-contract-namespace
+                  (make-basic-contract-namespace 'racket/class 'racket/contract)])
+    (contract-eval
+     '(define (dynamic-repeated names ctcs)
+        (contract (dynamic-object/c names ctcs '() '())
+                  (new (class object% (super-new) (define/public (m x) x) (define/public (n x) x)))
+                  'pos 'neg)))
+    (contract-eval '(define ->integer (->m integer? any)))
+    (contract-eval '(define ->string (->m string? any)))
+    (contract-eval '(define ->any (->m any/c any)))
+    (test/neg-blame
+     'dynamic-object/c-repeated.1
+     '(send (dynamic-repeated '(m m n) (list ->integer ->any ->string)) n 1))
+    (test/spec-passed
+     'dynamic-object/c-repeated.2
+     '(send (dynamic-repeated '(m m n) (list ->integer ->any ->string)) n "1"))
+    (test/neg-blame
+     'dynamic-object/c-repeated.3
+     '(send (dynamic-repeated '(m n m) (list ->integer ->string ->any)) m "1"))
+    (test/spec-passed
+     'dynamic-object/c-repeated.4
+     '(send (dynamic-repeated '(m n m) (list ->integer ->string ->any)) m 1)))
+
   (test/neg-blame
    'dynamic-object/c-multiple-methods.1
    '(send (contract (dynamic-object/c '(m m)

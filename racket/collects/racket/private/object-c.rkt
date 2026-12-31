@@ -967,7 +967,7 @@
                          sorted-method-contracts
                          (λ lnps
                            (define methods-ht (make-hash))
-                           (for ([method-name (in-list method-names/dups)]
+                           (for ([method-name (in-list method-names)]
                                  [lnp (in-list lnps)])
                              (hash-set! methods-ht method-name lnp))
                            (λ (incoming-method-name)
