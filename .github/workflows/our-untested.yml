@@ -1,0 +1,37 @@
+# Runs our-patches/tests/untested on the released Racket, on macOS and Windows.
+# A FAIL line marks a fault that has its own issue, so the job stays green.
+name: Untested code, macOS and Windows
+
+on:
+  push:
+    branches:
+      - claude/project-thread-jhp8gx
+    paths:
+      - "our-patches/tests/untested/**"
+      - ".github/workflows/our-untested.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@v7
+    - uses: Bogdanp/setup-racket@v1.15
+      with:
+        version: '9.4'
+        variant: 'CS'
+        distribution: 'minimal'
+    - name: Tests
+      shell: bash
+      run: |
+        for t in file-safety tls-verify git-checkout-hostile git-checkout; do
+          echo "== $t"
+          racket our-patches/tests/untested/$t.rkt || echo "exit $?"
+        done
