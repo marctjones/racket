@@ -12,6 +12,7 @@ The first three come from work on Racket for iOS and Android.
 | `racket/collects/ffi/unsafe/private/ffi-lib.rkt` | `ffi-lib` loads another file in a library's place, and looks for a missing absolute path by its base name. The lookup by base name in Racket's library folders is always on. | `PLT_FFI_LIB_REDIRECT="name=path;folder"` |
 | `racket/collects/net/no-code-download.rkt` and its users | The package manager, git checkouts and PLaneT refuse to download code. | `code-download-disabled` as `#t` in `config.rktd` |
 | `racket/src/rktio`, `racket/src/io/unsafe`, `ffi/unsafe/port` | Windows pipes that are read and written at once, and waiting for a handle that isn't a socket (issues 6 and 12). | Always on; `'overlapped` for `unsafe-file-descriptor->port` |
+| `racket/src/rktio/rktio_poll_set.c` | On Windows, waiting for more than 62 sockets, pipes and processes at once sleeps, where Racket used to keep a processor busy (issue 62). | Always on |
 | `pkgs/unix-socket*` | A copy of the library `racket/unix-socket`, with support for Windows (issue 78). | Install the package from `pkgs` |
 | `pkgs/named-pipe*` | `racket/named-pipe`: Windows named pipes, as client and server (issue 60). | Install the package from `pkgs` |
 
@@ -39,7 +40,6 @@ Seen in 9.4 (Windows) and 9.3 (Linux). Two are corrected, each with a test in `p
 Left:
 
 3. `unsafe-socket->semaphore` returns `#f` on Windows, which its documentation allows (issue 5). The trial script prints `#f` as no answer.
-4. With more than about 60 sockets or handles to wait for, Racket polls on Windows: 100 idle connections kept one processor busy (issue 62).
 
 After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.scm` has to be made again; Racket's build notes say how.
 
