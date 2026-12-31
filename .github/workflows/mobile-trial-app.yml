@@ -1,0 +1,99 @@
+# Ours, not Racket's. A small app for a real Android phone: it holds the published Racket for Android and Rally's Skia library, runs
+# by itself and shows what worked. It is tried in the emulator, and then added to the release it was made from.
+name: Trial app for an Android phone
+on:
+  push:
+    branches: [claude/project-thread-mz2gc0]
+    paths: ['.github/workflows/mobile-trial-app.yml', 'our-patches/mobile-trial/app/**']
+permissions:
+  contents: read
+concurrency:
+  group: mobile-trial-app
+  cancel-in-progress: true
+env:
+  TAG: android-9.4-1
+jobs:
+  app:
+    strategy:
+      matrix:
+        include:
+          - {cpu: x86_64, abi: x86_64, mach: ta6le, image: 'system-images;android-35;google_apis_ps16k;x86_64'}
+          - {cpu: aarch64, abi: arm64-v8a, mach: tarm64le, image: ''}
+    name: App ${{ matrix.cpu }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: {repository: marctjones/rally, ref: f551e1b, path: rally, fetch-depth: 0}
+      - name: Rally's Skia library
+        run: |
+          N=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1); T=$N/toolchains/llvm/prebuilt/linux-x86_64/bin; C=${{ matrix.cpu }}-linux-android
+          export ANDROID_NDK=$N ANDROID_NDK_HOME=$N PATH=$T:$PATH
+          U=$(echo $C | tr a-z- A-Z_); L=$(echo $C | tr - _)
+          export CARGO_TARGET_${U}_LINKER=$T/${C}30-clang CC_$L=$T/${C}30-clang CXX_$L=$T/${C}30-clang++ AR_$L=$T/llvm-ar
+          export CARGO_TARGET_${U}_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          rustup target add $C 2>&1 | tail -1; cd rally/native/rally-skia
+          cargo build --release --locked --target $C > skia.log 2>&1 || { tail -40 skia.log; exit 1; }
+          cp target/$C/release/librally_skia.so $GITHUB_WORKSPACE/
+      - name: The app
+        run: |
+          K=racket-9.4-android-${{ matrix.cpu }}; U=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG
+          curl -sSfLO $U/$K.tar.gz; curl -sSfLO $U/SHA256SUMS; sha256sum -c --ignore-missing SHA256SUMS; tar xzf $K.tar.gz
+          curl -sSfL -o r.sh https://download.racket-lang.org/installers/9.4/racket-minimal-9.4-x86_64-linux-cs.sh
+          sh r.sh --in-place --dest $PWD/official > /dev/null
+          A=our-patches/mobile-trial/app; P=$PWD/pack; mkdir -p $P/{trial,tests,licenses} hostzo stage/{lib/${{ matrix.abi }},assets}
+          cp our-patches/mobile-trial/{probe,skia-frame}.rkt $A/app.rkt $P/trial/; cp rally/rally/private/drawing/fonts/Inter-Regular.ttf $P/trial/
+          cross=(); [ ${{ matrix.mach }} != tarm64le ] || cross=(-MCR $PWD/hostzo: --cross-compiler tarm64le $PWD/$K/cross -X $PWD/$K/collects -G $PWD/$K/etc)
+          [ ${{ matrix.mach }} != tarm64le ] || sh $K/cross/cross-setup.sh $PWD/official $PWD/$K $PWD/hostzo
+          for f in probe skia-frame app; do official/bin/racket "${cross[@]}" -l racket/base -l compiler/cm -e "(managed-compile-zo \"$P/trial/$f.rkt\")"; head -c 40 $P/trial/compiled/${f}_rkt.zo | grep -aq ${{ matrix.mach }}; done
+          cp pkgs/racket-test-core/tests/racket/*.{rktl,rkt} $P/tests/
+          cp -R $K/collects $K/etc $P/; cp $K/licenses/* $P/licenses/; cp rally/LICENSE $P/licenses/rally-LICENSE; cp rally/native/rally-skia/licenses/* rally/rally/private/drawing/fonts/Inter-OFL.txt $P/licenses/
+          (cd $P && zip -qr ../stage/assets/racket.zip .); cp -R $P/licenses stage/assets/; cp $K/boot/*.boot stage/assets/
+          T=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
+          $T/${{ matrix.cpu }}-linux-android30-clang -Wall -O2 -fPIC -shared -I$K/include $A/app.c $K/lib/libracketcs.a \
+            -Wl,-z,global -Wl,--export-dynamic -Wl,-z,max-page-size=16384 -llog -lz -lm -ldl -o stage/lib/${{ matrix.abi }}/librackettrial.so
+          cp librally_skia.so stage/lib/${{ matrix.abi }}/
+          BT=$(ls -d $ANDROID_HOME/build-tools/3[5-9]* | grep -v rc | sort -V | tail -1); J=$(ls -d $ANDROID_HOME/platforms/android-36*/android.jar | head -1); echo "$BT $J"
+          mkdir -p classes dex; javac -source 8 -target 8 -nowarn -Xlint:-options -cp $J -d classes $(find $A/java -name '*.java')
+          $BT/d8 --release --min-api 30 --lib $J --output dex $(find classes -name '*.class'); cp dex/classes.dex stage/
+          $BT/aapt2 link --manifest $A/AndroidManifest.xml -I $J -o app.apk
+          (cd stage && zip -qr -n .boot ../app.apk .)
+          $BT/zipalign -f -P 16 4 app.apk aligned.apk
+          keytool -genkeypair -keystore k -storepass android -keypass android -alias a -dname "CN=Racket trial" -keyalg RSA -keysize 3072 -validity 3650 2>/dev/null
+          $BT/apksigner sign --ks k --ks-key-alias a --ks-pass pass:android --key-pass pass:android --out racket-trial-${{ matrix.abi }}.apk aligned.apk
+          ls -l *.apk; unzip -lv racket-trial-*.apk | grep -E 'boot|\.so|racket.zip'
+      - uses: actions/upload-artifact@v4
+        with: {name: 'app-${{ matrix.abi }}', path: 'racket-trial-*.apk'}
+      - name: Try it in the emulator
+        if: matrix.image != ''
+        timeout-minutes: 20
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
+          yes | sdkmanager --install emulator platform-tools '${{ matrix.image }}' > /dev/null
+          export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $ANDROID_AVD_HOME
+          echo no | avdmanager create avd -n t -k '${{ matrix.image }}'
+          emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > emu.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -30 emu.log; exit 1; }
+          adb install racket-trial-x86_64.apk; adb logcat -c
+          adb shell am start -n dev.marctjones.rackettrial/.TrialActivity
+          for i in $(seq 1 90); do adb shell run-as dev.marctjones.rackettrial cat files/results.txt > got.txt 2>/dev/null || true; grep -q '^== done' got.txt && break; sleep 2; done
+          cut -c1-400 got.txt; sleep 2
+          adb exec-out screencap -p > shot.png; echo "SHOT $(base64 -w0 shot.png)"
+          grep -q '^== done' got.txt || { adb logcat -d | grep -iE 'rackettrial|DEBUG|AndroidRuntime' | tail -60 | cut -c1-250; exit 1; }
+  publish:
+    needs: app
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: {name: app-arm64-v8a}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          sha256sum racket-trial-arm64-v8a.apk
+          gh release upload $TAG racket-trial-arm64-v8a.apk --clobber
+          gh release view $TAG --json assets --jq '.assets[]|.name,.url'

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A trial of Racket on a real phone: installed by hand, it runs by itself and shows what worked. It asks for INTERNET only because Android
+     wants that for a connection to the phone itself. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.marctjones.rackettrial" android:versionCode="1" android:versionName="1">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label="Racket trial" android:extractNativeLibs="true" android:debuggable="true" android:allowBackup="false">
+    <activity android:name=".TrialActivity" android:exported="true" android:launchMode="singleTask"
+              android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+              android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

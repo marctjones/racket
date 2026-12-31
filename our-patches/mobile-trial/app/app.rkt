@@ -1,0 +1,42 @@
+#lang racket/base
+;; What the trial app runs: the probe, Rally's Skia library, a few of Racket's own test files. Nothing may escape: that would end the app.
+(require ffi/unsafe ffi/unsafe/vm racket/port)
+(define files (getenv "TRIAL_FILES"))
+(define (in . parts) (path->string (apply build-path files parts)))
+(file-stream-buffer-mode (current-output-port) 'line)
+(define-syntax-rule (part name body ...)
+  (begin
+    (printf "== ~a\n" name)
+    (let/ec stop
+      (parameterize ([exit-handler (lambda (v) (unless (or (eq? v 0) (eq? v #t)) (printf "fail ~a: exit ~s\n" name v)) (stop (void)))])
+        (with-handlers ([void (lambda (x) (printf "fail ~a: ~a\n" name (if (exn? x) (exn-message x) x)))]) body ... (void))))
+    (flush-output)))
+(define (run-file f . args) (parameterize ([current-command-line-arguments (list->vector args)]) (dynamic-require (list 'file f) #f)))
+(part "what Racket can do" (run-file (in "trial" "probe.rkt")))
+(part "in the app"
+  (printf "module compiled on Linux: loaded, machine ~a\n" (vm-eval '(machine-type)))
+  (for ([k '(home-dir temp-dir cache-dir pref-dir)]) (printf "~a: ~a\n" k (find-system-path k)))
+  (define d (seconds->date (current-seconds)))
+  (printf "time zone: ~a, ~a s from UTC\n" (date*-time-zone-name d) (date-time-zone-offset d))
+  (define freed 0)
+  (for ([i 100]) (register-finalizer (malloc 16) (lambda (p) (set! freed (add1 freed)))))
+  (collect-garbage) (sync (system-idle-evt))
+  (printf "finalizers run: ~a of 100\n" freed)
+  (define (ms f) (define a (current-inexact-monotonic-milliseconds)) (f) (/ (round (* 100 (- (current-inexact-monotonic-milliseconds) a))) 100))
+  (define keep (for/list ([i 300000]) (make-vector 8 i)))
+  (printf "collections: minor ~a ms, major ~a ms, ~a MB held\n" (ms (lambda () (collect-garbage 'minor))) (ms collect-garbage) (quotient (current-memory-use) 1000000))
+  (printf "~a\n" (length keep)))
+(part "Rally's Skia library"
+  (run-file (in "trial" "skia-frame.rkt") (path->string (build-path (getenv "TRIAL_LIBS") "librally_skia.so")) (in "trial" "Inter-Regular.ttf") (in "frame.raw")))
+(for ([f '("basic" "number" "hash" "vector" "string" "rx" "struct" "control" "fixnum" "flonum" "unicode")])
+  (define out (open-output-string))
+  (define t (current-inexact-monotonic-milliseconds))
+  (part (format "Racket's tests: ~a" f)
+    (parameterize ([current-output-port out] [current-error-port out] [current-namespace (make-base-empty-namespace)] [current-directory (in "tests")])
+      (namespace-require 'racket)
+      ;; a thread, since basic.rktl tests what happens to an error with no handler round it
+      (sync (parameterize ([exit-handler (lambda (v) (kill-thread (current-thread)))])
+              (thread (lambda () (load (in "tests" (string-append f ".rktl")))))))))
+  (define s (get-output-string out))
+  (printf "~a, ~a s\n" (cond [(regexp-match #rx"Passed all tests" s) "passed all"] [else (string-append "fail " f ": " (substring s (max 0 (- (string-length s) 400))))])
+          (quotient (round (inexact->exact (- (current-inexact-monotonic-milliseconds) t))) 1000)))
