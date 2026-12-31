@@ -1,0 +1,96 @@
+# Ours, not Racket's. Times the branch `all-patches` against plain Racket 9.4, Racket's current source and earlier releases,
+# with the programs in our-patches/speed (README.md there). It starts by hand or when speed-run.txt changes on a branch.
+name: Compare speed
+on:
+  workflow_dispatch:
+  push:
+    paths: [our-patches/speed/speed-run.txt]
+concurrency:
+  group: compare-speed-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  PLAIN: 4b7b4b263ce678bde0c1c124d0bac2cdd7a73bc9
+  CURRENT: db8721fe9a # Racket's own development version of 2026-12-30, 9.4.0.10
+jobs:
+  # Three builds from source, made in the same way on the same machine
+  versions:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    steps:
+      - name: Keep line ends as they are
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          path: notes
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.PLAIN }}
+          path: plain
+      - uses: actions/checkout@v7
+        with:
+          ref: all-patches
+          path: fork
+      - name: Racket's current source
+        shell: bash
+        run: |
+          git clone -q --filter=blob:none https://github.com/racket/racket current
+          git -C current checkout -q "$CURRENT"
+          for d in plain fork current; do git -C $d log -1 --format="$d is %H of %cd"; done
+          cat fork/our-patches/all-patches.txt
+      - name: Build (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: for d in plain fork current; do (cd $d && make base JOBS=4 PKGS= > ../build-$d.log 2>&1) || { tail -50 build-$d.log; exit 1; }; done
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call plain\racket\src\worksp\msvcprep.bat x86_amd64
+          for %%d in (plain fork current) do (pushd %%d && nmake cs-base RACKETCS_SUFFIX= && popd) || exit /b 1
+      - name: Time them
+        shell: bash
+        run: |
+          exe=bin/racket; [ "$RUNNER_OS" = Windows ] && exe=Racket.exe
+          here=$(pwd); [ "$RUNNER_OS" = Windows ] && here=$(pwd -W)
+          export SPEED_BENCHMARKS="$here/plain/pkgs/racket-benchmarks/tests/racket/benchmarks"
+          "$here/plain/racket/$exe" notes/our-patches/speed/compare.rkt -o results.rktd --rounds 11 --build "9.4=$here/plain/racket/$exe" \
+            --build "fork=$here/fork/racket/$exe" --build "current=$here/current/racket/$exe" start compile library classic shootout
+          "$here/plain/racket/$exe" notes/our-patches/speed/report.rkt --all --title "${{ matrix.os }}" results.rktd | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== results"; gzip -c results.rktd | base64
+  # Released versions, as they are downloaded
+  releases:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v7
+      - name: Time them
+        shell: bash
+        run: |
+          here=$(pwd); exe=bin/racket; add=
+          case "$RUNNER_OS" in
+            Linux) system=x86_64-linux;;
+            macOS) system=aarch64-macosx;;
+            Windows) system=x86_64-win32; exe=Racket.exe; here=$(pwd -W);;
+          esac
+          for v in 9.4 8.10 8.14 8.18 9.0 9.1 9.2 9.3; do
+            mkdir -p r/$v
+            for name in $system-cs $system-buster-cs; do
+              curl -sfL --retry 3 -o r/$v.tgz https://mirror.racket-lang.org/installers/$v/racket-minimal-$v-$name.tgz && break
+            done
+            tar xzpf r/$v.tgz -C r/$v
+            add="$add --build $v=$here/r/$v/racket/$exe"
+            "$here/r/$v/racket/$exe" --version
+          done
+          export SPEED_BENCHMARKS="$here/pkgs/racket-benchmarks/tests/racket/benchmarks"
+          "$here/r/9.4/racket/$exe" our-patches/speed/compare.rkt -o results.rktd --rounds 7 $add start compile library classic shootout
+          "$here/r/9.4/racket/$exe" our-patches/speed/report.rkt --all --title "${{ matrix.os }}, releases" results.rktd | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== results"; gzip -c results.rktd | base64
