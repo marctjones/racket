@@ -1,0 +1,5 @@
+#hash((name . "a Windows process that ends with 259 looks as if it still runs")
+      (before . plain)
+      (tests . (("tests/issue-138.rkt")))
+      (timings . (("fixes/bench-windows-calls.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

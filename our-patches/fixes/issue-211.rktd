@@ -1,0 +1,5 @@
+#hash((name . "an empty environment gives a Windows subprocess random memory")
+      (before . plain)
+      (tests . (("tests/issue-211.rkt")))
+      (timings . ())
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))
