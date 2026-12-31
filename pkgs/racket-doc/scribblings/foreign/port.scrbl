@@ -47,7 +47,7 @@ closes the file descriptor.
 
 For a socket, the @racket[mode] list can include @racket['no-close],
 in which case closing both of the returned ports does not close the
-socket.
+socket. The socket is put into non-blocking mode.
 
 For any kind of result port, closing the resulting ports readies and
 unregisters any semaphores for the file descriptor or socket that were
