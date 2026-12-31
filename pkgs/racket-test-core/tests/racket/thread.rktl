@@ -1829,5 +1829,24 @@
   (close-all))
 
 ; --------------------
+; On Windows, a sleep can request a faster system timer. Check that it
+; ends the request; `timeEndPeriod` succeeds only for an open request.
+
+(when (eq? 'windows (system-type))
+  (local-require ffi/unsafe)
+  (define timeEndPeriod
+    (get-ffi-obj "timeEndPeriod" (ffi-lib "winmm") (_fun _uint -> _uint)))
+  (define (count-open-requests)
+    (for/sum ([period (in-range 1 9)])
+      (let loop ([n 0])
+        (if (and (n . < . 1000) (zero? (timeEndPeriod period)))
+            (loop (add1 n))
+            n))))
+  (count-open-requests)
+  (for ([msecs '(1 4 8 12 16 20 28 40)])
+    (sleep (/ msecs 1000.0))
+    (test 0 count-open-requests)))
+
+; --------------------
 
 (report-errs)

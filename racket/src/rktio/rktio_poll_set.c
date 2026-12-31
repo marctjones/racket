@@ -1241,6 +1241,11 @@ void rkio_reset_sleep_backoff(rktio_t *rktio)
   rktio->made_progress = 1;
 }
 
+static UINT windows_sleep_period(DWORD msec)
+{
+  return (msec >> 2) | 1;
+}
+
 static void prepare_windows_sleep(DWORD msec)
 {
   /* The default scheduling granularity is usually 16ms, which
@@ -1249,13 +1254,14 @@ static void prepare_windows_sleep(DWORD msec)
      request a finer granularity of scheduling, but do that only
      temporarily, because it may slow down the rest of the system. */
   if (msec < 32)
-    timeBeginPeriod((msec >> 2) | 1);
+    timeBeginPeriod(windows_sleep_period(msec));
 }
 
 static void finish_windows_sleep(DWORD msec)
 {
+  /* The request ends only if the period is the same as when it started */
   if (msec < 32)
-    timeEndPeriod((msec >> 1) | 1);
+    timeEndPeriod(windows_sleep_period(msec));
 }
 
 #endif
