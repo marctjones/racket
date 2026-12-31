@@ -2707,6 +2707,13 @@
                         pos3_0
                         config_0
                         "expected `)` after `(?(` followed by digits"))
+                     (if (zero? n_0)
+                       (parse-error
+                        s_0
+                        pos_0
+                        config_0
+                        "cluster number after `(?(` must be at least 1")
+                       (void))
                      (let ((app_0 (rx:reference10.1 n_0 #f)))
                        (values app_0 (add1 pos3_0)))))))
               (parse-error
