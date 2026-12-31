@@ -218,7 +218,7 @@
     (when symbols-accum (hash-set! symbols-accum out-sym #t))
     (cond
       [(hash-ref bulk-excepts out-sym #f)
-       #f]
+       any-already-defined?]
       [else
        (define sym (cond
                      [(not bulk-prefix) out-sym]

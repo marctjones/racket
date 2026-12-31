@@ -1070,6 +1070,25 @@
 
 (test "last" dynamic-require ''definition-shadows-later-require/2 'result)
 
+(let ([names '(x y z w)])
+  (define (lib-value name) (string->symbol (format "lib-~a" name)))
+  (define ns (make-base-namespace))
+  (parameterize ([current-namespace ns])
+    (eval `(module lib racket/base
+             (provide ,@names)
+             ,@(for/list ([name (in-list names)])
+                 `(define ,name ',(lib-value name)))))
+    (for* ([except (in-list names)]
+           [mine (in-list (remq except names))])
+      (define others (remq mine (remq except names)))
+      (define m (string->symbol (format "without-~a-define-~a" except mine)))
+      (eval `(module ,m racket/base
+               (provide result)
+               (define ,mine 'mine)
+               (require (except-in 'lib ,except))
+               (define result (list ,mine ,@others))))
+      (test (cons 'mine (map lib-value others)) dynamic-require `',m 'result))))
+
 (module definition-shadows-require-shadowing-initial-require racket/base
   (provide result)
   (define version 42)
