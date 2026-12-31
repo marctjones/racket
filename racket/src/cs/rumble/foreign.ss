@@ -1105,11 +1105,22 @@
      (let ([dest (ftype-scheme-object-pointer-object to)]
            [src (ftype-scheme-object-pointer-object from)]
            [to-offset (+ to-offset (ftype-scheme-object-pointer-offset to))]
-           [from-offset (+ to-offset (ftype-scheme-object-pointer-offset to))])
-       (let loop ([i 0])
-         (unless (eqv? i len)
-           (bytevector-reference-set! dest (+ to-offset i) (bytevector-reference-ref src (+ from-offset i)))
-           (loop (+ i (foreign-sizeof 'ptr))))))]
+           [from-offset (+ from-offset (ftype-scheme-object-pointer-offset from))])
+       (define (copy! i)
+         (bytevector-reference-set! dest (+ to-offset i) (bytevector-reference-ref src (+ from-offset i))))
+       (cond
+         [(and move? (eq? dest src) (< from-offset to-offset))
+          ;; the end of the source may overlap the start of the destination
+          (let loop ([i len])
+            (unless (eqv? i 0)
+              (let ([i (- i (foreign-sizeof 'ptr))])
+                (copy! i)
+                (loop i))))]
+         [else
+          (let loop ([i 0])
+            (unless (eqv? i len)
+              (copy! i)
+              (loop (+ i (foreign-sizeof 'ptr)))))]))]
     [else
      (if move?
          (with-interrupts-disabled*
@@ -1138,7 +1149,7 @@
         ;; use y of x/y/z
         (check who exact-integer? src-cptr/offset/count)
         (check who exact-nonnegative-integer? count/count/type)
-        (memcpy* (cptr->fptr who cptr) 0 (cptr->fptr who offset/src-cptr/src-cptr) src-cptr/offset/count src-cptr/offset/count (eq? who 'memmove))])]
+        (memcpy* (cptr->fptr who cptr) 0 (cptr->fptr who offset/src-cptr/src-cptr) src-cptr/offset/count count/count/type (eq? who 'memmove))])]
      [else
       ;; use x of x/y/z
       (check who exact-integer? offset/src-cptr/src-cptr)
