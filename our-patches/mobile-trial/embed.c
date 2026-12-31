@@ -76,6 +76,7 @@ int main(int argc, char **argv) {
   sleep(6);                                                           /* Racket waits meanwhile */
   for (int i = 0; i < 20; i++) { double t = now(); write(wake[1], &t, sizeof t); usleep(50000); }
   pthread_join(rt, NULL);
+  __android_log_write(ANDROID_LOG_INFO, "RacketTrial", "the program goes on after Racket");
   fflush(stdout); usleep(300000);
   return 0;
 }

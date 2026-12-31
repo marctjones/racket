@@ -1,6 +1,7 @@
 #lang racket/base
 ;; The Racket side of embed.c.
 (require ffi/unsafe ffi/unsafe/port ffi/unsafe/vm)
+(file-stream-buffer-mode (current-output-port) 'line)
 (define fd ((get-ffi-obj "trial_fd" #f (_fun -> _int))))
 (define cpu (get-ffi-obj "trial_cpu" #f (_fun -> _double)))
 (define switches (get-ffi-obj "trial_switches" #f (_fun -> _long)))
