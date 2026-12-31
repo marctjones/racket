@@ -10193,24 +10193,26 @@
                (port-lock-slow port_1))
              (memory-order-acquire))
            (begin0
-             (begin
-               (start-rktio)
-               (begin0
-                 (begin
-                   (start-rktio-sleep-relevant)
-                   (if (1/input-port? port_1)
-                     (|#%app|
-                      (fd-input-port-methods-on-close.1
-                       (core-port-vtable port_1))
-                      port_1)
-                     (|#%app|
-                      (fd-output-port-methods-on-close.1
-                       (core-port-vtable port_1))
-                      port_1))
-                   (fd-close.1 #t fd_0 fd-refcount_0 port_1)
-                   (set-closed-state! port_1)
-                   (end-rktio-sleep-relevant))
-                 (end-rktio)))
+             (if (core-port-closed? port_1)
+               (void)
+               (begin
+                 (start-rktio)
+                 (begin0
+                   (begin
+                     (start-rktio-sleep-relevant)
+                     (if (1/input-port? port_1)
+                       (|#%app|
+                        (fd-input-port-methods-on-close.1
+                         (core-port-vtable port_1))
+                        port_1)
+                       (|#%app|
+                        (fd-output-port-methods-on-close.1
+                         (core-port-vtable port_1))
+                        port_1))
+                     (fd-close.1 #t fd_0 fd-refcount_0 port_1)
+                     (set-closed-state! port_1)
+                     (end-rktio-sleep-relevant))
+                   (end-rktio))))
              (begin
                (memory-order-release)
                (if (unsafe-struct*-cas! port_1 2 #t #f)
@@ -17076,7 +17078,13 @@
                                                   cust_0
                                                   (current-custodian))
                                                 converter_0
-                                                close-converter
+                                                (lambda (converter_1)
+                                                  (begin
+                                                    (start-rktio)
+                                                    (begin0
+                                                      (close-converter
+                                                       converter_1)
+                                                      (end-rktio))))
                                                 #f
                                                 #f)))
                                           (begin
@@ -35359,7 +35367,12 @@
                                           1/unsafe-custodian-register
                                           (current-custodian)
                                           fc_0
-                                          (lambda (fc_1) (close-fc fc_1))
+                                          (lambda (fc_1)
+                                            (begin
+                                              (start-rktio)
+                                              (begin0
+                                                (close-fc fc_1)
+                                                (end-rktio))))
                                           #f
                                           #t)))
                                     (begin
