@@ -3,17 +3,20 @@
 ;;   racket random.rkt [--seed <n>] [--seconds <s for each>] [<name> ...]
 ;; A failure prints the seed of its round; `--seed <that> --rounds 1` repeats that round alone.
 (require racket/cmdline racket/list racket/string racket/treelist racket/mutable-treelist racket/fasl racket/port
-         racket/vector json racket/math racket/set racket/generic racket/stream racket/dict racket/file racket/date racket/tcp
+         racket/vector json racket/math racket/set racket/generic racket/stream racket/dict racket/file racket/date racket/tcp racket/system racket/runtime-path compiler/find-exe
          data/bit-vector data/queue file/ico (prefix-in is: data/integer-set))
 
+(define-runtime-path this-file "random.rkt")
 (define start-seed #f)
 (define seconds 3)
 (define max-rounds +inf.0)
+(define here? #f)
 (define names
   (command-line #:once-each
                 [("--seed") n "seed of the first round" (set! start-seed (string->number n))]
                 [("--seconds") s "time for each test" (set! seconds (string->number s))]
                 [("--rounds") n "rounds at most" (set! max-rounds (string->number n))]
+                [("--here") "run tests of known faults in this process too" (set! here? #t)]
                 #:args names names))
 
 (define tests '())
@@ -559,14 +562,21 @@
 (define first-seed (or start-seed (modulo (current-milliseconds) 1000000000)))
 (for ([t (reverse tests)] #:when (or (null? names) (member (car t) names)))
   (define end (+ (current-inexact-milliseconds) (* 1000 seconds)))
+  (define why (hash-ref known (car t) #f))
+  ;; Some known faults read or write the wrong memory and can end the process, so those tests get one of their own
+  (define ended?
+    (and why (not here?)
+         (not (apply system* (find-exe) this-file "--here" "--seed" (number->string first-seed) "--seconds" (number->string seconds)
+                     (append (if (= max-rounds +inf.0) '() (list "--rounds" (number->string max-rounds))) (list (car t)))))))
+  (when ended? (printf "KNOWN (~a) random ~a, rounds from seed ~a: the process ended\n" why (car t) first-seed))
   (let loop ([round 0])
     (define seed (modulo (+ first-seed round) 2147483647))
     (cond
+      [(and why (not here?)) (void)]
       [(or (>= round max-rounds) (and (> round 0) (> (current-inexact-milliseconds) end)))
        (printf "ok   random ~a: ~a rounds from seed ~a\n" (car t) round first-seed)]
       [(with-handlers ([exn:fail? exn-message]) (random-seed seed) ((cdr t)) #f)
        => (lambda (m)
-            (define why (hash-ref known (car t) #f))
             (unless why (set! failures (add1 failures)))
             (printf "~a random ~a, seed ~a, round ~a\n  ~a\n" (if why (format "KNOWN (~a)" why) "FAIL") (car t) seed round m))]
       [else (loop (add1 round))])))

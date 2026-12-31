@@ -1,5 +1,5 @@
 # Ours, not Racket's. Builds this source on four systems, runs Racket's own test suite and our tests on each,
-# and compares the results. It runs when the branch `all-patches` is pushed.
+# and compares the results. It also runs the test and timing of each fix without and with it. It runs when the branch `all-patches` is pushed.
 name: Compare systems
 on:
   push:
@@ -66,6 +66,88 @@ jobs:
         with:
           name: results-${{ matrix.os }}
           path: results-*.rktd
+  # The tests and timings of each fix, on Racket without it and with all patches (our-patches/fixes/all-fixes.rkt)
+  fixes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      PLAIN: 4b7b4b263ce678bde0c1c124d0bac2cdd7a73bc9
+    steps:
+      - name: Keep line ends as they are
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          path: all
+      - name: Find main
+        id: main
+        shell: bash
+        run: echo "sha=$(git -C all ls-remote origin refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+      - name: Racket 9.4, built earlier
+        id: plain-built
+        uses: actions/cache@v4
+        with:
+          path: plain
+          key: built-${{ matrix.os }}-${{ env.PLAIN }}
+      - name: The branch main, built earlier
+        id: main-built
+        uses: actions/cache@v4
+        with:
+          path: main
+          key: built-${{ matrix.os }}-${{ steps.main.outputs.sha }}
+      - uses: actions/checkout@v7
+        if: steps.plain-built.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ env.PLAIN }}
+          path: plain
+      - uses: actions/checkout@v7
+        if: steps.main-built.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ steps.main.outputs.sha }}
+          path: main
+      - name: Build what isn't built (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          for d in plain main all; do
+            [ -e $d/built ] || (cd $d && make base JOBS=4 PKGS= && touch built)
+          done
+      - name: Build what isn't built (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call all\racket\src\worksp\msvcprep.bat x86_amd64
+          for %%d in (plain main all) do if not exist %%d\built (pushd %%d && nmake cs-base RACKETCS_SUFFIX= && echo built> built && popd) || exit /b 1
+      - name: Tests and timings (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: plain/racket/bin/racket all/our-patches/fixes/all-fixes.rkt --plain plain --main main --all all --system "${{ matrix.os }}" -o "fixes-${{ matrix.os }}.rktd"
+      - name: Tests and timings (Windows, with Microsoft's compiler)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call all\racket\src\worksp\msvcprep.bat x86_amd64
+          plain\racket\Racket.exe all\our-patches\fixes\all-fixes.rkt --plain plain --main main --all all --system ${{ matrix.os }} -o fixes-${{ matrix.os }}.rktd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixes-${{ matrix.os }}
+          path: fixes-*.rktd
+  fixes-table:
+    needs: fixes
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fixes-*
+          merge-multiple: true
+      - run: |
+          sudo apt-get update && sudo apt-get install -y racket
+          racket our-patches/fixes/table.rkt fixes-*.rktd > table.md || bad=1
+          cat table.md; cat table.md >> "$GITHUB_STEP_SUMMARY"
+          exit ${bad:-0}
   compare:
     needs: suite
     if: always()
@@ -74,6 +156,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
+          pattern: results-*
           merge-multiple: true
       - run: |
           sudo apt-get update && sudo apt-get install -y racket
