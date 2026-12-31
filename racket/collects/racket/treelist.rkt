@@ -736,7 +736,9 @@ minimum required storage. |#
               [(node-leftwise-dense? node)
                (define branch-index (radix index height))
                (define children (node*-children node))
-               (define new-child (take (vector*-ref children branch-index) index (fx- height 1)))
+               (define new-child (take (vector*-ref children branch-index)
+                                       (subtree-index index height)
+                                       (fx- height 1)))
                (define new-children (vector*-take children (fx+ branch-index 1)))
                (vector*-set! new-children branch-index new-child)
                (Node new-children)]
