@@ -63,14 +63,20 @@
                                 (if to-list
                                     (make-App to-list (list pat))
                                     pat)))]
-        [else (make-GSeq (list (list pat))
-                         (list min)
-                         ;; no upper bound
-                         (list #f)
-                         ;; patterns in p get bound to lists
-                         (list #f)
-                         rest-pat
-                         mutable?)]))
+        [else
+         (define seq
+           (make-GSeq (list (list pat))
+                      (list min)
+                      ;; no upper bound
+                      (list #f)
+                      ;; patterns in p get bound to lists
+                      (list #f)
+                      rest-pat
+                      mutable?))
+         (if mutable?
+             ;; the loop for the sequence doesn't end for a cyclic list
+             (make-OrderedAnd (list (make-Pred pred?) seq))
+             seq)]))
 
 ;; stx : the syntax object for the whole pattern
 ;; parse : the pattern parser

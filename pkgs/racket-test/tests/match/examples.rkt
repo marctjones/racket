@@ -1019,6 +1019,14 @@
               (check-equal? x 2))
 
    (test-case
+    "mlist, cyclic"
+    (define cyclic (mlist 1 2))
+    (set-mcdr! (mcdr cyclic) cyclic)
+    (check-equal? (match cyclic [(mlist a ...) a] [_ 'no]) 'no)
+    (check-equal? (match cyclic [(mlist a ..2) a] [_ 'no]) 'no)
+    (check-equal? (match (mlist 1 2 3) [(mlist a ...) a] [_ 'no]) '(1 2 3)))
+
+   (test-case
     "match-expander with arity 2"
     (define-syntax forty-two-pat
       (let ()
