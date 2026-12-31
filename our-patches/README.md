@@ -29,7 +29,18 @@ The first three come from work on Racket for iOS and Android.
 | `racket/src/ChezScheme/s/compile.ss` | A fix, always on: a function's flags are written as one byte. Without it a build with checks (`racket/src/configure --enable-check`) stops. | |
 | `racket/src/io/port/{bytes,string}-input.rkt` | A fix, always on: `peek-string`, `read-bytes`, `peek-bytes` and their `!` forms raise an error for a special value from a port, and no longer return a procedure. `peek-bytes!` with a start position writes to the right place. | |
 
-`our-patches/tests/run.sh` tests them after a build.
+`our-patches/tests/run.sh` tests them after a build, and `our-patches/tests/pbchunk.sh` tests pbchunk from start to finish (it builds a
+Chez Scheme for portable bytecode first, about a minute).
+
+## More tests
+
+- `our-patches/tests/random.rkt` compares lists, hash tables, numbers, the compiler, fasl, JSON, UTF-8, regular expressions, sets, ports, files and more
+  with simple models, on random values. A failure prints the seed that repeats it.
+- `our-patches/suite/run-suite.rkt` runs Racket's own suite, one result for each file. `compare.rkt` shows where two systems differ.
+  A push of `all-patches` runs both on Linux, macOS and Windows (`.github/workflows/our-suite.yml`). Run it without `PLTADDONDIR`, which
+  file.rktl does not expect.
+- `our-patches/suite/coverage.rkt` measures which lines of the libraries the suite runs. On 2026-12-31, on Linux x86_64, it was 77.4% of 73,073 lines.
+  It doesn't see macros while they run, or what is compiled into the runtime (expander, io, thread, Chez Scheme).
 
 ## Rules
 
