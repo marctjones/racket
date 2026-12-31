@@ -39,6 +39,15 @@
    'box/c5
    '(contract (box/c boolean? #:immutable #t) (box-immutable #f) 'pos 'neg))
   
+  ;; an immutable box is only read, so the contract for writing doesn't matter
+  (test/pos-blame
+   'box/c-immutable-reads1
+   '(contract (box/c any/c integer? #:immutable #t) (box-immutable #f) 'pos 'neg))
+
+  (test/spec-passed
+   'box/c-immutable-reads2
+   '(contract (box/c integer? any/c #:immutable #t) (box-immutable #f) 'pos 'neg))
+
   (test/neg-blame
    'box/c6
    '(set-box! (contract (box/c boolean?) (box #f) 'pos 'neg) 11))

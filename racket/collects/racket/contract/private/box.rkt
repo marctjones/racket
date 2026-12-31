@@ -142,7 +142,7 @@
    #:equivalent box/c-equivalent
    #:late-neg-projection
    (λ (ctc)
-     (define content-ctc (get/build-late-neg-projection (base-box/c-content-w ctc)))
+     (define content-ctc (get/build-late-neg-projection (base-box/c-content-r ctc)))
      (λ (blame)
        (define box-blame (add-box-context blame))
        (define late-neg-proj (content-ctc box-blame))
