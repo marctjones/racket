@@ -5,7 +5,7 @@
 (define racket (let ([p (find-system-path 'exec-file)]) (if (absolute-path? p) p (find-executable-path p))))
 (define group (vector-ref (current-command-line-arguments) 0))
 (define jobs (cond [(equal? group "libraries") '(("lib1.rkt") ("lib2.rkt") ("lib3.rkt") ("lib4.rkt") ("run1.rkt") ("run2.rkt") ("hold1.rkt") ("hold2.rkt") ("sc.rkt"))]
- [(equal? group "third") '(("relpath.rkt") ("stage.rkt") ("stage.rkt"))]
+ [(equal? group "third") '(("relpath.rkt") ("idle.rkt") ("stage.rkt") ("stage.rkt"))]
  [else '(("calls1.rkt") ("calls2.rkt") ("web.rkt") ("pf.rkt") ("ptio.rkt") ("shared.rkt") ("dagp.rkt") ("pl.rkt") ("trip.rkt") ("issues/equal.rkt") ("issues/json.rkt") ("issues/splay.rkt") ("issues/tr.rkt") ("issues/small.rkt") ("issues/static.rkt" "racket") ("issues/editor.rkt"))]))
 (printf "~a ~a, ~a processors\n" (system-type) (system-type 'arch) (dynamic-require 'racket/future 'processor-count (lambda () (lambda () '?))))
 (for ([j jobs])
