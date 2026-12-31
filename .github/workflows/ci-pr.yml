@@ -80,7 +80,11 @@ jobs:
         cd libffi
         git checkout v3.4.6
         ./autogen.sh
+        # Current Xcode can't build for the 32-bit i386 simulator and armv7 devices, so leave out
+        # their headers. The Xcode project still lists the armv7 ones; only arm64 is built.
+        sed -i '' -E '/^ *build_target\(ios_(simulator_i386|device_armv7)_platform,/d' generate-darwin-source-and-headers.py
         python generate-darwin-source-and-headers.py --only-ios
+        for h in ffi fficonfig ffitarget; do touch "darwin_ios/include/${h}_armv7.h"; done
         xcodebuild \
           -configuration release \
           -target libffi-iOS \
