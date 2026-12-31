@@ -1,0 +1,68 @@
+# Ours, not Racket's. Tests patch/450-system-library-search on Windows and macOS, against the released Racket 9.4.
+name: Try the library search
+on:
+  push:
+    branches: [claude/project-thread-zybbod]
+    paths: [".github/workflows/try-library-search.yml", "our-patches/fixes/issue-450.rkt"]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, released: x86_64-win32-cs }
+          - { os: macos-15, released: aarch64-macosx-cs }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          path: notes
+      - uses: actions/checkout@v7
+        with:
+          ref: patch/450-system-library-search
+          path: patched
+      - name: Released Racket 9.4 (each FAIL here is the fault)
+        shell: bash
+        run: |
+          mkdir released && curl -sSfL "https://download.racket-lang.org/installers/9.4/racket-minimal-9.4-${{ matrix.released }}.tgz" -o r.tgz && tar xzf r.tgz -C released
+          R=released/racket/bin/racket; [ -e $R ] || R=released/racket/Racket.exe
+          for i in 450 42; do "$R" notes/our-patches/fixes/issue-$i.rkt || true; done
+          for i in 1 2 3 4 5; do "$R" notes/our-patches/fixes/issue-450.rkt speed; done
+      - name: Build (macOS)
+        if: runner.os != 'Windows'
+        run: cd patched && make base JOBS=4 PKGS=
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          cd patched
+          call racket\src\worksp\msvcprep.bat x86_amd64
+          nmake cs-base RACKETCS_SUFFIX=
+      - name: With the patch
+        shell: bash
+        run: |
+          R=patched/racket/bin/racket; [ -e $R ] || R=patched/racket/Racket.exe
+          bad=0; for i in 450 42; do "$R" notes/our-patches/fixes/issue-$i.rkt || bad=1; done
+          for i in 1 2 3 4 5; do "$R" notes/our-patches/fixes/issue-450.rkt speed; done
+          exit $bad
+      - name: Packages for foreign-test.rktl
+        if: always()
+        shell: bash
+        run: |
+          cd patched; R=racket/bin/racket; [ -e $R ] || R=racket/Racket.exe
+          "$R" -l- raco pkg config -i --set catalogs https://download.racket-lang.org/releases/9.4/catalog/
+          "$R" -l- raco pkg install -i --auto --no-docs --skip-installed --link pkgs/racket-lib pkgs/base pkgs/compiler-lib pkgs/zo-lib pkgs/at-exp-lib pkgs/sandbox-lib pkgs/racket-test-core 2>&1 | tail -5
+      - name: foreign-test.rktl (macOS)
+        if: always() && runner.os != 'Windows'
+        run: cd patched/pkgs/racket-test-core/tests/racket && ../../../../racket/bin/racket -l racket -f quiet.rktl -- foreign-test.rktl
+      - name: foreign-test.rktl (Windows)
+        if: always() && runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call patched\racket\src\worksp\msvcprep.bat x86_amd64
+          cd patched\pkgs\racket-test-core\tests\racket
+          ..\..\..\..\racket\Racket.exe -l racket -f quiet.rktl -- foreign-test.rktl
