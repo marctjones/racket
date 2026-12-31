@@ -1843,8 +1843,8 @@ enum {
 /**
  * Starts a copy of the file `src` to `dest`. Depending on the OS,
  * this step may perform the whole copy, or it may just get started.
- * Can report `RKTIO_ERROR_EXISTS`, and sets an error step as listed
- * further below.
+ * Can report `RKTIO_ERROR_EXISTS` or `RKTIO_ERROR_SAME_FILE`, and
+ * sets an error step as listed further below.
  */
 RKTIO_EXTERN_STEP rktio_file_copy_t *rktio_copy_file_start(
    rktio_t *rktio, rktio_const_string_t dest, rktio_const_string_t src,
@@ -2494,6 +2494,7 @@ enum {
   RKTIO_ERROR_CONVERT_PREMATURE_END,
   RKTIO_ERROR_CONVERT_OTHER,
   RKTIO_ERROR_DLL, /* use `rktio_dll_get_error` atomically to get error */
+  RKTIO_ERROR_SAME_FILE,
 };
 
 /**

@@ -1889,6 +1889,25 @@ rktio_file_copy_t *rktio_copy_file_start_permissions(rktio_t *rktio, const char 
     if (!use_perm_bits)
       perm_bits = buf.st_mode;
 
+    if (exists_ok && S_ISREG(buf.st_mode)) {
+      /* Opening the destination truncates it, so make sure that it's
+         not the source, possibly by way of a link */
+      struct stat dest_buf;
+
+      do {
+        ok = stat(dest, &dest_buf);
+      } while ((ok == -1) && (errno == EINTR));
+
+      if (!ok
+          && (dest_buf.st_dev == buf.st_dev)
+          && (dest_buf.st_ino == buf.st_ino)) {
+        set_racket_error(RKTIO_ERROR_SAME_FILE);
+        rktio_set_last_error_step(rktio, RKTIO_COPY_STEP_OPEN_DEST);
+        rktio_close(rktio, src_fd);
+        return NULL;
+      }
+    }
+
     dest_fd = rktio_open_with_create_permissions(rktio, dest, (RKTIO_OPEN_WRITE
                                                                | (exists_ok ? RKTIO_OPEN_TRUNCATE : 0)),
                                                  /* Permissions may be reduced by umask, but even if

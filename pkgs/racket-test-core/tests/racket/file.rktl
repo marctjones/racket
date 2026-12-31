@@ -2717,6 +2717,24 @@
   (delete-file file)
   (delete-directory dir))
 
+;; Copying a file to itself must not empty the file
+(let ()
+  (define dir (make-temporary-file "copy-self~a" 'directory))
+  (define a (build-path dir "a"))
+  (define link (build-path dir "link"))
+  (call-with-output-file a (lambda (o) (display "contents" o)))
+  (define (check from to)
+    (err/rt-test (copy-file from to #t) exn:fail:filesystem?)
+    (test "contents" call-with-input-file a (lambda (i) (read-string 100 i))))
+  (check a a)
+  (unless (eq? 'windows (system-type))
+    (make-file-or-directory-link "a" link)
+    (check link a)
+    (check a link)
+    (delete-file link))
+  (delete-file a)
+  (delete-directory dir))
+
 ;; Check that permissions for file creation work
 (let ()
   (define dir (make-temporary-file "~a-tmp" 'directory))
