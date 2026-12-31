@@ -157,5 +157,41 @@
   (delete-directory/files tmp-dest-dir))
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; An archive must not write outside of the directory where it is unpacked
+
+(require file/gzip net/base64)
+
+(let ()
+  (define tmp (make-temporary-file "outside~a" 'directory))
+  (define plt (build-path tmp "a.plt"))
+  (define dest (build-path tmp "sub" "dest"))
+  (define (try-entry str)
+    (define o (open-output-bytes))
+    (display "PLT" o)
+    (write '(lambda (request failure)
+              (case request
+                [(name) "x"] [(unpacker) 'mzscheme] [(requires) '()] [(conflicts) '()]
+                [(plt-relative?) #f] [(plt-home-relative?) #f] [else (failure)])) o)
+    (write '(unit (import main-collects-parent-dir mzuntar) (export) (mzuntar void) (quote ())) o)
+    (display str o)
+    (define z (open-output-bytes))
+    (gzip-through-ports (open-input-bytes (get-output-bytes o)) z #f 0)
+    (call-with-output-file plt #:exists 'truncate
+      (lambda (p) (base64-encode-stream (open-input-bytes (get-output-bytes z)) p)))
+    (unpack plt dest void (lambda () dest)))
+  (make-directory* dest)
+  (try-entry "file (\"ok\") 5 *hello")
+  (test "hello" file->string (build-path dest "ok"))
+  (for ([str (in-list '("file (\"..\" \"escaped\") 5 *hello"
+                        "file-replace (\"x\" \"..\" \"..\" \"escaped\") 5 *hello"
+                        "dir (\"..\" \"escaped\") "
+                        "file (\"negative\") -3 *hello"
+                        "file (\"cut\") 5 "))])
+    (err/rt-test (try-entry str) exn:fail?))
+  (test #f file-exists? (build-path tmp "sub" "escaped"))
+  (test #f directory-exists? (build-path tmp "sub" "escaped"))
+  (delete-directory/files tmp))
+
+;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (report-errs)
