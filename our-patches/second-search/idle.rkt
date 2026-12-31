@@ -1,0 +1,15 @@
+#lang racket/base
+;; cost of one small round trip between two threads over TCP while n other connections sit idle, each with a thread waiting to read
+(require racket/tcp racket/list)
+(define (ms) (current-inexact-monotonic-milliseconds))
+(define l (tcp-listen 0 2000 #t "127.0.0.1")) (define-values (a port b c) (tcp-addresses l #t))
+(define (pair) (define-values (i o) (tcp-connect "127.0.0.1" port)) (define-values (i2 o2) (tcp-accept l)) (list i o i2 o2))
+(define p (pair))
+(void (thread (lambda () (let loop () (define b (read-byte (third p))) (unless (eof-object? b) (write-byte b (fourth p)) (flush-output (fourth p)) (loop))))))
+(define (trip) (write-byte 1 (second p)) (flush-output (second p)) (read-byte (first p)))
+(define (measure n) (for ([i 50]) (trip)) (define k 300) (define t (ms)) (for ([i k]) (trip)) (define per (/ (- (ms) t) k)) (sync (system-idle-evt)) (define c0 (current-process-milliseconds)) (define p0 (current-process-milliseconds)) (for ([i 100]) (sleep 0.01)) (printf "~a idle connections: ~a us a round trip; 100 sleeps of 10 ms use ~a ms of processor time\n" n (round (* 1000 per)) (- (current-process-milliseconds) p0)) (flush-output))
+(measure 0)
+(for/fold ([have 0]) ([n '(50 100 200 400 800)])
+  (define new (for/list ([i (- n have)]) (pair)))
+  (for ([q new]) (thread (lambda () (read-byte (third q)))))
+  (sleep 0.1) (measure n) n)
