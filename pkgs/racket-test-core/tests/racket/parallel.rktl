@@ -1674,17 +1674,36 @@
 ; --------------------
 ; Shutting down a custodian must not wait forever for a thread that needs the custodian lock
 
-(let ()
-  (define (work)
-    (for ([i 3000]) (make-string 5000))
-    (work))
-  (for ([i 100])
-    (define c (make-custodian))
-    (define t (parameterize ([current-custodian (if (even? i) c (make-custodian c))])
-                (thread #:pool 'own work)))
-    (sleep (* 0.0005 (modulo i 6)))
-    (custodian-shutdown-all c)
-    (test #t thread-dead? t)))
+;; Runs `work` over and over in parallel threads, and shuts them down;
+;; uses a separate process, because Racket as a whole freezes if this goes wrong
+(define (shutdown-parallel-threads-doing work)
+  (define prog
+    `(let ()
+       (define tmp ,(path->bytes (collection-file-path "base.rkt" "racket")))
+       (define (work) ,work (work))
+       (for ([i 100])
+         (define c (make-custodian))
+         (define c2 (make-custodian c))
+         (define ts (for/list ([k 3])
+                      (parameterize ([current-custodian (if (even? k) c c2)])
+                        (thread #:pool 'own work))))
+         (sleep (* 0.0005 (modulo i 6)))
+         (custodian-shutdown-all c)
+         (unless (andmap thread-dead? ts) (exit 1)))
+       (write 'done)))
+  (define-values (sp o i e)
+    (subprocess #f #f (current-error-port)
+                (parameterize ([current-directory (find-system-path 'orig-dir)])
+                  (find-executable-path (find-system-path 'exec-file) #f))
+                "-l" "racket/base" "-e" (format "~s" prog)))
+  (close-output-port i)
+  (define result (if (sync/timeout 60 sp) (read o) 'frozen))
+  (subprocess-kill sp #t)
+  (close-input-port o)
+  result)
+
+(when (file-stream-port? (current-error-port))
+  (test 'done shutdown-parallel-threads-doing '(for ([i 3000]) (make-string 5000))))
 
 ; --------------------
 
