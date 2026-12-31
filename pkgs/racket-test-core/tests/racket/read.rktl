@@ -583,6 +583,12 @@
 
 (test 0 syntax->datum (vector-ref (syntax-e (read-syntax #f (open-input-string "#2()"))) 1))
 
+;; A declared length must not make a short input use a lot of memory
+(err/rt-test (readstr "#100000000(1 2 3)") exn:fail:read?)
+(err/rt-test (readstr "#fl100000000(1.0)") exn:fail:read?)
+(err/rt-test (readstr "#fx100000000(1)") exn:fail:read?)
+(err/rt-test (readstr "(#10000000(1) #10000000(1))") exn:fail:read?)
+(test 1000000 vector-length (readstr "#1000000(1)"))
 (err/rt-test (readstr "#2(1 2 3)") exn:fail:read?)
 (err/rt-test (readstr "#2000000000000000(1 2 3)") (readerrtype exn:fail:out-of-memory?))
 (err/rt-test (readstr "#111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111x1(1 2 3)") exn:fail:read?)
