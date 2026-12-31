@@ -1,0 +1,25 @@
+#lang racket/base
+;; Issue 67: every element of a long vector counts in its hash code, as in a list
+(require racket/include racket/set racket/vector)
+(define test-name "hash-long-vector")
+(include "check.rktl")
+(define (keys len) (for/list ([i 2000]) (define v (make-vector len 0)) (vector-set! v (sub1 len) i) v))
+(define (codes l) (set-count (for/set ([k l]) (equal-hash-code k))))
+(for ([len '(64 65 100 1000)])
+  (define l (keys len))
+  (check-equal (format "codes of 2000 vectors of ~a" len) (codes l) 2000)
+  (check-equal "immutable" (codes (map vector->immutable-vector l)) 2000)
+  (check-equal "equal-always" (set-count (for/set ([k l]) (equal-always-hash-code (vector->immutable-vector k)))) 2000))
+(define l (keys 100))
+(check-time "2000 keys into a table" 100 (for/hash ([k l]) (values k #t)))
+;; equal keys still have equal codes
+(define v (car (keys 100)))
+(check-equal "copy" (equal-hash-code (vector-copy v)) (equal-hash-code v))
+(check-equal "chaperone" (equal-hash-code (chaperone-vector v (λ (v i e) e) (λ (v i e) e))) (equal-hash-code v))
+;; nested data still ends early
+(define deep (for/fold ([d 0]) ([i 25]) (vector d d d)))
+(check-time "3^25 elements by sharing" 200 (equal-hash-code deep))
+(define cyclic (make-vector 3 0))
+(vector-set! cyclic 0 cyclic) (vector-set! cyclic 2 cyclic)
+(check-time "a cycle" 200 (equal-hash-code cyclic))
+(finish)
