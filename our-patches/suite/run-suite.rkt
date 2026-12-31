@@ -49,9 +49,26 @@
              #:unless (member (path->string f) '("info.rkt" "test.rkt" "enter.rkt"))) ; enter.rkt needs the package pict
     (format "tests/racket/~a" f)))
 
+;; all.rktl runs some files in a sandbox, with its own namespace and a memory limit. Those run the same way here,
+;; through a small file that asks for it.
+(define sandboxed
+  (regexp-match* #rx"\\(load-in-sandbox \"([^\"]+)\"\\)" (file->string (build-path core-dir "all.rktl")) #:match-select cadr))
+(define sandbox-dir (make-temporary-file "suite-sandbox~a" 'directory))
+(define (core-argument f)
+  (cond
+    [(member f sandboxed)
+     (define (full f) (path->string (build-path core-dir f)))
+     (define asking (build-path sandbox-dir f))
+     (call-with-output-file asking
+       (lambda (o)
+         (writeln `(load-relative ,(full "loadtest.rktl")) o)
+         (writeln `(load-in-sandbox ,(full f) #:testing ,(full "testing.rktl")) o)))
+     (path->string asking)]
+    [else f]))
+
 (struct job (name args))
 (define all-jobs
-  (append (for/list ([f core-files]) (job f (list "-l" "racket/base" "-l" "tests/racket/test" "--" f)))
+  (append (for/list ([f core-files]) (job f (list "-l" "racket/base" "-l" "tests/racket/test" "--" (core-argument f))))
           (for/list ([c collections])
             (job c (list "-l-" "raco" "test" "--timeout" "300" "-c" c)))
           (for/list ([m extras])
@@ -126,6 +143,7 @@
        (flush-output)
        (hash-set r 'alone (hash-ref again 'result))]
       [else r])))
+(delete-directory/files sandbox-dir)
 
 (define summary
   (hash 'version (version) 'vm (system-type 'vm) 'os (system-type 'os) 'arch (system-type 'arch)
