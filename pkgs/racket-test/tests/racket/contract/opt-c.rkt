@@ -316,6 +316,16 @@ so that propagation occurs.
   (ctest #f couple? #f)
 
   (test/spec-passed/result
+   "opt/c-or/c-impersonator-branch"
+   '(let ([imp (make-contract #:first-order box?
+                              #:late-neg-projection
+                              (λ (b) (λ (v n) (impersonate-box v (λ (b x) x) (λ (b x) x)))))])
+      (list (chaperone-contract? (opt/c (or/c integer? (-> integer? integer?) imp)))
+            (chaperone-contract? (opt/c (or/c integer? imp (-> integer? integer?))))
+            (chaperone-contract? (opt/c (or/c integer? (-> integer? integer?) (vectorof integer?))))))
+   '(#f #f #t))
+
+  (test/spec-passed/result
    "chaperone-contracts-stay-chaperones"
    '(let ([ctc (-> integer?)]
           [opt-ctc (opt/c (-> integer?))])

@@ -29,13 +29,15 @@
               (with-syntax ((lift-var lift-var)
                             (blame (opt/info-blame opt/info)))
                 (syntax ((contract-projection lift-var) blame)))))
-       #`(contract-name #,lift-var))))
+       #`(contract-name #,lift-var)
+       #`(chaperone-contract? #,lift-var))))
   
   (define (opt/or-ctc ps)
     (define lift-from-hos null)
     (define superlift-from-hos null)
     (define partial-from-hos null)
     (define name-from-hos #f)
+    (define chaperone-from-hos? #t)
     (define-values (opt-ps lift-ps superlift-ps partial-ps stronger-ribs hos ho-ctc chaperone? no-negative-blame names)
       (let loop ([ps ps]
                  [next-ps null]
@@ -99,7 +101,8 @@
                          (cons (car ps) hos)
                          ho-ctc
                          chaperone?
-                         no-negative-blame
+                         ;; `opt/or-unknown` is used, and it doesn't know
+                         (combine-two-no-negative-blame no-negative-blame #f)
                          names)))])))
     (with-syntax ((next-ps
                    (with-syntax (((opt-p ...) (reverse opt-ps)))
@@ -125,11 +128,12 @@
          ;; There used to be a note here: "something's not right with this case".
          ;; Possibly, the problem was the missing `(with-syntax ([val ....]) ....)`.
          [(> (length hos) 1)
-          (define-values (exp new-lifts new-superlifts new-partials name) (opt/or-unknown stx))
+          (define-values (exp new-lifts new-superlifts new-partials name chaperone?) (opt/or-unknown stx))
           (set! lift-from-hos new-lifts)
           (set! superlift-from-hos new-superlifts)
           (set! partial-from-hos new-partials)
           (set! name-from-hos name)
+          (set! chaperone-from-hos? chaperone?)
           (with-syntax ([val (opt/info-val opt/info)])
             #`(if next-ps val #,exp))])
        #:lifts
@@ -142,7 +146,7 @@
        (if (null? hos) (syntax next-ps) #f)
        #:opt #f
        #:stronger-ribs stronger-ribs
-       #:chaperone chaperone?
+       #:chaperone (combine-two-chaperone?s chaperone? chaperone-from-hos?)
        #:no-negative-blame? no-negative-blame
        #:name (or name-from-hos
                   (if (= (length names) 1)
