@@ -774,4 +774,54 @@
    '->*-too-much-stuff
    #'(->* () #:rest (listof procedure?) () any)
    #rx"expected the #:rest keyword to be followed only by the range")
-  )
+  (test/neg-blame
+   '->*-optional-left-out-empty-rest1
+   '((contract (->* () (integer?) #:rest (non-empty-listof integer?) any)
+               (λ ([b 1] . r) (list b r)) 'pos 'neg)))
+  (test/neg-blame
+   '->*-optional-left-out-empty-rest2
+   '((contract (->* (integer?) (integer?) #:rest (non-empty-listof integer?) any)
+               (λ (a [b 1] . r) (list a b r)) 'pos 'neg)
+     1))
+  (test/neg-blame
+   '->*-optional-left-out-empty-rest3
+   '((contract (->* () (integer? #:k integer?) #:rest (non-empty-listof integer?) any)
+               (λ ([b 1] #:k [k 1] . r) (list b k r)) 'pos 'neg)))
+  (test/neg-blame
+   '->*-optional-left-out-empty-rest4
+   '((contract (->* () (integer? #:k integer?) #:rest (non-empty-listof integer?) any)
+               (λ ([b 1] #:k [k 1] . r) (list b k r)) 'pos 'neg)
+     1 #:k 2))
+  (test/spec-passed/result
+   '->*-optional-left-out-empty-rest5
+   '((contract (->* () (integer? #:k integer?) #:rest (listof integer?) any)
+               (λ ([b 1] #:k [k 1] . r) (list b k r)) 'pos 'neg))
+   '(1 1 ()))
+  (contract-error-test
+   'contract-out-direct-call-empty-rest1
+   '(begin
+      (eval '(module contract-out-empty-rest1-lib racket/base
+               (require racket/contract/base racket/list)
+               (define (h [b 1] . r) (list b r))
+               (provide (contract-out
+                         [h (->* () (integer?) #:rest (non-empty-listof integer?) any)]))))
+      (eval '(module contract-out-empty-rest1-use racket/base
+               (require 'contract-out-empty-rest1-lib)
+               (h)))
+      (eval '(require 'contract-out-empty-rest1-use)))
+   (λ (x) (and (regexp-match? #rx"blaming: " (exn-message x))
+               (regexp-match? #rx"^h: contract violation" (exn-message x)))))
+  (contract-error-test
+   'contract-out-direct-call-empty-rest2
+   '(begin
+      (eval '(module contract-out-empty-rest2-lib racket/base
+               (require racket/contract/base racket/list)
+               (define (h [b 1] #:k [k 1] . r) (list b k r))
+               (provide (contract-out
+                         [h (->* () (integer? #:k integer?) #:rest (non-empty-listof integer?) any)]))))
+      (eval '(module contract-out-empty-rest2-use racket/base
+               (require 'contract-out-empty-rest2-lib)
+               (h 1 #:k 2)))
+      (eval '(require 'contract-out-empty-rest2-use)))
+   (λ (x) (and (regexp-match? #rx"blaming: " (exn-message x))
+               (regexp-match? #rx"^h: contract violation" (exn-message x))))))

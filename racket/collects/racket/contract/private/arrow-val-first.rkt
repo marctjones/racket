@@ -444,8 +444,13 @@ plus1 arg list construction: build-plus-one-arity-function/real
                            (car args-vars))))
                  (define full-call
                    (cond
-                     [(and first? rest)
-                      (set! args-expressions (cons #'(restb rest-arg neg-party) args-expressions))
+                     [rest
+                      ;; without all of the optional arguments, there are no rest
+                      ;; arguments, but the contract may not accept an empty list
+                      (set! args-expressions (cons (if first?
+                                                       #'(restb rest-arg neg-party)
+                                                       #'(restb '() neg-party))
+                                                   args-expressions))
                       (set! args-vars (cons (car (generate-temporaries '(rest-args-arrow-contract)))
                                             args-vars))
                       #`(apply #,@no-rest-call #,(car args-vars))]
@@ -632,7 +637,7 @@ plus1 arg list construction: build-plus-one-arity-function/real
         (let loop ([regular-args regular-args]
                    [rbs rbs])
           (cond
-            [(null? regular-args) '()]
+            [(null? regular-args) (if rest-ctc (rest-ctc '() neg-party) '())]
             [(null? rbs) (rest-ctc regular-args neg-party)]
             [else
              (cons ((car rbs) (car regular-args) neg-party)
