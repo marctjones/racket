@@ -132,6 +132,15 @@
   (err/rt-test (seconds->date (expt 2 80)) out-of-range)
   (err/rt-test (seconds->date (expt 2 60)) out-of-range))
 
+;; On Windows, daylight saving time is when the clock is ahead of the
+;; other half of the year
+(when (eq? (system-type) 'windows)
+  (define (january+july f)
+    (list (f (seconds->date 1736942400)) (f (seconds->date 1752580800))))
+  (define offsets (january+july date-time-zone-offset))
+  (test (list (> (car offsets) (cadr offsets)) (< (car offsets) (cadr offsets)))
+        january+july date-dst?))
+
 ;; Check inexact arithmetic
 (test (seconds->date 0 #f)
       seconds->date 0.1e-16 #f)
