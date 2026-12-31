@@ -2067,3 +2067,33 @@
       (dynamic-require ''provide/contract-upe-struct-type-descriptor-ans 'answer))
    (list 1 2))
   )
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/contract 'racket/match)])
+  (test/spec-passed/result
+   'contract-out-struct-auto-field
+   '(let ()
+      (eval '(module contract-out-auto-field racket/base
+               (require racket/contract)
+               (struct s (x [y #:auto #:mutable]) #:auto-value 1)
+               (struct t s (z [w #:auto]) #:auto-value 2)
+               (provide (contract-out
+                         (struct s ([x integer?] [y integer?]))
+                         (struct (t s) ([x integer?] [y integer?] [z string?] [w integer?]))))))
+      (eval '(require 'contract-out-auto-field))
+      (eval '(let ([v (t 1 "z")])
+               (list (s-x v) (s-y v) (t-z v) (t-w v)
+                     (match (s 3) [(s x y) (list x y)])))))
+   '(1 1 "z" 2 (3 1)))
+  (contract-error-test
+   'contract-out-struct-auto-field-refused
+   '(begin
+      (eval '(module contract-out-auto-field2 racket/base
+               (require racket/contract)
+               (struct u (x [y #:auto]))
+               (provide (contract-out (struct u ([x integer?] [y any/c]))))))
+      (eval '(module contract-out-auto-field2-use racket/base
+               (require 'contract-out-auto-field2)
+               (u "x")))
+      (eval '(require 'contract-out-auto-field2-use)))
+   (λ (x) (regexp-match? #rx"^u: contract violation" (exn-message x)))))

@@ -516,6 +516,18 @@
                       (make-identifier 'for)
                       struct-name))))
 
+    ;; the constructor doesn't take arguments for #:auto fields
+    (define constructor-field-contract-ids
+      (let* ([orig-struct-info (lookup-struct-identifier orig-struct-name struct-name-remappings)]
+             [auto-ids (if (struct-auto-info? orig-struct-info)
+                           (car (struct-auto-info-lists orig-struct-info))
+                           '())])
+        (for/list ([field-contract-id (in-list field-contract-ids)]
+                   [orig-selector-id (in-list orig-selector-ids)]
+                   #:unless (for/or ([auto-id (in-list auto-ids)])
+                              (free-identifier=? auto-id orig-selector-id)))
+          field-contract-id)))
+
     (with-syntax ([((selector-codes selector-new-names) ...)
                    (for/list ([selector-id (in-list selector-ids)]
                               [orig-selector-id (in-list orig-selector-ids)]
@@ -587,7 +599,7 @@
           (with-syntax ([struct:struct-name struct:struct-name]
                         [-struct:struct-name -struct:struct-name]
                         [struct-name struct-name]
-                        [(constructor-args ...) (generate-temporaries selector-ids)]
+                        [(constructor-args ...) (generate-temporaries constructor-field-contract-ids)]
                         [struct-name-srcloc `'(,(and (path-string? (syntax-source struct-name))
                                                      (path->relative-string/library
                                                       (syntax-source struct-name)))
@@ -648,7 +660,7 @@
                              (code-for-one-id/new-name
                               who stx
                               chaperone-constructor-id #'struct-name
-                              (build-constructor-contract stx #'(field-contract-ids ...) predicate-id)
+                              (build-constructor-contract stx constructor-field-contract-ids predicate-id)
                               constructor-id
                               mangled-id-scope
                               ;; we subvert the usual abstraction between contract-in/contract-out
