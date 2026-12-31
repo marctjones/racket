@@ -373,7 +373,7 @@
      (dd-parse rearm+parse #'p #'.. (syntax/loc stx (list . rest)) #'list?)]
     [(mlist p .. . rest)
      (ddk? #'..)
-     (dd-parse rearm+parse #'p #'.. (syntax/loc stx (list . rest)) #'mlist? #:to-list #'mlist->list #:mutable #t)]
+     (dd-parse rearm+parse #'p #'.. (syntax/loc stx (mlist . rest)) #'mlist? #:to-list #'mlist->list #:mutable #t)]
     [(list e es ...)
      (Pair (rearm+parse #'e) (rearm+parse (syntax/loc stx (list es ...))))]
     [(mlist e es ...)

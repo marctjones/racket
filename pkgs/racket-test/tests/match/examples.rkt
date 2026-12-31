@@ -987,6 +987,12 @@
     (check-true (car v))
     (check < (cadr v) 50))
 
+   (test-case
+    "mlist, a pattern after ..."
+    (check-equal? (match (mlist 1 2 3) [(mlist a ... b) (list a b)] [_ 'no]) '((1 2) 3))
+    (check-equal? (match (mlist 1) [(mlist a ... b) (list a b)] [_ 'no]) '(() 1))
+    (check-equal? (match (mlist 1 2 3 4) [(mlist a b ... c d) (list a b c d)] [_ 'no]) '(1 (2) 3 4)))
+
    (test-case "syntax-local-match-introduce"
      (define-match-expander foo
        (lambda (stx) (syntax-local-match-introduce #'x)))
