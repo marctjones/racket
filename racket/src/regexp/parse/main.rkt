@@ -274,6 +274,8 @@
       (unless (and (pos3 . < . (chytes-length s))
                    (= (chytes-ref s pos3) (chyte #\))))
         (parse-error s pos3 config "expected `)` after `(?(` followed by digits"))
+      (when (zero? n)
+        (parse-error s pos config "cluster number after `(?(` must be at least 1"))
       (values (rx:reference n #f) (add1 pos3))]
      [else
       (parse-error s pos config "expected `(?=`, `(?!`, `(?<`, or digit after `(?(`")])]))

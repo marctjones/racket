@@ -1783,6 +1783,10 @@
 
 (err/rt-test (pregexp "(?<=\\X)x") exn:fail? #rx"lookbehind pattern does not match a bounded")
 
+(err/rt-test (pregexp "(?(0)a|b)") exn:fail? #rx"at least 1")
+(err/rt-test (regexp "(?(0)a|b)") exn:fail? #rx"at least 1")
+(test '("xa" "x") regexp-match #px"(x)?(?(1)a|b)" "xa")
+
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;; Check that [\s] doesn't match \s, etc.
