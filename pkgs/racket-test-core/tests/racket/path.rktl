@@ -91,6 +91,12 @@
 (define make-directory/tf (lambda (x) ((make-/tf make-directory exn:fail:filesystem?) x)))
 (define copy-file/tf (lambda (x y) ((make-/tf copy-file exn:fail:filesystem?) x y)))
 
+(let ([p (lambda (b) (bytes->path b 'unix))])
+  (test #"\\\\a/b" path->bytes (build-path (p #"\\\\a") (p #"b")))
+  (test #"\\/etc/passwd" path->bytes (build-path (p #"\\/etc") (p #"passwd")))
+  (test #"/\\a/x" path->bytes (build-path (p #"/\\a") (p #"x")))
+  (test #"\\/etc/b" path->bytes (simplify-path (p #"\\/etc/a/../b") #f)))
+
 (test #f relative-path? (current-directory))
 (test #t relative-path? "down")
 (test #t relative-path? (build-path 'up "down"))
