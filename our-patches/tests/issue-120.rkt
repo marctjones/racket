@@ -1,0 +1,16 @@
+#lang racket/base
+;; Issue 120: </c and >/c claimed to be stronger than any contract, so a check could be dropped.
+(require racket/contract "check.rkt")
+(define (wrapped n c)
+  (for/fold ([f (lambda (x) 0)]) ([i n]) (contract (-> any/c c) f 'a 'b)))
+(for* ([c (list (>/c -1) (</c 1) (between/c 0 1))] [n '(1 9 10 30)])
+  (check (format "~a, ~a wrappers: list? is checked" (contract-name c) n)
+         (string? (raised (lambda () ((contract (-> any/c list?) (wrapped n c) 'lib 'client) 1))))))
+(for* ([c (list (</c 1) (>/c 1))] [d (list string? list? any/c (listof number?) 5 (or/c 1 string?))])
+  (check (format "~a against ~a is a boolean" (contract-name c) (contract-name d))
+         (and (boolean? (contract-stronger? c d)) (boolean? (contract-equivalent? c d)))))
+(check-equal "</c against string?" (contract-stronger? (</c 1) string?) #f)
+(check-equal "</c 1 against </c 2" (contract-stronger? (</c 1) (</c 2)) #t)
+(check-equal "</c 2 against </c 1" (contract-stronger? (</c 2) (</c 1)) #f)
+(check-equal ">/c 2 against >/c 1" (contract-stronger? (>/c 2) (>/c 1)) #t)
+(finish)
