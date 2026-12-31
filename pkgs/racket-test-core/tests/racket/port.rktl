@@ -1696,6 +1696,26 @@
     (thread-wait (thread work))
     (test #t values done?)))
 
+;; ----------------------------------------
+;; Writing an invalid UTF-8 encoding to a Windows console must not change
+;; the byte string
+
+(when (eq? 'windows (system-type))
+  (local-require ffi/unsafe
+                 ffi/unsafe/port)
+  (define h
+    ((get-ffi-obj "CreateFileW" "kernel32"
+                  (_fun _string/utf-16 _uint32 _uint32 _pointer _uint32 _uint32 _pointer -> _intptr))
+     "CONOUT$" #xC0000000 3 #f 3 0 #f))
+  (unless (= h -1) ; no console
+    (define o (unsafe-file-descriptor->port h 'console '(write)))
+    (for ([bstr '(#"\300\200" #"\340\200\200" #"\355\240\200" #"\377\377")])
+      (define copy (bytes-copy bstr))
+      (test (bytes-length bstr) write-bytes-avail copy o)
+      (test bstr values copy))
+    (test 1024 write-bytes-avail (make-bytes 1500 255) o)
+    (close-output-port o)))
+
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (report-errs)
