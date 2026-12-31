@@ -210,3 +210,16 @@
                          (new (class object% (init-field [f "wrong"]) (super-new)))
                          'pos 'neg)))
   )
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/class 'racket/contract)])
+  (test/spec-passed
+   'instanceof/c-flat-tail-call
+   '(let ()
+      (define c% (class object% (super-new)))
+      (define (c) (instanceof/c (subclass?/c c%)))
+      (define g (contract (-> (-> (c))) (λ () (λ () (new c%))) 'pos 'neg))
+      (define f (contract (-> (-> (c))) (λ () (g)) 'pos 'neg))
+      ((f))))
+  (ctest #f contract-stronger? (instanceof/c (subclass?/c object%)) integer?)
+  (ctest #t (λ (c) (contract-stronger? c c)) (instanceof/c (subclass?/c object%))))

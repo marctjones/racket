@@ -1410,7 +1410,7 @@
          (error 'instanceof/c "argument contract not supported\n  argument: ~e" ctc)]))))
 
 (define (flat-instanceof/c-stronger/equivalent this that)
-  (and (flat-instanceof/c that)
+  (and (flat-instanceof/c? that)
        (equal? (flat-instanceof/c-predicate this)
                (flat-instanceof/c-predicate that))))
 
