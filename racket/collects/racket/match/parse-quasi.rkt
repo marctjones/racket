@@ -66,12 +66,13 @@
      (prefab-struct-key (syntax-e #'struct))
      (let ([key (prefab-struct-key (syntax-e #'struct))]
            [pats (cdr (vector->list (struct->vector (syntax-e #'struct))))])
-       (make-And (list (make-Pred #`(struct-type-make-predicate (prefab-key->struct-type '#,key #,(length pats))))
-                       (if (ormap hard-case? pats)
-                           ;; hard cases
-                           (make-App #'(λ (v) (vector->list (struct->vector v)))
-                                     (list (make-Pair (make-Dummy #f) (pq pats))))
-                           ;; no hard cases, avoid creating a list
+       (if (ormap hard-case? pats)
+           ;; hard cases, where the pattern doesn't tell the number of fields
+           (make-And (list (make-Pred #`(λ (v) (equal? (prefab-struct-key v) '#,key)))
+                           (make-App #'(λ (v) (cdr (vector->list (struct->vector v))))
+                                     (list (pq (quasisyntax/loc stx #,pats))))))
+           ;; no hard cases, avoid creating a list
+           (make-And (list (make-Pred #`(struct-type-make-predicate (prefab-key->struct-type '#,key #,(length pats))))
                            (make-App #'struct->vector
                                      (list (make-Vector (cons (make-Dummy #f) (map pq pats)))))))))]
     ;; the hard cases

@@ -1002,6 +1002,15 @@
         [_ 'no])
       'yes))
 
+   (test-case
+    "prefab quasi-pattern with a repeated part"
+    (check-equal? (match #s(p 1 2 3) [`#s(p ,x ...) x]) '(1 2 3))
+    (check-equal? (match #s(p) [`#s(p ,x ...) x]) '())
+    (check-equal? (match #s(p 1 2 3) [`#s(p 1 ,@(list x ...)) x]) '(2 3))
+    (check-equal? (match #s(p 1 2 3 4) [`#s(p ,x ... 4) x]) '(1 2 3))
+    (check-equal? (match #s(q 1 2) [`#s(p ,x ...) x] [_ 'no]) 'no)
+    (check-equal? (match '#(1 2) [`#s(p ,x ...) x] [_ 'no]) 'no))
+
    (test-case "match-expander rename transformer"
            (define-match-expander foo
              (lambda (stx) (syntax-case stx () [(_ a) #'a]))
