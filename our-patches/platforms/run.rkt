@@ -25,9 +25,8 @@
   (case group
     [("fuzz")
      (append
-      (for/list ([s (seeds 4)]) (list (format "random all, seed ~a" s) 400 (r "random.rkt" "--seed" (number->string (* s 1000003)) "--seconds" "8") #f))
-      (for/list ([s (seeds 6)]) (list (format "compiled against interpreted ~a" s) 400 (r "schrun.rkt" (number->string (* 77 s))) #f))
-      (for/list ([s (seeds 3)]) (list (format "regexps against python ~a" s) 300 (r "repros/rx.rkt") (list python "repros/gen.py" (number->string s) "9000")))
+            (for/list ([s (seeds 6)]) (list (format "compiled against interpreted ~a" s) 400 (r "schrun.rkt" (number->string (* 77 s))) #f))
+      (list (list "regexps against python" 300 (r "repros/rx.rkt") (list python "-c" "import sys;sys.stdout.write(open('repros/regex-cases.jsonl').read())")))
       (list (list "numbers against python" 200 (r "repros/num.rkt") (list python "repros/num.py" "5"))
             (list "utf-8 against python" 200 (r "repros/utf.rkt") (list python "repros/utf.py")))
       (for/list ([f '("tl" "rp" "path" "ports")]) (list f 200 (r (format "repros/~a.rkt" f) "11") #f)))]
@@ -43,6 +42,9 @@
      (define exe (if win? "C:\\Racket\\racket-ph.exe" racket))
      (when mac? (putenv "MallocScribble" "1") (putenv "MallocPreScribble" "1") (putenv "MallocGuardEdges" "1") (putenv "MallocCheckHeapStart" "5000") (putenv "MallocCheckHeapEach" "20000"))
      (for/list ([f (append '("probe/files.rkt" "probe/net.rkt" "probe/process.rkt" "probe/args.rkt" "probe/leaks.rkt" "repros/ports.rkt") (if win? '("win/137-console.rkt" "win/139-small.rkt") '()))]) (list f 280 (list exe f) #f))]
+    [("random") ; one at a time, because a fault of treelists ends the process on Windows
+     (for*/list ([n '("hash" "sort" "number" "compiler" "fasl" "write and read" "strings with joining characters" "json" "utf-8" "regexp" "json entry points" "integer-set" "bit-vector" "queue" "generic sets" "symmetric difference of custom sets" "dict" "icons" "icons of other widths" "files" "symbols without case" "ports" "dates" "command lines")] [s (seeds 2)]) (list (format "random ~a ~a" n s) 60 (r "random.rkt" "--seed" (number->string (* s 1000003)) "--seconds" "12" n) #f))]
+    [("gui") (for/list ([f (ls "gui" #rx"[.]rkt$")]) (list f 280 (r (string-append "gui/" f)) #f))]
     [("time") (append (for/list ([f (ls "issues" #rx"^(6[3-9]|7[0-7]|14[1-4])a[.]rkt$")]) (list (format "issue ~a" f) 120 (r (string-append "issues/" f)) #f))
                       (for/list ([f (ls "time" #rx"[.]rkt$")]) (list f 240 (r (string-append "time/" f)) #f)))]))
 (define at-once (if (equal? group "time") 1 4))

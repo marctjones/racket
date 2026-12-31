@@ -9,3 +9,4 @@ The workflow `platform-bugs.yml` runs every group with the official Racket 9.4 w
 - `win`: tests of suspected Windows faults, numbered by issue (`win/`)
 - `heap`: the probes again, with the system's checks on C allocations (page heap on Windows, malloc checks on macOS)
 - `time`: speed of basic operations and the scripts of the performance issues, one at a time
+- `gui`: drawing, shipped libraries, leaks of windows and controls, and repainting (`gui/`)

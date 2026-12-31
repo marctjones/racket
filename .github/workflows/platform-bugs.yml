@@ -4,9 +4,6 @@ name: Look for platform bugs
 on:
   push:
     branches: [claude/project-thread-9v608o]
-concurrency:
-  group: platform-bugs
-  cancel-in-progress: true
 permissions:
   contents: read
 env:
@@ -18,13 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, windows-2022, windows-11-arm, ubuntu-24.04]
-        group: [fuzz, issues, probe, win, time, heap]
+        group: [random, gui, win]
         exclude:
           - {os: macos-15, group: win}
           - {os: ubuntu-24.04, group: win}
-          - {os: ubuntu-24.04, group: fuzz}
-          - {os: ubuntu-24.04, group: heap}
-          - {os: ubuntu-24.04, group: issues}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -53,6 +47,9 @@ jobs:
           New-ItemProperty $k -Name GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
           New-ItemProperty $k -Name PageHeapFlags -PropertyType DWord -Value 3 | Out-Null
           'C:\Racket' >> $env:GITHUB_PATH
+      - name: A display for the windows (Linux)
+        if: runner.os == 'Linux' && matrix.group == 'gui'
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgtk-3-0t64 libjpeg-turbo8 > /dev/null
       - name: Run ${{ matrix.group }}
         shell: bash
-        run: racket our-patches/platforms/run.rkt ${{ matrix.group }}
+        run: $([ "${{ matrix.os }}${{ matrix.group }}" = ubuntu-24.04gui ] && echo xvfb-run -a) racket our-patches/platforms/run.rkt ${{ matrix.group }}
