@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]
-        group: [mac]
+        os: [macos-15]
+        group: [mac, time, gui, probe, issues]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -28,7 +28,7 @@ jobs:
         run: |
           case "${{ matrix.os }}" in
             macos-15) curl -sSfLo r.dmg $BASE/racket-9.4-aarch64-macosx-cs.dmg
-              hdiutil attach -quiet -mountpoint /tmp/rkt r.dmg; cp -R "/tmp/rkt/Racket v9.4" "$HOME/racket"; echo "$HOME/racket/bin" >> $GITHUB_PATH;;
+              hdiutil attach -quiet -mountpoint /tmp/rkt r.dmg; cp -Rp "/tmp/rkt/Racket v9.4" "$HOME/racket"; echo "$HOME/racket/bin" >> $GITHUB_PATH;;
             ubuntu*) curl -sSfLo r.sh $BASE/racket-9.4-x86_64-linux-cs.sh; sh r.sh --in-place --dest "$HOME/racket" > /dev/null; echo "$HOME/racket/bin" >> $GITHUB_PATH;;
             windows-2022) curl -sSfLo r.exe $BASE/racket-9.4-x86_64-win32-cs.exe;;
             windows-11-arm) curl -sSfLo r.exe $BASE/racket-9.4-arm64-win32-cs.exe;;
