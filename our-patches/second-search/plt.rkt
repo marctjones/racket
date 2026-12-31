@@ -1,0 +1,10 @@
+#lang racket/base
+(require plot/no-gui racket/list racket/math racket/class racket/draw "h.rkt")
+(define (P l n0 mk #:k [k 6] #:p3 [p3 #f]) (S l n0 mk (lambda (r) (if p3 (plot3d-bitmap r) (plot-bitmap r))) #:doublings k #:max 2500))
+(define (pts n) (for/list ([i n]) (vector i (sin i)))) (define (pts3 n) (for/list ([i n]) (vector i (sin i) (cos i))))
+(P "points" 500 (lambda (n) (points (pts n)))) (P "lines" 500 (lambda (n) (lines (pts n)))) (P "function samples" 500 (lambda (n) (function sin -10 10 #:samples n)))
+(P "discrete histogram" 20 (lambda (n) (discrete-histogram (for/list ([i n]) (vector i (add1 (modulo i 7))))))) (P "histogram bins" 50 (lambda (n) (rectangles (for/list ([i n]) (vector (ivl i (add1 i)) (ivl 0 (add1 (modulo i 7))))))))
+(P "density" 200 (lambda (n) (density (for/list ([i n]) (sin i)))) #:k 5) (P "many renderers" 20 (lambda (n) (for/list ([i n]) (function (lambda (x) (+ x i)) 0 1))) #:k 5) (P "labels" 20 (lambda (n) (cons (points (pts n)) (for/list ([i n]) (point-label (vector i (sin i)) "a")))) #:k 5)
+(P "contours samples" 20 (lambda (n) (contours (lambda (x y) (* x y)) -1 1 -1 1 #:samples n)) #:k 3) (P "intervals" 200 (lambda (n) (error-bars (for/list ([i n]) (vector i i 1)))))
+(P "legend entries" 5 (lambda (n) (for/list ([i n]) (function (lambda (x) (+ x i)) 0 1 #:label (format "f~a" i)))) #:k 4)
+(P "3d points" 200 (lambda (n) (points3d (pts3 n))) #:p3 #t #:k 5) (P "3d surface samples" 10 (lambda (n) (surface3d (lambda (x y) (* x y)) -1 1 -1 1 #:samples n)) #:p3 #t #:k 4) (P "3d lines" 200 (lambda (n) (lines3d (pts3 n))) #:p3 #t #:k 5)

@@ -1,0 +1,11 @@
+#lang racket/base
+(require plot/no-gui racket/list racket/class racket/draw racket/math "h.rkt")
+(define (P l mk) (S l 500 mk plot-bitmap #:doublings 6 #:max 2500))
+(P "lines, smooth" (lambda (n) (lines (for/list ([i n]) (vector i (sin (/ i n 0.1)))))))
+(P "lines, zigzag" (lambda (n) (lines (for/list ([i n]) (vector i (sin i))))))
+(P "lines, zigzag, width 0" (lambda (n) (lines (for/list ([i n]) (vector i (sin i))) #:width 0)))
+(P "lines, zigzag, transparent" (lambda (n) (lines (for/list ([i n]) (vector i (sin i))) #:alpha 0.5)))
+(P "1000 lines apart" (lambda (n) (for/list ([k (max 1 (quotient n 250))]) (lines (for/list ([i 251]) (vector (+ (* k 250) i) (sin (+ (* 250 k) i))))))))
+(define (dc) (define d (new bitmap-dc% [bitmap (make-bitmap 400 400)])) (send d set-smoothing 'smoothed) (send d set-pen "black" 1 'solid) d)
+(S "racket/draw draw-lines, zigzag" 500 (lambda (n) (for/list ([i n]) (cons (* 400.0 (/ i n)) (+ 200 (* 190 (sin i)))))) (lambda (l) (send (dc) draw-lines l)) #:doublings 6 #:max 2500)
+(S "the same, in pieces of 100" 500 (lambda (n) (for/list ([i n]) (cons (* 400.0 (/ i n)) (+ 200 (* 190 (sin i)))))) (lambda (l) (define d (dc)) (let loop ([l l]) (when (pair? (cdr l)) (define k (min 100 (length l))) (send d draw-lines (take l k)) (loop (drop l (sub1 k)))))) #:doublings 6 #:max 2500)
