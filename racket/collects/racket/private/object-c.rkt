@@ -371,7 +371,7 @@
 (define (names-as-strings what names)
   (cond
     [(empty? names) (format "  ~as: none" what)]
-    [(empty? (cdr names)) (format "  method: ~a" (car names))]
+    [(empty? (cdr names)) (format "  ~a: ~a" what (car names))]
     [else
      (apply
       string-append
@@ -390,13 +390,24 @@
           #f
           (contract-first-order ctc))))
   (define fields (base-object/c-fields ctc))
-  (define field-contracts (base-object/c-fields ctc))
-  (define field-first-order-checks (map contract-first-order field-contracts))
   (λ (obj)
     (check-object-contract obj
                            unsorted-methods-names unsorted-method-first-order-checks unsorted-method-contracts
                            fields
                            #f #f)))
+
+;; a member without a contract is there to check that it exists
+(define (existence->any/c ctc)
+  (if (just-check-existence? ctc) any/c ctc))
+
+(define (member-stronger? this-ctc that-ctc)
+  (or (just-check-existence? that-ctc)
+      (contract-struct-stronger? (existence->any/c this-ctc) that-ctc)))
+
+;; `this` doesn't name the member, so it doesn't promise that there is one
+(define (not-listed-stronger? this-opaque-methods that-ctc)
+  (and (not (just-check-existence? that-ctc))
+       (contract-struct-stronger? (if this-opaque-methods none/c any/c) that-ctc)))
 
 (define (object/c-equivalent this that)
   (cond
@@ -407,10 +418,10 @@
                   (base-object/c-fields this))
           (for/and ([this-ctc (base-object/c-method-contracts this)]
                     [that-ctc (base-object/c-method-contracts that)])
-            (contract-equivalent? this-ctc that-ctc))
+            (contract-equivalent? (existence->any/c this-ctc) (existence->any/c that-ctc)))
           (for/and ([this-ctc (base-object/c-field-contracts this)]
                     [that-ctc (base-object/c-field-contracts that)])
-            (contract-equivalent? this-ctc that-ctc))
+            (contract-equivalent? (existence->any/c this-ctc) (existence->any/c that-ctc)))
           (equal? (base-object/c-opaque-methods this)
                   (base-object/c-opaque-methods that))
           (equal? (base-object/c-opaque-fields this)
@@ -442,7 +453,7 @@
           (equal? (base-object/c-methods that) (base-object/c-methods this))
           (for/and ([this-ctc (in-list (base-object/c-method-contracts this))]
                     [that-ctc (in-list (base-object/c-method-contracts that))])
-            (contract-struct-stronger? this-ctc that-ctc)))]
+            (member-stronger? this-ctc that-ctc)))]
     [else
      (let loop ([this-methods (base-object/c-methods this)]
                 [that-methods (base-object/c-methods that)]
@@ -454,15 +465,16 @@
          [(and (pair? this-methods) (pair? that-methods))
           (cond
             [(equal? (car this-methods) (car that-methods))
-             (and (contract-struct-stronger? (car this-ctcs) (car that-ctcs))
+             (and (member-stronger? (car this-ctcs) (car that-ctcs))
                   (loop (cdr this-methods) (cdr that-methods)
                         (cdr this-ctcs) (cdr that-ctcs)))]
             [(symbol<? (car this-methods) (car that-methods))
-             (and (contract-struct-stronger? (car this-ctcs) (if that-opaque-methods none/c any/c))
+             (and (contract-struct-stronger? (existence->any/c (car this-ctcs))
+                                             (if that-opaque-methods none/c any/c))
                   (loop (cdr this-methods) that-methods
                         (cdr this-ctcs) that-ctcs))]
             [else
-             (and (contract-struct-stronger? (if this-opaque-methods none/c any/c) (car that-ctcs))
+             (and (not-listed-stronger? this-opaque-methods (car that-ctcs))
                   (loop this-methods (cdr that-methods)
                         this-ctcs (cdr that-ctcs)))])]
          [(and (pair? this-methods) (null? that-methods))
@@ -471,12 +483,12 @@
           ;; but contract stronger does cases on the first argument and that first argument
           ;; may not have a case for any/c, so we lift out the `if` and just return #t
           (and (if that-opaque-methods
-                   (contract-struct-stronger? (car this-ctcs) none/c)
+                   (contract-struct-stronger? (existence->any/c (car this-ctcs)) none/c)
                    #t)
                (loop (cdr this-methods) that-methods
                      (cdr this-ctcs) that-ctcs))]
          [(and (null? this-methods) (pair? that-methods))
-          (and (contract-struct-stronger? (if this-opaque-methods none/c any/c) (car that-ctcs))
+          (and (not-listed-stronger? this-opaque-methods (car that-ctcs))
                (loop this-methods (cdr that-methods)
                      this-ctcs (cdr that-ctcs)))]))]))
 
@@ -496,13 +508,8 @@
         (for/or ([that-name (in-list (names-sel that))]
                  [that-ctc (in-list (ctcs-sel that))])
           (and (equal? this-name that-name)
-               (compare-ctcs
-                (if (just-check-existence? this-ctc)
-                    any/c
-                    this-ctc)
-                (if (just-check-existence? that-ctc)
-                    any/c
-                    that-ctc)))))))
+               (compare-ctcs (existence->any/c this-ctc)
+                             (existence->any/c that-ctc)))))))
 
 (define-logger racket/contract)
 

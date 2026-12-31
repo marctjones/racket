@@ -1906,3 +1906,34 @@
      )
    do-not-double-wrap)
 )
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/class 'racket/contract)])
+  (test/neg-blame
+   'object/c-bare-member-twice.1
+   '(let ()
+      (define (mk) (object/c [n (->m integer? any)] m))
+      (send (contract (mk)
+                      (contract (mk)
+                                (new (class object% (super-new)
+                                       (define/public (m x) x) (define/public (n x) x)))
+                                'inner-pos 'inner-neg)
+                      'pos 'neg)
+            n 'x)))
+  (test/spec-passed/result
+   'object/c-bare-member-twice.2
+   '(let ()
+      (define (mk) (object/c (field a) m))
+      (send (contract (mk)
+                      (contract (mk)
+                                (new (class object% (super-new) (field [a 1]) (define/public (m x) x)))
+                                'inner-pos 'inner-neg)
+                      'pos 'neg)
+            m 'x))
+   'x)
+  (ctest #t contract-equivalent? (object/c m (field a)) (object/c m (field a)))
+  (ctest #f contract-equivalent? (object/c m) (object/c [m (->m integer? any)]))
+  (ctest #t contract-stronger? (object/c [m (->m integer? any)]) (object/c m))
+  (ctest #f contract-stronger? (object/c m) (object/c [m (->m integer? any)]))
+  (ctest #f contract-stronger? (object/c m) (object/c n))
+  (ctest #t contract-stronger? (object/c #:opaque #t m) (object/c #:opaque #t m)))
