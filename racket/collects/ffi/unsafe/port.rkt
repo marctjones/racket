@@ -23,6 +23,10 @@
       [(windows) #t]
       [else #f]))
 
+  ;; Racket BC takes every number for a socket
+  (define wakeup-for-non-socket?
+    (procedure-arity-includes? unsafe-poll-ctx-fd-wakeup 4))
+
   (struct fd-evt (sfd mode socket? [closed? #:mutable])
     #:property prop:evt
     (unsafe-poller
@@ -37,7 +41,9 @@
           (values (list self) #f)]
          [else
           (when wakeups
-            (unsafe-poll-ctx-fd-wakeup wakeups sfd mode #;socket?))
+            (if (or socket? (not wakeup-for-non-socket?))
+                (unsafe-poll-ctx-fd-wakeup wakeups sfd mode)
+                (unsafe-poll-ctx-fd-wakeup wakeups sfd mode #f)))
           (values #f self)]))))
 
   ;; {file-descriptor,socket}=>{read,write}-evt : (Hasheqv Nat => fd-evt)

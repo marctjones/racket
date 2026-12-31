@@ -389,6 +389,25 @@ typedef struct rktio_fd_t rktio_fd_t;
  * terminal.
  */
 #define RKTIO_OPEN_TRACK_TERMINAL_OUTPUT (1<<16)
+/**
+ * Windows only: a pipe handle that was created with
+ * `FILE_FLAG_OVERLAPPED`. Reads and writes are overlapped, so that
+ * they can be in progress at the same time. Without this flag, a pipe
+ * that is used in both directions can block: Windows performs one
+ * operation at a time for a handle that is not overlapped. Implied by
+ * `rktio_open` with both `RKTIO_OPEN_READ` and `RKTIO_OPEN_WRITE` when
+ * the path refers to a named pipe.
+ */
+#define RKTIO_OPEN_OVERLAPPED  (1<<17)
+/**
+ * Windows only: a handle that is used only for polling with
+ * `rktio_poll_read_ready`, `rktio_poll_write_ready` and
+ * `rktio_poll_add`, and then forgotten. Nothing is read ahead. A pipe
+ * is ready for reading when it has data or is closed, and any other
+ * handle that is not a file is ready when the system says that it is
+ * signaled.
+ */
+#define RKTIO_OPEN_POLL_ONLY   (1<<18)
 
 /**
  * Wraps an OS-level file descriptor or socket as a `rktio_fd_t`,
