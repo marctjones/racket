@@ -689,6 +689,22 @@
                   'pos 'neg))
       (send-generic o gen-m 1)))
 
+  (parameterize ([current-contract-namespace
+                  (make-basic-contract-namespace 'racket/class 'racket/contract)])
+    (test/spec-passed/result
+     'object/c-equal-hash
+     '(let ()
+        (define c% (class object% (inspect #f) (init-field x) (super-new) (define/public (m) x)))
+        (define (wrap o) (contract (object/c [m (->m integer?)]) o 'pos 'neg))
+        (define o (new c% [x 1]))
+        (define w (wrap o))
+        (list (equal? o w)
+              (hash-ref (hash o 'found) w #f)
+              (hash-ref (hash w 'found) o #f)
+              (hash-ref (hash w 'found) (wrap (new c% [x 1])) #f)
+              (= (equal-secondary-hash-code o) (equal-secondary-hash-code w))))
+     '(#t found found found #t)))
+
   (test/spec-passed/result
    'object/c-generics.4
    '(let ()

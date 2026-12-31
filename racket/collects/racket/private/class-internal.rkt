@@ -3297,7 +3297,8 @@ An example
                       (and vec-b (for/and ([elem-a (in-vector vec-a 1)]
                                            [elem-b (in-vector vec-b 1)])
                                    (recur elem-a elem-b))))))))
-(define (object-hash-code obj recur)
+(define (object-hash-code wrapped-obj recur)
+  (define obj (unwrap-object wrapped-obj))
   (let ([vec (inspectable-struct->vector obj)])
     (if vec
         (recur (vector (object-ref obj) vec))
