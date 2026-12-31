@@ -15,6 +15,19 @@
 
 (define-logger ffi-lib)
 
+;; racket-mobile patch 0002: PLT_FFI_LIB_REDIRECT="key=path;key=path;dir;..." where key is a library
+;; name, its basename or that basename without the suffix ("libGL"); a bare entry is an extra
+;; directory used to find a *missing absolute path* by its basename.
+(define (redirect-entries)
+  (regexp-split #rx";" (or (getenv "PLT_FFI_LIB_REDIRECT") "")))
+(define (base-name n) (let-values ([(d b dir?) (split-path n)]) (if (path? b) (path->string b) n)))
+(define (redirect-for n)
+  (define base (base-name n))
+  (for/or ([e (in-list (redirect-entries))])
+    (define m (regexp-match #rx"^([^=]+)=(.+)$" e))
+    (and m (member (cadr m) (list n base (regexp-replace lib-suffix-re base ""))) (caddr m))))
+(define (redirect-dirs) (filter (lambda (e) (regexp-match? #rx"^[^=]+$" e)) (redirect-entries)))
+
 (define (get-ffi-lib* name [version/s ""]
                       #:who [who 'ffi-lib]
                       #:fail [fail #f]
@@ -53,15 +66,18 @@
 				""
                                 (string-append version-sep v)))
 			  versions)]
-	   [absolute? (absolute-path? name)]
-	   [name0 (path->string (cleanse-path name))]     ; orig name
-	   [names (map (if (regexp-match lib-suffix-re name0) ; name+suffix
-			   (lambda (v) (string-append name0 v))
-			   (lambda (v) 
-			     (if suffix-before-version?
-				 (string-append name0 "." lib-suffix v)
-				 (string-append name0 v "." lib-suffix))))
-		       versions)])
+	   [orig (path->string (cleanse-path name))]
+	   [name0 (or (redirect-for orig) orig)]            ; orig name, or its redirect
+	   [absolute? (absolute-path? name0)]
+	   [with-versions (lambda (n)
+	     (map (if (regexp-match lib-suffix-re n) ; name+suffix
+		      (lambda (v) (string-append n v))
+		      (lambda (v)
+			(if suffix-before-version?
+			    (string-append n "." lib-suffix v)
+			    (string-append n v "." lib-suffix))))
+		  versions))]
+	   [names (with-versions name0)])
       (define lib
         (or ;; try to look in our library paths first
          (and (not absolute?)
@@ -74,6 +90,13 @@
          ;; try a system search
          (ormap try-lib names)              ; try good names first
          (try-lib name0)                    ; try original
+         ;; a missing absolute path: retry its basename through the search dirs
+         (and absolute? (not (file-exists?/insecure name0))
+              (let ([base (base-name name0)])
+                (ormap (lambda (dir)
+                         (or (ormap (lambda (n) (try-lib (build-path dir n))) (with-versions base))
+                             (try-lib (build-path dir base))))
+                       (append (get-lib-dirs) (redirect-dirs)))))
          (ormap try-lib-if-exists? names)   ; try relative paths
          (try-lib-if-exists? name0)         ; relative with original
          ;; give up: by default, call ffi-lib so it will raise an error
