@@ -14,6 +14,11 @@ try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/ffi-redirect.rkt" none
 try env PLTADDONDIR="$T/addon" PLT_FFI_LIB_REDIRECT="$T/lib" "$RACKET" "$HERE/ffi-redirect.rkt" dirs
 try env PLTADDONDIR="$T/addon" PLT_FFI_LIB_REDIRECT="libnothere=$T/lib/Zz;/nonexistent/Zz.framework/Zz=$T/lib/Zz" "$RACKET" "$HERE/ffi-redirect.rkt" map
 try env PLTADDONDIR="$T/addon" PLT_FFI_LIB_REDIRECT="libm=$T/lib/Zz" "$RACKET" "$HERE/ffi-redirect.rkt" existing
+# the same file in one of Racket's library folders: found only when a folder is listed
+LIBS=$(PLTADDONDIR="$T/addon" "$RACKET" -l racket/base -l setup/dirs -e '(display (find-user-lib-dir))')
+mkdir -p "$LIBS" && cp "$T/lib/Zz" "$LIBS/Zz"
+try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/ffi-redirect.rkt" library-folder
+try env PLTADDONDIR="$T/addon" PLT_FFI_LIB_REDIRECT="$T" "$RACKET" "$HERE/ffi-redirect.rkt" library-folder-on
 
 echo '#hash((catalogs . ()) (code-download-disabled . #t))' > "$T/on/config.rktd"
 echo '#hash((catalogs . ()))' > "$T/off/config.rktd"
