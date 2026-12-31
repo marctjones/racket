@@ -1,0 +1,172 @@
+diff --git a/pkgs/racket-doc/scribblings/reference/subprocess.scrbl b/pkgs/racket-doc/scribblings/reference/subprocess.scrbl
+index 62aac2cf3c..9718d23704 100644
+--- a/pkgs/racket-doc/scribblings/reference/subprocess.scrbl
++++ b/pkgs/racket-doc/scribblings/reference/subprocess.scrbl
+@@ -98,7 +98,7 @@ control in an interactive shell, since job control is based on process
+ groups.} See @racket[subprocess-kill] for details. If @racket[group]
+ is a subprocess, then that subprocess must have been created with
+ @racket['new], and the new subprocess will be added to the group;
+-adding to the group will succeed only on Unix and Mac OS, and only in
++adding to the group will succeed only in
+ the same cases that @racket[subprocess-kill] would have an effect
+ (i.e., the subprocess is not known to have terminated), otherwise it
+ will fail silently.
+@@ -249,7 +249,8 @@ current platform:
+        unknown).}
+ 
+  @item{@racket[force?] is true, a group, on Windows: Terminates
+-       the process if the process still running.}
++       all processes in the group (independent of whether the immediate
++       subprocess has terminated).}
+ 
+  @item{@racket[force?] is false, a group, on Unix or Mac OS: The
+        same as when @racket[force?] is @racket[#t], but when the group
+diff --git a/pkgs/racket-test-core/tests/racket/subprocess.rktl b/pkgs/racket-test-core/tests/racket/subprocess.rktl
+index 427603dba7..faa2e39a20 100644
+--- a/pkgs/racket-test-core/tests/racket/subprocess.rktl
++++ b/pkgs/racket-test-core/tests/racket/subprocess.rktl
+@@ -533,6 +533,34 @@
+   (try-add-to-group #f)
+   (try-add-to-group #t))
+ 
++(when (eq? 'windows (system-type))
++  ;; Killing a group ends processes that were added to it, as well as
++  ;; those that its processes started, even if the first one has ended
++  (define (check-group-kill first-stays?)
++    (define-values (p1 o1 i1 e1)
++      (subprocess #f #f #f 'new self
++                  "-e"
++                  (format "~s" `(let-values ([(p o i e) (subprocess (current-output-port) (current-input-port) (current-error-port)
++                                                                    ,(path->string cat))])
++                                  (when ,first-stays? (subprocess-wait p))))))
++    (define-values (p2 o2 i2 e2) (subprocess #f #f #f p1 cat))
++    ;; shows that the process started by `p1` is running:
++    (write-string "x\n" i1)
++    (flush-output i1)
++    (test "x" read-line o1)
++    (unless first-stays?
++      (test p1 sync p1))
++    (test 'running subprocess-status p2)
++    (subprocess-kill p1 #t)
++    ;; the output ends when all processes that share it have ended:
++    (test eof sync/timeout 10 (read-line-evt o1))
++    (test p1 sync/timeout 10 p1)
++    (test p2 sync/timeout 10 p2)
++    (for-each close-input-port (list o1 e1 o2 e2))
++    (for-each close-output-port (list i1 i2)))
++  (check-group-kill #t)
++  (check-group-kill #f))
++
+ ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ ;; Check status result
+ 
+diff --git a/racket/src/rktio/rktio_process.c b/racket/src/rktio/rktio_process.c
+index 6ee2d8a0b2..abb6d201e5 100644
+--- a/racket/src/rktio/rktio_process.c
++++ b/racket/src/rktio/rktio_process.c
+@@ -51,6 +51,7 @@ struct rktio_process_t {
+ #endif
+ #ifdef RKTIO_SYSTEM_WINDOWS
+   int got_time;
++  HANDLE group_job; /* for the first process of a group */
+ #endif
+ };
+ 
+@@ -925,6 +926,15 @@ static int do_subprocess_kill(rktio_t *rktio, rktio_process_t *sp, int as_kill)
+   return 0;
+ #endif
+ #if defined(RKTIO_SYSTEM_WINDOWS)  
++  if (as_kill && sp->group_job) {
++    /* includes processes that the original process started, even
++       if the original process has ended */
++    if (TerminateJobObject(sp->group_job, 1))
++      return 1;
++    get_windows_error();
++    return 0;
++  }
++
+   if (as_kill || sp->is_group) {
+     DWORD w;
+ 
+@@ -994,6 +1004,8 @@ void rktio_process_forget(rktio_t *rktio, rktio_process_t *sp)
+ 
+ #ifdef RKTIO_SYSTEM_WINDOWS
+   CloseHandle(sp->handle);
++  if (sp->group_job)
++    CloseHandle(sp->group_job);
+ #endif
+ 
+   free(sp);
+@@ -1159,7 +1171,7 @@ static void close_inherited_handle(HANDLE dest)
+ static intptr_t do_spawnv(rktio_t *rktio,
+                           const char *command, int argc, const char * const *argv,
+ 			  int exact_cmdline, intptr_t sin, intptr_t sout, intptr_t serr, int *pid,
+-			  int new_process_group, int chain_termination_here_to_child,
++			  int new_process_group, HANDLE group_job, int chain_termination_here_to_child,
+                           void *env, const char *wd,
+                           int disable_inherit)
+ {
+@@ -1232,6 +1244,8 @@ static intptr_t do_spawnv(rktio_t *rktio,
+     cr_flag = 0;
+   if (new_process_group)
+     cr_flag |= CREATE_NEW_PROCESS_GROUP;
++  if (use_jo || group_job)
++    cr_flag |= CREATE_SUSPENDED; /* until the process is in its job */
+   cr_flag |= CREATE_UNICODE_ENVIRONMENT;
+ 
+   cmdline_w = WIDE_PATH_copy(cmdline, &rktio->err);
+@@ -1274,6 +1288,10 @@ static intptr_t do_spawnv(rktio_t *rktio,
+                         startup, &info)) {
+     if (use_jo)
+       AssignProcessToJobObject(rktio->process_job_object, info.hProcess);
++    if (group_job)
++      AssignProcessToJobObject(group_job, info.hProcess);
++    if (use_jo || group_job)
++      ResumeThread(info.hThread);
+     CloseHandle(info.hThread);
+     *pid = info.dwProcessId;
+     free(cmdline_w);
+@@ -1353,6 +1371,7 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
+   rktio_process_t *subproc;
+ #if defined(RKTIO_SYSTEM_WINDOWS)
+   intptr_t spawn_status;
++  HANDLE group_job = NULL;
+ #else
+   rktio_const_string_t *new_argv;
+   int close_after_len;
+@@ -1452,6 +1471,9 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
+ 
+     pid = 0;
+ 
++    if (new_process_group)
++      group_job = CreateJobObjectW(NULL, NULL);
++
+     spawn_status = do_spawnv(rktio,
+                              command, argc, (const char * const *)argv,
+ 			     windows_exact_cmdline,
+@@ -1460,6 +1482,7 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
+ 			     err_subprocess[1],
+ 			     &pid,
+                              new_process_group,
++                             (group_proc ? group_proc->group_job : group_job),
+                              windows_chain_termination_to_child,
+                              env, current_directory,
+                              flags & RKTIO_PROCESS_NO_INHERIT_FDS);
+@@ -1472,6 +1495,7 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
+     }
+ 
+     if (spawn_status == -1) {
++      if (group_job) CloseHandle(group_job);
+       if (env) free(env);
+       if (!stdin_fd) {
+         RKTIO_CLOSE(to_subprocess[0]);
+@@ -1790,6 +1814,9 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
+   subproc->handle = (void *)sc;
+ #endif
+   subproc->pid = pid;
++#ifdef RKTIO_SYSTEM_WINDOWS
++  subproc->group_job = group_job;
++#endif
+   subproc->is_group = new_process_group;
+   subproc->in_group = (new_process_group || group_proc);
+ 
