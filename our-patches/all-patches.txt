@@ -36,6 +36,7 @@ patch/156-write-cluster-escape
 patch/158-strip-externals
 patch/159-regexp-replace-lookbehind
 patch/226-port-lock-freeze
+patch/42-current-directory
 patch/227-exclusive-listener
 patch/209-invalid-memory
 patch/213-certificate-memory
