@@ -1,0 +1,190 @@
+diff --git a/pkgs/racket-test/tests/openssl/bad-cert.rkt b/pkgs/racket-test/tests/openssl/bad-cert.rkt
+new file mode 100644
+index 0000000000..57498c7c9d
+--- /dev/null
++++ b/pkgs/racket-test/tests/openssl/bad-cert.rkt
+@@ -0,0 +1,49 @@
++#lang racket/base
++;; A system's certificate store can hold a certificate that OpenSSL can't parse.
++;; It must be possible to skip it, and it must leave no error behind.
++(require openssl/private/add-cert
++         openssl/libcrypto
++         ffi/unsafe
++         net/base64
++         racket/file
++         racket/runtime-path
++         rackunit)
++
++(define-runtime-path cacert.pem "cacert.pem")
++(define ERR_peek_error (get-ffi-obj "ERR_peek_error" libcrypto (_fun -> _ulong)))
++
++(check-false (d2i_X509 #"not a certificate"))
++(check-equal? (ERR_peek_error) 0)
++
++(define good-cert
++  (base64-decode
++   (cadr (regexp-match #rx#"-----BEGIN CERTIFICATE-----(.*?)-----END" (file->bytes cacert.pem)))))
++(check-true (X509*? (d2i_X509 good-cert)))
++
++;; A certificate's bytes must stay in place while OpenSSL reads them, although garbage
++;; collections move other bytes. A collection has to come at one short moment to show
++;; a fault, so this takes many tries. A key of an unknown kind is not decoded, which
++;; makes a try four times as fast.
++(define unknown-key-cert
++  (let ([oid (lambda (last) (bytes #x2a #x86 #x48 #x86 #xf7 #x0d 1 1 last))]) ; 1 is RSA
++    (regexp-replace* (byte-regexp (regexp-quote (oid 1))) good-cert (oid #x7f))))
++(check-false (equal? good-cert unknown-key-cert))
++(define garbage #f)
++(define collector
++  (thread (lambda ()
++            (let loop ()
++              (collect-garbage 'minor)
++              (set! garbage (for/list ([_ 200]) (make-bytes 1500 0)))
++              (sleep)
++              (loop)))))
++(define end (+ (current-inexact-milliseconds) 10000))
++(define work #f)
++(check-true
++ (let loop ()
++   ;; Random work, so that Racket switches threads at any point of `d2i_X509`
++   (for ([i (in-range (random 100))]) (set! work i))
++   (or (> (current-inexact-milliseconds) end)
++       (let ([x (d2i_X509 (bytes-copy unknown-key-cert))])
++         (and x
++              (begin (X509_free x) (loop)))))))
++(kill-thread collector)
+diff --git a/pkgs/racket-test/tests/openssl/cert-memory.rkt b/pkgs/racket-test/tests/openssl/cert-memory.rkt
+new file mode 100644
+index 0000000000..b158aaf5ae
+--- /dev/null
++++ b/pkgs/racket-test/tests/openssl/cert-memory.rkt
+@@ -0,0 +1,39 @@
++#lang racket/base
++;; Loading the system's certificates must not lose the memory of each certificate.
++;; That needs functions of the system on Windows and macOS.
++(require openssl
++         ffi/unsafe
++         rackunit)
++
++(define private-memory
++  (let ([buf (malloc 512 'raw)])
++    (case (system-type)
++      [(windows)
++       (define kernel32 (ffi-lib "kernel32"))
++       (define self ((get-ffi-obj "GetCurrentProcess" kernel32 (_fun -> _intptr))))
++       (define get-info (get-ffi-obj "K32GetProcessMemoryInfo" kernel32
++                                     (_fun _intptr _pointer _uint32 -> _bool)))
++       (define size (+ 8 (* 9 (ctype-sizeof _size)))) ; PROCESS_MEMORY_COUNTERS_EX
++       (lambda ()
++         (get-info self buf size)
++         (ptr-ref (ptr-add buf 8) _size 8))]
++      [(macosx)
++       (define pid ((get-ffi-obj "getpid" #f (_fun -> _int))))
++       (define get-info (get-ffi-obj "proc_pid_rusage" #f (_fun _int _int _pointer -> _int)))
++       (lambda ()
++         (get-info pid 0 buf)
++         (ptr-ref buf _uint64 9))] ; ri_phys_footprint
++      [else #f])))
++
++(define (load-certificates n)
++  (for ([_ (in-range n)])
++    (ssl-load-default-verify-sources! (ssl-make-client-context 'auto))
++    (collect-garbage)))
++
++(when private-memory
++  (load-certificates 10)
++  (define before (private-memory))
++  (define n 40)
++  (load-certificates n)
++  ;; The certificates take 900 KB on macOS and more on Windows
++  (check-true (< (quotient (- (private-memory) before) n) 200000)))
+diff --git a/racket/collects/openssl/private/add-cert.rkt b/racket/collects/openssl/private/add-cert.rkt
+index 8386b6387c..f6696f05e0 100644
+--- a/racket/collects/openssl/private/add-cert.rkt
++++ b/racket/collects/openssl/private/add-cert.rkt
+@@ -2,12 +2,14 @@
+ (require ffi/unsafe
+          ffi/unsafe/define
+          ffi/unsafe/alloc
++         ffi/unsafe/atomic
+          "../libssl.rkt"
+          "../libcrypto.rkt")
+ (provide (protect-out
+           (except-out (all-defined-out)
+                       define-crypto
+-                      define-ssl)))
++                      define-ssl
++                      ERR_clear_error)))
+ 
+ ;; -- libcrypto
+ 
+@@ -16,14 +18,36 @@
+ (define-cpointer-type _X509*)
+ (define-cpointer-type _X509_STORE*)
+ 
+-;; FIXME: refcounting?
++(define-crypto ERR_clear_error (_fun -> _void))
++
++;; The result belongs to the caller, who must release it with `X509_free`.
++;; Returns #f for a certificate that OpenSSL can't parse. The errors that OpenSSL
++;; then leaves in its queue are dropped, so that a later operation on a connection
++;; doesn't take them for its own.
+ (define-crypto d2i_X509
+-  (_fun (buf) ::
++  (_fun (p len) ::
+         (_pointer = #f)
+-        ((_ptr i _pointer) = buf)
+-        (_int32 = (bytes-length buf))
+-        -> _X509*))
++        ((_ptr i _pointer) = p)
++        (_int32 = len)
++        -> _X509*/null)
++  #:wrap (lambda (d2i_X509)
++           (lambda (buf)
++             ;; OpenSSL gets the address of an address, which a garbage collection
++             ;; doesn't update, so the bytes must be where they are not moved
++             (define len (bytes-length buf))
++             (define p (malloc len 'atomic-interior))
++             (memcpy p buf len)
++             (start-atomic)
++             (begin0
++               (or (d2i_X509 p len)
++                   (begin (ERR_clear_error) #f))
++               (end-atomic)
++               (void/reference-sink p)))))
++
++(define-crypto X509_free
++  (_fun _X509* -> _void))
+ 
++;; The store takes a reference of its own, so the caller still has to release `x509`.
+ (define-crypto X509_STORE_add_cert
+   (_fun _X509_STORE* _X509* -> _int))
+ 
+diff --git a/racket/collects/openssl/private/macosx.rkt b/racket/collects/openssl/private/macosx.rkt
+index 9096ebe795..fe59c7cde2 100644
+--- a/racket/collects/openssl/private/macosx.rkt
++++ b/racket/collects/openssl/private/macosx.rkt
+@@ -124,7 +124,8 @@
+     (let ([x509 (d2i_X509 der)])
+       (cond [x509
+              ;; FIXME: check result for errors (?)
+-             (X509_STORE_add_cert xstore x509)]
++             (X509_STORE_add_cert xstore x509)
++             (X509_free x509)]
+             [try? (void)]
+             [else
+              (error who "retrieved invalid certificate from keychain: ~e" path)]))))
+diff --git a/racket/collects/openssl/private/win32.rkt b/racket/collects/openssl/private/win32.rkt
+index ae5d46abd9..76822c33d2 100644
+--- a/racket/collects/openssl/private/win32.rkt
++++ b/racket/collects/openssl/private/win32.rkt
+@@ -59,7 +59,8 @@
+              (let ([x509 (CERT_CONTEXT->X509 c)])
+                (cond [x509
+                       ;; FIXME: check result for errors
+-                      (X509_STORE_add_cert xstore x509)]
++                      (X509_STORE_add_cert xstore x509)
++                      (X509_free x509)]
+                      [try? (void)]
+                      [else
+                       (CertCloseStore cstore)

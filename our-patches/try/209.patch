@@ -1,0 +1,113 @@
+diff --git a/pkgs/racket-test-core/tests/racket/foreign-test.rktl b/pkgs/racket-test-core/tests/racket/foreign-test.rktl
+index 7a9c22554e..fb680132c0 100644
+--- a/pkgs/racket-test-core/tests/racket/foreign-test.rktl
++++ b/pkgs/racket-test-core/tests/racket/foreign-test.rktl
+@@ -41,6 +41,29 @@
+   (test (char->integer #\d) ptr-ref dataptr2 _byte 11))
+ 
+ 
++;; An invalid memory reference is an exception, whether it happens in
++;; generated code, in a C function, or in a callback from one
++(when (eq? 'chez-scheme (system-type 'vm))
++  (define windows? (eq? 'windows (system-type)))
++  (define crt (ffi-lib (and windows? "msvcrt")))
++  (define (bad-ref) (ptr-ref (cast 8 _intptr _pointer) _int))
++  (define bad-strlen (get-ffi-obj 'strlen crt (_fun _intptr -> _size)))
++  (define qsort (get-ffi-obj 'qsort crt (_fun _pointer _size _size (_fun _pointer _pointer -> _int) -> _void)))
++  (for ([i 3])
++    (err/rt-test (bad-ref) exn:fail? #rx"invalid memory reference")
++    (err/rt-test (bad-strlen 8) exn:fail? #rx"invalid memory reference")
++    (err/rt-test (let ([a (malloc 'raw 40)])
++                   (dynamic-wind void
++                                 (lambda () (qsort a 10 4 (lambda (a b) (bad-ref))))
++                                 (lambda () (free a))))
++                 exn:fail?
++                 #rx"invalid memory reference"))
++  (when windows?
++    ;; This function catches the fault itself
++    (define IsBadReadPtr
++      (get-ffi-obj 'IsBadReadPtr (ffi-lib "kernel32") (_fun _intptr _uintptr -> _bool)))
++    (test #t IsBadReadPtr 8 4)))
++
+ ;; Check integer-range checking:
+ (let ()
+   (define (try-int-boundary N _int _uint)
+diff --git a/racket/src/ChezScheme/c/schsig.c b/racket/src/ChezScheme/c/schsig.c
+index 7eb297523f..76a2c1604d 100644
+--- a/racket/src/ChezScheme/c/schsig.c
++++ b/racket/src/ChezScheme/c/schsig.c
+@@ -641,12 +641,62 @@ static BOOL WINAPI handle_signal(DWORD dwCtrlType) {
+   return(FALSE);
+ }
+ 
+-#if defined(_M_ARM64) && !defined(PORTABLE_BYTECODE)
++#if defined(_WIN64) && !defined(PORTABLE_BYTECODE)
++/* Windows finds a `__try` by unwinding the stack, and it cannot
++   unwind the frames of generated code, because those have no unwind
++   info. So, the `__try` in "scheme.c" catches nothing that goes wrong
++   in or below generated code, and a fault there would end the
++   process. A vectored handler is called before any unwinding. */
++# define USE_VECTORED_FAULT_HANDLER
++#endif
++
++#ifdef USE_VECTORED_FAULT_HANDLER
++
++# ifdef _M_AMD64
++/* A vectored handler is also called before a `__try` that is meant to
++   catch the exception, such as the one in `IsBadReadPtr`. Check for
++   such a frame among the C frames that are more recent than any
++   generated code. */
++static IBOOL c_code_may_handle(CONTEXT ctx /* a copy, since unwinding changes it */) {
++  int depth;
++
++  for (depth = 0; depth < 256; depth++) {
++    PRUNTIME_FUNCTION func;
++    ULONG64 image_base;
++
++    if (ctx.Rip == 0)
++      return 0;
++    func = RtlLookupFunctionEntry(ctx.Rip, &image_base, NULL);
++    if (func != NULL) {
++      PVOID handler_data;
++      ULONG64 frame;
++      if (RtlVirtualUnwind(UNW_FLAG_EHANDLER, image_base, ctx.Rip, func, &ctx,
++                           &handler_data, &frame, NULL)
++          != NULL)
++        return 1;
++    } else {
++      PVOID module_base;
++      if (RtlPcToFileHeader((PVOID)ctx.Rip, &module_base) == NULL)
++        return 0; /* generated code */
++      /* a leaf function, which has not changed the stack pointer */
++      ctx.Rip = *(ULONG64 *)ctx.Rsp;
++      ctx.Rsp += 8;
++    }
++  }
++
++  return 0;
++}
++# else
++#  define c_code_may_handle(ctx) 0
++# endif
++
+ static LONG WINAPI fault_handler(LPEXCEPTION_POINTERS e) {
+   if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+     ptr tc = get_thread_context();
+     if (tc == (ptr)0) /* not a Scheme thread */
+       return EXCEPTION_CONTINUE_SEARCH;
++    if (c_code_may_handle(*e->ContextRecord))
++      return EXCEPTION_CONTINUE_SEARCH;
+     if (THREAD_GC(tc)->during_alloc)
+       S_error_abort("nonrecoverable invalid memory reference");
+     else
+@@ -658,9 +708,7 @@ static LONG WINAPI fault_handler(LPEXCEPTION_POINTERS e) {
+ 
+ static void init_signal_handlers(void) {
+   SetConsoleCtrlHandler(handle_signal, TRUE);
+-#if defined(_M_ARM64) && !defined(PORTABLE_BYTECODE)
+-  /* On Arm64, the absence of unwind info means that the `__try`...`__catch`
+-     in "scheme.c" doesn't get a chance to handle exceptions. */
++#ifdef USE_VECTORED_FAULT_HANDLER
+   AddVectoredExceptionHandler(TRUE, fault_handler);
+ #endif
+ }

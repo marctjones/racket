@@ -1,19 +1,70 @@
-name: Try on Windows
+name: Try on Windows and macOS
+# Builds plain Racket 9.4, and the same with the patches in our-patches/try, and runs the scripts named below on both
 on:
   push:
     branches: [claude/project-thread-v6hxk8]
-    paths: ['our-patches/probe-listen.py', '.github/workflows/our-try.yml']
+    paths: ['our-patches/try/**', '.github/workflows/our-try.yml']
 permissions:
   contents: read
+env:
+  ISSUES: 227 209 213
+  CORE: file foreign-test
 jobs:
   try:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025, windows-11-arm]
+        include:
+        - {os: windows-2022, vm: cs}
+        - {os: windows-2022, vm: bc}
+        - {os: macos-15, vm: cs}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     steps:
     - uses: actions/checkout@v7
-      with:
-        sparse-checkout: our-patches
-    - run: python our-patches/probe-listen.py
+      with: {path: notes, sparse-checkout: our-patches}
+    - uses: actions/checkout@v7
+      with: {path: before, ref: 4b7b4b263ce678bde0c1c124d0bac2cdd7a73bc9}
+    - uses: actions/checkout@v7
+      with: {path: after, ref: 4b7b4b263ce678bde0c1c124d0bac2cdd7a73bc9}
+    - name: Apply the patches
+      shell: bash
+      run: cd after && for p in ../notes/our-patches/try/*.patch; do git apply --verbose --ignore-whitespace $p; done
+    - name: Build both
+      if: runner.os == 'Windows'
+      shell: cmd
+      run: |
+        call before\racket\src\worksp\msvcprep.bat x86_amd64
+        cd before
+        nmake ${{ matrix.vm }}-base RACKET${{ matrix.vm == 'cs' && 'CS' || 'BC' }}_SUFFIX=
+        if errorlevel 1 exit /b 1
+        cd ..\after
+        nmake ${{ matrix.vm }}-base RACKET${{ matrix.vm == 'cs' && 'CS' || 'BC' }}_SUFFIX=
+    - name: Build both
+      if: runner.os != 'Windows'
+      run: for d in before after; do make -C $d base JOBS=4 > $d.log 2>&1 || { tail -50 $d.log; exit 1; }; done
+    - name: Compare
+      shell: bash
+      run: |
+        exe() { [ -e $1/racket/racket.exe ] && echo $PWD/$1/racket/racket.exe || echo $PWD/$1/racket/bin/racket; }
+        for i in $ISSUES; do for d in before after; do
+          echo "== issue $i, test, $d"; "$(exe $d)" notes/our-patches/tests/issue-$i.rkt || echo "exit code $?"
+        done; done
+        for n in 1 2 3; do for i in $ISSUES; do for d in before after; do
+          echo "== issue $i, times, $d, run $n"; "$(exe $d)" notes/our-patches/fixes/bench-issue-$i.rkt || echo "exit code $?"
+        done; done; done
+    - name: Racket's own tests, patched
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        cd after
+        R=$PWD/racket/racket.exe; [ -e $R ] || R=$PWD/racket/bin/racket
+        W=$( [ "$RUNNER_OS" = Windows ] && cygpath -m $PWD || echo $PWD )
+        "$R" -l- pkg/dirs-catalog --immediate $W/rktcat $W/pkgs/
+        "$R" -l- raco pkg config -i --set catalogs $( [ "$RUNNER_OS" = Windows ] && echo file:///$W/rktcat/ || echo $W/rktcat/ ) https://download.racket-lang.org/releases/9.4/catalog/
+        "$R" -l- raco pkg install -i --auto --no-docs racket-lib racket-test-core compiler-lib rackunit-lib net-lib
+        s=0
+        for t in bad-cert cert-memory; do "$R" pkgs/racket-test/tests/openssl/$t.rkt || { echo "openssl/$t failed"; s=1; }; done
+        cd pkgs/racket-test-core/tests/racket
+        for t in $CORE; do "$R" -l racket -f quiet.rktl -- $t.rktl 2>&1 | tail -40; [ ${PIPESTATUS[0]} = 0 ] || { echo "$t failed"; s=1; }; done
+        exit $s

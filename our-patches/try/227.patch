@@ -1,0 +1,92 @@
+diff --git a/pkgs/racket-doc/scribblings/reference/networking.scrbl b/pkgs/racket-doc/scribblings/reference/networking.scrbl
+index 3b512675c2..f294c42fc4 100644
+--- a/pkgs/racket-doc/scribblings/reference/networking.scrbl
++++ b/pkgs/racket-doc/scribblings/reference/networking.scrbl
+@@ -33,7 +33,10 @@ state. Such a use of @racket[reuse?] defeats certain guarantees of the
+ TCP protocol; see Stevens's book for details. Furthermore, on many
+ modern platforms, a true value for @racket[reuse?] overrides
+ @tt{TIME_WAIT} only if the listener was previously created with a true
+-value for @racket[reuse?].
++value for @racket[reuse?]. On Windows, a @tt{TIME_WAIT} state never
++prevents a listener, so @racket[reuse?] has no effect; a listener is
++always exclusive, so that no other process can listen on the same port
++to receive connections in its place.
+ 
+ If @racket[hostname] is @racket[#f] (the default), then the listener
+ accepts connections to all of the listening machine's addresses.
+diff --git a/pkgs/racket-test-core/tests/racket/file.rktl b/pkgs/racket-test-core/tests/racket/file.rktl
+index 5c14188f38..f92cd2ecde 100644
+--- a/pkgs/racket-test-core/tests/racket/file.rktl
++++ b/pkgs/racket-test-core/tests/racket/file.rktl
+@@ -2003,6 +2003,28 @@
+ 
+ (arity-test tcp-port? 1 1)
+ 
++;; On Windows, a second listener must not be able to share a port and
++;; take connections, but a closed listener can be replaced right away,
++;; even without `reuse?`
++(when (eq? 'windows (system-type))
++  (for* ([reuse? (in-list '(#t #f))]
++         [host (in-list '("127.0.0.1" #f))])
++    (define l (tcp-listen 0 5 reuse? host))
++    (define port (listen-port l))
++    (err/rt-test (tcp-listen port 5 #t "127.0.0.1") exn:fail:network?)
++    (err/rt-test (tcp-listen port 5 #t host) exn:fail:network?)
++    (define-values (ci co) (tcp-connect "127.0.0.1" port))
++    (define-values (si so) (tcp-accept l))
++    (close-output-port so)
++    (close-input-port si)
++    (test eof read-byte ci)
++    (tcp-close l)
++    (define l2 (tcp-listen port 5 reuse? host))
++    (test #t tcp-listener? l2)
++    (tcp-close l2)
++    (close-output-port co)
++    (close-input-port ci)))
++
+ ;; Check that `tcp-accept-evt' uses the right custodian
+ (for ([thread (in-list thread-procs)])
+   (define l (tcp-listen 0 5 #t))
+diff --git a/racket/src/rktio/rktio.h b/racket/src/rktio/rktio.h
+index 6dc943457d..2f9a20632f 100644
+--- a/racket/src/rktio/rktio.h
++++ b/racket/src/rktio/rktio.h
+@@ -852,6 +852,8 @@ typedef struct rktio_connect_t rktio_connect_t;
+  * `RKTIO_ERROR_TRY_AGAIN_WITH_IPV4`, which suggests trying an address
+  * using the family reported by `rktio_get_ipv4_family` instead of
+  * `RKTIO_FAMILY_ANY`.
++ * `RKTIO_LISTEN_REUSE` has no effect on Windows, where a listener is
++ * always exclusive and can be created despite a TIME_WAIT state.
+  */
+ RKTIO_EXTERN rktio_listener_t *rktio_listen_opt(rktio_t *rktio, rktio_addrinfo_t *local, int backlog, int flags);
+ 
+diff --git a/racket/src/rktio/rktio_network.c b/racket/src/rktio/rktio_network.c
+index d86c91ed32..fb285f12f0 100644
+--- a/racket/src/rktio/rktio_network.c
++++ b/racket/src/rktio/rktio_network.c
+@@ -1496,10 +1496,25 @@ rktio_listener_t *rktio_listen_opt(rktio_t *rktio, rktio_addrinfo_t *src, int ba
+           fcntl(s, F_SETFL, RKTIO_NONBLOCKING);
+ #endif
+ 
++#ifdef RKTIO_SYSTEM_WINDOWS
++          {
++            /* On Windows, `SO_REUSEADDR` lets other processes listen
++               on the same port at the same time and take connections,
++               instead of just ignoring the TIME_WAIT state. Windows
++               ignores that state for a listener, anyway, so there's
++               nothing to do for `RKTIO_LISTEN_REUSE`. Even without
++               `SO_REUSEADDR`, a listener for all addresses needs
++               `SO_EXCLUSIVEADDRUSE` to keep others from listening on
++               the same port for a specific address. */
++            int exclusive = 1;
++            setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char *)(&exclusive), sizeof(int));
++          }
++#else
+           if (flags & RKTIO_LISTEN_REUSE) {
+             int reuse = 1;
+             setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (char *)(&reuse), sizeof(int));
+           }
++#endif
+       
+           if (first_was_zero) {
+             /* as we bind multiple addresses, use the same port number in place of port 0 */
