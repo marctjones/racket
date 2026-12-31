@@ -56,7 +56,10 @@
     (security-guard-check-file who path '(read write)))
   (define path-bytes (unix-socket-path->bytes path))
   (define sockaddr   (make-sockaddr path-bytes))
-  (define addrlen    (+ (ctype-sizeof _ushort) (bytes-length path-bytes)))
+  (define addrlen
+    (if (eq? platform 'windows)
+        (ctype-sizeof _windows_sockaddr_un)
+        (+ (ctype-sizeof _ushort) (bytes-length path-bytes))))
   (values sockaddr addrlen))
 
 ;; do-make-socket : Symbol -> (values FD Cust-Reg)
@@ -72,10 +75,11 @@
 
 ;; set-fd-nonblocking : Symbol Nat -> Void
 (define (set-fd-nonblocking who fd)
-  (unless (zero? (fcntl fd F_SETFL O_NONBLOCK))
-    (close fd)
-    (error who "failed to set non-blocking mode~a"
-           (errno-error-lines (saved-errno)))))
+  (unless (set-nonblocking! fd)
+    (let ([errno (saved-errno)])
+      (close fd)
+      (error who "failed to set non-blocking mode~a"
+             (errno-error-lines errno)))))
 
 ;; close/unregister : Nat Cust-Reg/#f -> Void
 (define (close/unregister fd [reg #f])
@@ -85,6 +89,36 @@
 
 ;; make-socket-ports : Symbol FD Cust-Reg/#f -> (values Input-Port Output-Port)
 (define (make-socket-ports who socket-fd reg)
+  (if (eq? platform 'windows)
+      (make-socket-ports/windows who socket-fd reg)
+      (make-socket-ports/unix who socket-fd reg)))
+
+;; On Windows, a socket is not a file descriptor, and Racket's ports for
+;; sockets take care of shutdown.
+(define (make-socket-ports/windows who socket-fd reg)
+  (with-handlers ([(lambda (e) #t)
+                   (lambda (exn)
+                     (close/unregister socket-fd reg)
+                     (raise exn))])
+    (define-values (in out)
+      (unsafe-socket->port socket-fd #"unix-socket" '()))
+    (when reg (unregister-custodian-shutdown socket-fd reg))
+    (flush-at-exit out)
+    (values in out)))
+
+;; Racket's ports for sockets are not flushed at exit, unlike the ports
+;; that are used for the other platforms. The table keeps the flush
+;; callback just as long as the port.
+(define flush-callbacks (make-ephemeron-hasheq))
+(define (flush-at-exit out)
+  (define (flush handle)
+    (if (port-closed? out)
+        (plumber-flush-handle-remove! handle)
+        (flush-output out)))
+  (hash-set! flush-callbacks out flush)
+  (void (plumber-add-flush! (current-plumber) flush #t)))
+
+(define (make-socket-ports/unix who socket-fd reg)
   (with-handlers ([(lambda (e) #t)
                    (lambda (exn)
                      (close/unregister socket-fd reg)
@@ -191,7 +225,7 @@
              [else
               (close/unregister socket-fd reg)
               (error 'unix-socket-connect "failed to connect socket\n  path: ~e~a"
-                     path (errno-error-lines (saved-errno)))]))))
+                     path (errno-error-lines errno))]))))
   (connect-k))
 
 
@@ -226,13 +260,18 @@
    (lambda ()
      (define-values (socket-fd reg) (do-make-socket 'unix-socket-listen))
      (unless (zero? (bind socket-fd sockaddr addrlen))
-       (close/unregister socket-fd reg)
-       (error 'unix-socket-listen "failed to bind socket\n  path: ~e~a"
-              path (errno-error-lines (saved-errno))))
+       (let ([errno (saved-errno)])
+         (close/unregister socket-fd reg)
+         (error 'unix-socket-listen "failed to bind socket\n  path: ~e~a~a"
+                path (errno-error-lines errno)
+                (if (eqv? errno EADDRINUSE)
+                    "\n  the path exists; it can be left from a listener that has ended"
+                    ""))))
      (unless (zero? (listen socket-fd backlog))
-       (close/unregister socket-fd reg)
-       (error 'unix-socket-listen "failed to listen\n  path: ~e~a"
-              path (errno-error-lines (saved-errno))))
+       (let ([errno (saved-errno)])
+         (close/unregister socket-fd reg)
+         (error 'unix-socket-listen "failed to listen\n  path: ~e~a"
+                path (errno-error-lines errno))))
      (define listener (unix-socket-listener socket-fd #f))
      (set-unix-socket-listener-reg! listener
        (register-custodian-shutdown listener do-close-listener))
@@ -305,6 +344,8 @@
            (with-handlers ([(lambda (e) #t)
                             (lambda (e) (lambda () (raise e)))])
              (parameterize ((current-custodian cust))
+               ;; not inherited from the listener on every platform
+               (set-fd-nonblocking who fd)
                (define-values (in out) (make-socket-ports who fd #f))
                (lambda () (list in out)))))
          (values (list r) #f)]))

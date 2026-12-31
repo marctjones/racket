@@ -6,6 +6,7 @@
 
 (provide
  call-in-custodian
+ delete-socket-file
  make-temp-file-name
  test-case*)
 
@@ -25,6 +26,11 @@
   (define tmp (make-temporary-file (format "rkttmp-~a-~~a" (getpid))))
   (delete-file tmp)
   tmp)
+
+;; On Windows, `file-exists?` is #f for a socket and `link-exists?` is #t
+(define (delete-socket-file f)
+  (when (or (file-exists? f) (link-exists? f))
+    (delete-file f)))
 
 (define-syntax-rule (test-case* name . body)
   (let ([name-var name])
