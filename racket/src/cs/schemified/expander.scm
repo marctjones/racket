@@ -64254,16 +64254,40 @@
         unsafe-undefined))))))
 (define unchecked-string->number
   (lambda (s_0 radix_0 convert-mode_0 decimal-mode_0 single-mode_0)
-    (let ((temp46_0 (string-length s_0)))
-      (do-string->number.1
-       #f
-       s_0
-       0
-       temp46_0
-       radix_0
-       decimal-mode_0
-       convert-mode_0
-       single-mode_0))))
+    (let ((or-part_0 (if (eqv? radix_0 10) (short-digits->integer s_0) #f)))
+      (if or-part_0
+        or-part_0
+        (let ((temp46_0 (string-length s_0)))
+          (do-string->number.1
+           #f
+           s_0
+           0
+           temp46_0
+           radix_0
+           decimal-mode_0
+           convert-mode_0
+           single-mode_0))))))
+(define short-digits->integer
+  (lambda (s_0)
+    (let ((len_0 (string-length s_0)))
+      (if (fx<= 1 len_0 17)
+        (letrec*
+         ((loop_0
+           (|#%name|
+            loop
+            (lambda (i_0 n_0)
+              (if (fx= i_0 len_0)
+                n_0
+                (let ((c_0 (string-ref s_0 i_0)))
+                  (if (char<=? '#\x30 c_0 '#\x39)
+                    (let ((app_0 (fx+ i_0 1)))
+                      (loop_0
+                       app_0
+                       (let ((app_1 (* n_0 10)))
+                         (+ app_1 (fx- (char->integer c_0) 48)))))
+                    #f)))))))
+         (loop_0 0 0))
+        #f))))
 (define finish_2818
   (make-struct-type-install-properties
    '(parse-state)
