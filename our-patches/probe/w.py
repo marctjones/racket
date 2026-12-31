@@ -32,3 +32,21 @@ for size in (1,100,4096,65536,1000000):
     except socket.timeout: pass
     w1=k.WaitForSingleObject(e,1000)
     print(size,'sent',n,'+',m,'then select says writable',r,out,'before read',w0,'after reading',got,w1); c.close(); s.close()
+print('--- as Racket does it: no WSAEnumNetworkEvents, a new event each time')
+def rounds(c,mask,n=6):
+    r=''
+    for _ in range(n):
+        e=ws.WSACreateEvent(); ws.WSAEventSelect(c.fileno(),e,mask); w=k.WaitForSingleObject(e,50); ws.WSAEventSelect(c.fileno(),None,0); ws.WSACloseEvent(ctypes.c_void_p(e)); c.setblocking(False); r+='S' if w==0 else '.'
+    return r
+for mask in (50,34,16,2,32):
+    c,s=pair()
+    try:
+        while True: c.send(b'x'*4096)
+    except BlockingIOError: pass
+    time.sleep(.2); a=rounds(c,mask); b=rounds(c,34)
+    # and it must still end when the reader reads
+    e=ws.WSACreateEvent(); ws.WSAEventSelect(c.fileno(),e,34); w0=k.WaitForSingleObject(e,100); s.settimeout(.5); g=0
+    try:
+        while True: g+=len(s.recv(1<<20))
+    except socket.timeout: pass
+    print('mask',mask,a,'then mask 34',b,'| before reading',w0,'after',k.WaitForSingleObject(e,500)); c.close(); s.close()
