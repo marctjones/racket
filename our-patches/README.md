@@ -18,7 +18,7 @@ They come from work on Racket for iOS and Android.
 
 - Nothing here is submitted to Racket's developers unless Marc asks for it, and nobody proposes it to him.
 - Describe a fault in words. No links to Racket's issues or pull requests in commit messages: GitHub shows such links on their pages.
-- This repository is public. A fault with security consequences does not go into its branches, commit messages or issues. Tell Marc instead.
+- Known faults get an issue in this repository, those with security consequences too (Marc, 2026-12-31). It is public, so nothing from private repositories goes in.
 - One patch is one commit, with a test, so that each can be taken alone and carried to the next Racket.
 
 ## Building
