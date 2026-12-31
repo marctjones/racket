@@ -34,6 +34,17 @@
   (ctest #t trust/not-stronger? any/c any/c)
   (ctest #t trust/not-stronger? integer? any/c)
 
+  (ctest #f trust/not-stronger?
+         (->* () #:rest (listof integer?) any) (->* () #:rest (listof string?) any))
+  (ctest #t trust/not-stronger?
+         (->* () #:rest (listof (<=/c 5)) any) (->* () #:rest (listof (<=/c 3)) any))
+  (ctest #f trust/not-stronger?
+         (->* () #:rest (listof (<=/c 3)) any) (->* () #:rest (listof (<=/c 5)) any))
+  (ctest #f trust/not-stronger? (->* () #:rest (listof integer?) any) (->* () any))
+  (ctest #f trust/not-stronger? (->* () any) (->* () #:rest (listof integer?) any))
+  (ctest #f trust/not-stronger? (-> integer? (values integer? integer?)) (-> integer? integer?))
+  (ctest #f trust/not-stronger? (-> integer? integer?) (-> integer? (values integer? integer?)))
+
   (ctest #t trust/not-stronger? (integer-in 0 4) (integer-in 0 4))
   (ctest #t trust/not-stronger? (integer-in 1 3) (integer-in 0 4))
   (ctest #f trust/not-stronger? (integer-in 0 4) (integer-in 1 3))

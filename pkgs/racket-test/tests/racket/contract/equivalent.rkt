@@ -989,5 +989,13 @@
                  (add1 val))))))
         (imp-ctc-struct))))
 
+  (ctest #f contract-equivalent&check?
+         (->* () #:rest (listof integer?) any) (->* () #:rest (listof string?) any))
+  (ctest #t contract-equivalent&check?
+         (->* () #:rest (listof integer?) any) (->* () #:rest (listof integer?) any))
+  (ctest #f contract-equivalent&check? (->* () #:rest (listof integer?) any) (->* () any))
+  (ctest #f contract-equivalent&check?
+         (-> integer? (values integer? integer?)) (-> integer? integer?))
+
   (ctest #f contract-equivalent&check? imp-ctc imp-ctc)
   (ctest #f contract-equivalent&check? imp-struct-ctc imp-struct-ctc))
