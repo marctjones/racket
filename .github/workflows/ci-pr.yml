@@ -78,7 +78,7 @@ jobs:
         brew install automake libtool
         git clone https://github.com/libffi/libffi
         cd libffi
-        git checkout v3.4.6
+        git checkout v3.4.7
         ./autogen.sh
         # Current Xcode can't build for the 32-bit i386 simulator and armv7 devices, so leave out
         # their headers. The Xcode project still lists the armv7 ones; only arm64 is built.
@@ -107,7 +107,7 @@ jobs:
 
           Name: libffi
           Description: Library supporting Foreign Function Interfaces
-          Version: 3.4.6
+          Version: 3.4.7
           Libs: -L\${toolexeclibdir} -lffi
           Cflags: -I\${includedir}
         EOF

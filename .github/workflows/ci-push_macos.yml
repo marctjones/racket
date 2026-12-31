@@ -232,7 +232,7 @@ jobs:
       - name: Install catalog
         run: |
           racket -l- pkg/dirs-catalog --immediate $PWD/rktcat $PWD/pkgs/
-          raco pkg config --set catalogs $PWD/rktcat/ https://pkgs.racket-lang.org https://planet-compats.racket-lang.org
+          raco pkg config --set catalogs $PWD/rktcat/ https://download.racket-lang.org/releases/9.4/catalog/ https://pkgs.racket-lang.org https://planet-compats.racket-lang.org
       - name: Test
         run: bash .github/scripts/run-racket-tests.sh
 
@@ -263,7 +263,7 @@ jobs:
       - name: Install catalog and required packages
         run: |
           racket -l- pkg/dirs-catalog --immediate $PWD/rktcat $PWD/pkgs/
-          raco pkg config --set catalogs $PWD/rktcat/ https://pkgs.racket-lang.org https://planet-compats.racket-lang.org
+          raco pkg config --set catalogs $PWD/rktcat/ https://download.racket-lang.org/releases/9.4/catalog/ https://pkgs.racket-lang.org https://planet-compats.racket-lang.org
       - name: Test
         run: bash .github/scripts/run-racket-tests.sh
 
@@ -289,6 +289,6 @@ jobs:
       - name: Install catalog and required packages
         run: |
           racket -l- pkg/dirs-catalog --immediate $PWD/rktcat $PWD/pkgs/
-          raco pkg config --set catalogs $PWD/rktcat/ https://pkgs.racket-lang.org https://planet-compats.racket-lang.org
+          raco pkg config --set catalogs $PWD/rktcat/ https://download.racket-lang.org/releases/9.4/catalog/ https://pkgs.racket-lang.org https://planet-compats.racket-lang.org
       - name: Test
         run: bash .github/scripts/run-racket-tests.sh
