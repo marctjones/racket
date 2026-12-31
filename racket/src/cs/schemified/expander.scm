@@ -2996,6 +2996,46 @@
      (lambda (pos_0) pos_0)
      #f
      #f))))
+(define any-hash-iterate-first
+  (lambda (ht_0)
+    (if (immutable? ht_0)
+      (unsafe-immutable-hash-iterate-first ht_0)
+      (hash-iterate-first ht_0))))
+(define any-hash-iterate-next
+  (lambda (ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-next ht_0 i_0)
+      (unsafe-immutable-hash-iterate-next ht_0 i_0))))
+(define any-hash-iterate-key
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0 bad-v_0)))))
+(define any-hash-iterate-value
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-value ht_0 i_0)
+      (unsafe-immutable-hash-iterate-value ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-value ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-value ht_0 i_0 bad-v_0)))))
+(define any-hash-iterate-key+value
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0 bad-v_0)))))
 (define check-in-hash
   (lambda (ht_0)
     (if (hash? ht_0) (void) (1/raise-argument-error 'in-hash "hash?" ht_0))))
@@ -3666,7 +3706,7 @@
                    (lambda (acc_1 i_0)
                      (if i_0
                        (call-with-values
-                        (lambda () (hash-iterate-key+value table7_0 i_0))
+                        (lambda () (any-hash-iterate-key+value table7_0 i_0))
                         (lambda (k1_0 v1_0)
                           (let ((acc_2
                                  (let ((acc_2
@@ -3677,9 +3717,9 @@
                                    (values acc_2))))
                             (for-loop_0
                              acc_2
-                             (hash-iterate-next table7_0 i_0)))))
+                             (any-hash-iterate-next table7_0 i_0)))))
                        acc_1)))))
-                (for-loop_0 acc_0 (hash-iterate-first table7_0)))
+                (for-loop_0 acc_0 (any-hash-iterate-first table7_0)))
                (begin
                  (letrec*
                   ((for-loop_0
@@ -3688,16 +3728,17 @@
                      (lambda (i_0)
                        (if i_0
                          (call-with-values
-                          (lambda () (hash-iterate-key+value table7_0 i_0))
+                          (lambda () (any-hash-iterate-key+value table7_0 i_0))
                           (lambda (k1_0 v1_0)
                             (begin
                               (call-with-values
                                (lambda () (|#%app| f8_0 k1_0 v1_0))
                                (lambda (k2_0 v2_0)
                                  (hash-set! acc_0 k2_0 v2_0)))
-                              (for-loop_0 (hash-iterate-next table7_0 i_0)))))
+                              (for-loop_0
+                               (any-hash-iterate-next table7_0 i_0)))))
                          (values))))))
-                  (for-loop_0 (hash-iterate-first table7_0)))
+                  (for-loop_0 (any-hash-iterate-first table7_0)))
                  (void)
                  acc_0)))))))))
 (define sort.1
@@ -4596,7 +4637,7 @@
                                      (car (unsafe-place-local-ref cell.1$10)))
                                     full-delta-memory_0))))
                               (void))))))))))))))))
-(define effect_2055
+(define effect_2792
   (begin
     (|#%call-with-values|
      (lambda ()
@@ -4681,7 +4722,9 @@
                                   (if i_0
                                     (call-with-values
                                      (lambda ()
-                                       (hash-iterate-key+value accums_0 i_0))
+                                       (any-hash-iterate-key+value
+                                        accums_0
+                                        i_0))
                                      (lambda (k_0 v_0)
                                        (call-with-values
                                         (lambda ()
@@ -4762,7 +4805,7 @@
                                            value-gc-len_2
                                            memory-len_2
                                            count-len_2
-                                           (hash-iterate-next
+                                           (any-hash-iterate-next
                                             accums_0
                                             i_0))))))
                                     (values
@@ -4777,7 +4820,7 @@
                               value-gc-len_0
                               memory-len_0
                               count-len_0
-                              (hash-iterate-first accums_0)))))))
+                              (any-hash-iterate-first accums_0)))))))
                        (loop_0 (unsafe-place-local-ref cell.2$8) 6 5 2 4 5 2)))
                     (lambda (label-max-len_0
                              value-max-len_0
@@ -4931,7 +4974,7 @@
                                                    (lambda (fold-var_0 i_0)
                                                      (if i_0
                                                        (let ((k_0
-                                                              (hash-iterate-key
+                                                              (any-hash-iterate-key
                                                                accums_0
                                                                i_0)))
                                                          (let ((fold-var_1
@@ -4948,13 +4991,13 @@
                                                                   fold-var_0)))
                                                            (for-loop_0
                                                             fold-var_1
-                                                            (hash-iterate-next
+                                                            (any-hash-iterate-next
                                                              accums_0
                                                              i_0))))
                                                        fold-var_0)))))
                                                 (for-loop_0
                                                  null
-                                                 (hash-iterate-first
+                                                 (any-hash-iterate-first
                                                   accums_0))))))
                                          (let ((temp7_0
                                                 (lambda (key_0)
@@ -5727,7 +5770,7 @@
                      (lambda (table_2 i_0)
                        (if i_0
                          (call-with-values
-                          (lambda () (hash-iterate-key+value ht_0 i_0))
+                          (lambda () (any-hash-iterate-key+value ht_0 i_0))
                           (lambda (k_0 vals_0)
                             (let ((table_3
                                    (let ((id*_0
@@ -5776,9 +5819,9 @@
                                       (for-loop_1 table_2)))))
                               (for-loop_0
                                table_3
-                               (hash-iterate-next ht_0 i_0)))))
+                               (any-hash-iterate-next ht_0 i_0)))))
                          table_2)))))
-                  (for-loop_0 table_1 (hash-iterate-first ht_0)))))))
+                  (for-loop_0 table_1 (any-hash-iterate-first ht_0)))))))
         (let ((count_0
                (letrec*
                 ((for-loop_0
@@ -5787,16 +5830,16 @@
                    (lambda (result_0 i_0)
                      (if i_0
                        (call-with-values
-                        (lambda () (hash-iterate-key+value new-ht_0 i_0))
+                        (lambda () (any-hash-iterate-key+value new-ht_0 i_0))
                         (lambda (k_0 vals_0)
                           (let ((result_1
                                  (let ((result_1 (+ result_0 (length vals_0))))
                                    (values result_1))))
                             (for-loop_0
                              result_1
-                             (hash-iterate-next new-ht_0 i_0)))))
+                             (any-hash-iterate-next new-ht_0 i_0)))))
                        result_0)))))
-                (for-loop_0 0 (hash-iterate-first new-ht_0)))))
+                (for-loop_0 0 (any-hash-iterate-first new-ht_0)))))
           (table2.1 new-ht_0 count_0 (max 128 (* 2 count_0))))))))
 (define finish_2266
   (make-struct-type-install-properties
@@ -7550,7 +7593,7 @@
   (|#%name|
    modified-content-scope-propagations+taint
    (record-accessor struct:modified-content 1)))
-(define finish_2357
+(define finish_2691
   (make-struct-type-install-properties
    '(syntax)
    7
@@ -7641,7 +7684,7 @@
                                    (if i_0
                                      (call-with-values
                                       (lambda ()
-                                        (hash-iterate-key+value ht_0 i_0))
+                                        (any-hash-iterate-key+value ht_0 i_0))
                                       (lambda (k_0 v_0)
                                         (let ((table_3
                                                (if (let ((or-part_0
@@ -7667,11 +7710,11 @@
                                                  table_2)))
                                           (for-loop_0
                                            table_3
-                                           (hash-iterate-next ht_0 i_0)))))
+                                           (any-hash-iterate-next ht_0 i_0)))))
                                      table_2)))))
                               (for-loop_0
                                table_1
-                               (hash-iterate-first ht_0))))))))
+                               (any-hash-iterate-first ht_0))))))))
                    state_0)))
              (let ((taint_0 (syntax-taintness s_0)))
                (let ((context-triple_0
@@ -7811,11 +7854,11 @@
    #f
    '(7 . 1)
    'make-struct-type
-   (finish_2357 'proc)
-   (finish_2357 'arity)
+   (finish_2691 'proc)
+   (finish_2691 'arity)
    #f
    |#%system-inspector|))
-(define effect_2447 (finish_2357 struct:syntax))
+(define effect_2447 (finish_2691 struct:syntax))
 (define syntax2.1
   (|#%name|
    syntax
@@ -9114,16 +9157,16 @@
 (define-values
  (prop:bulk-binding bulk-binding?$1 bulk-binding-ref)
  (make-struct-type-property 'bulk-binding))
-(define finish_2732
+(define finish_2578
   (make-struct-type-install-properties
    '(bulk-binding-class)
-   4
+   5
    0
    #f
    null
    (current-inspector)
    #f
-   '(0 1 2 3)
+   '(0 1 2 3 4)
    #f
    'bulk-binding-class))
 (define struct:bulk-binding-class
@@ -9134,13 +9177,13 @@
    (|#%nongenerative-uid| bulk-binding-class)
    #f
    #f
-   '(4 . 0)
+   '(5 . 0)
    'make-struct-type
    #f
    #f
    #f
    |#%system-inspector|))
-(define effect_2841 (finish_2732 struct:bulk-binding-class))
+(define effect_2841 (finish_2578 struct:bulk-binding-class))
 (define bulk-binding-class3.1
   (|#%name|
    bulk-binding-class
@@ -9226,6 +9269,23 @@
          3
          s
          'report-shifts))))))
+(define bulk-binding-class-same?_2769
+  (|#%name|
+   bulk-binding-class-same?
+   (record-accessor struct:bulk-binding-class 4)))
+(define bulk-binding-class-same?
+  (|#%name|
+   bulk-binding-class-same?
+   (lambda (s)
+     (if (bulk-binding-class?_2308 s)
+       (bulk-binding-class-same?_2769 s)
+       ($value
+        (impersonate-ref
+         bulk-binding-class-same?_2769
+         struct:bulk-binding-class
+         4
+         s
+         'same?))))))
 (define bulk-binding-symbols
   (lambda (b_0 s_0 extra-shifts_0)
     (let ((app_0 (bulk-binding-class-get-symbols (bulk-binding-ref b_0))))
@@ -9255,6 +9315,12 @@
      b_0
      bulk-shifts_0
      report-shifts_0)))
+(define bulk-binding-same?
+  (lambda (a_0 b_0)
+    (let ((or-part_0 (eq? a_0 b_0)))
+      (if or-part_0
+        or-part_0
+        (|#%app| (bulk-binding-class-same? (bulk-binding-ref a_0)) a_0 b_0)))))
 (define binding-table-empty?
   (lambda (bt_0) (if (hash? bt_0) (zero? (hash-count bt_0)) #f)))
 (define binding-table-add
@@ -9323,11 +9389,35 @@
            (table-with-bulk-bindings1.1
             new-syms_0
             new-syms/serialize_0
-            (cons
-             (bulk-binding-at2.1 scopes7_0 bulk8_0)
-             (table-with-bulk-bindings-bulk-bindings bt6_0)))))
+            (let ((app_0 (bulk-binding-at2.1 scopes7_0 bulk8_0)))
+              (cons
+               app_0
+               (remove-same-bulk-binding
+                (table-with-bulk-bindings-bulk-bindings bt6_0)
+                scopes7_0
+                bulk8_0))))))
        (let ((temp55_0 (table-with-bulk-bindings1.1 bt6_0 bt6_0 null)))
          (binding-table-add-bulk.1 #f temp55_0 scopes7_0 bulk8_0))))))
+(define remove-same-bulk-binding
+  (lambda (bulk-bindings_0 scopes_0 bulk_0)
+    (let ((or-part_0
+           (letrec*
+            ((loop_0
+              (|#%name|
+               loop
+               (lambda (bbs_0)
+                 (if (null? bbs_0)
+                   #f
+                   (if (if (bulk-binding-same?
+                            (bulk-binding-at-bulk (car bbs_0))
+                            bulk_0)
+                         (equal? (bulk-binding-at-scopes (car bbs_0)) scopes_0)
+                         #f)
+                     (cdr bbs_0)
+                     (let ((rest_0 (loop_0 (cdr bbs_0))))
+                       (if rest_0 (cons (car bbs_0) rest_0) #f))))))))
+            (loop_0 bulk-bindings_0))))
+      (if or-part_0 or-part_0 bulk-bindings_0))))
 (define remove-matching-bindings.1
   (|#%name|
    remove-matching-bindings
@@ -9450,7 +9540,7 @@
                        (lambda (table_2 i_0)
                          (if i_0
                            (call-with-values
-                            (lambda () (hash-iterate-key+value ht_0 i_0))
+                            (lambda () (any-hash-iterate-key+value ht_0 i_0))
                             (lambda (sym_0 at-sym_0)
                               (let ((table_3
                                      (if (let ((or-part_0
@@ -9465,7 +9555,7 @@
                                                (lambda (result_0 i_1)
                                                  (if i_1
                                                    (let ((an-scs_0
-                                                          (hash-iterate-key
+                                                          (any-hash-iterate-key
                                                            at-sym_0
                                                            i_1)))
                                                      (let ((result_1
@@ -9488,14 +9578,15 @@
                                                              #f)
                                                          (for-loop_1
                                                           result_1
-                                                          (hash-iterate-next
+                                                          (any-hash-iterate-next
                                                            at-sym_0
                                                            i_1))
                                                          result_1)))
                                                    result_0)))))
                                             (for-loop_1
                                              #f
-                                             (hash-iterate-first at-sym_0)))
+                                             (any-hash-iterate-first
+                                              at-sym_0)))
                                          (let ((table_3
                                                 (hash-set table_2 sym_0 #t)))
                                            (values table_3))
@@ -9503,9 +9594,9 @@
                                        table_2)))
                                 (for-loop_0
                                  table_3
-                                 (hash-iterate-next ht_0 i_0)))))
+                                 (any-hash-iterate-next ht_0 i_0)))))
                            table_2)))))
-                    (for-loop_0 table_1 (hash-iterate-first ht_0)))))))
+                    (for-loop_0 table_1 (any-hash-iterate-first ht_0)))))))
           (set-union
            app_0
            (let ((table_0 hash2610))
@@ -9538,7 +9629,7 @@
                                           (lambda (table_3 i_0)
                                             (if i_0
                                               (let ((sym_0
-                                                     (hash-iterate-key
+                                                     (any-hash-iterate-key
                                                       ht_1
                                                       i_0)))
                                                 (let ((table_4
@@ -9558,13 +9649,13 @@
                                                          table_3)))
                                                   (for-loop_1
                                                    table_4
-                                                   (hash-iterate-next
+                                                   (any-hash-iterate-next
                                                     ht_1
                                                     i_0))))
                                               table_3)))))
                                        (for-loop_1
                                         table_2
-                                        (hash-iterate-first ht_1))))
+                                        (any-hash-iterate-first ht_1))))
                                     table_2)))
                              (for-loop_0 table_3 rest_0))))
                        table_2)))))
@@ -9598,7 +9689,7 @@
                          for-loop
                          (lambda (table_2 i_0)
                            (if i_0
-                             (let ((an-scs_0 (hash-iterate-key ht_1 i_0)))
+                             (let ((an-scs_0 (any-hash-iterate-key ht_1 i_0)))
                                (let ((table_3
                                       (letrec*
                                        ((for-loop_1
@@ -9659,9 +9750,9 @@
                                          an-scs_0)))))
                                  (for-loop_0
                                   table_3
-                                  (hash-iterate-next ht_1 i_0))))
+                                  (any-hash-iterate-next ht_1 i_0))))
                              table_2)))))
-                      (for-loop_0 table_1 (hash-iterate-first ht_1))))))))
+                      (for-loop_0 table_1 (any-hash-iterate-first ht_1))))))))
           (set-union
            app_0
            (let ((table_0 hash2610))
@@ -10917,7 +11008,7 @@
   (|#%name| interned-scope? (record-predicate struct:interned-scope)))
 (define interned-scope-key
   (|#%name| interned-scope-key (record-accessor struct:interned-scope 0)))
-(define finish_2681
+(define finish_2795
   (make-struct-type-install-properties
    '(multi-scope)
    5
@@ -10943,14 +11034,14 @@
                for-loop
                (lambda (i_0)
                  (if i_0
-                   (let ((sc_0 (hash-iterate-value ht_0 i_0)))
+                   (let ((sc_0 (any-hash-iterate-value ht_0 i_0)))
                      (begin
                        (if (binding-table-empty? (scope-binding-table sc_0))
                          (void)
                          (|#%app| reach_0 sc_0 bulk-shifts_0))
-                       (for-loop_0 (hash-iterate-next ht_0 i_0))))
+                       (for-loop_0 (any-hash-iterate-next ht_0 i_0))))
                    (values))))))
-            (for-loop_0 (hash-iterate-first ht_0))))
+            (for-loop_0 (any-hash-iterate-first ht_0))))
          (void))))
     (cons prop:reach-scopes (lambda (s_0 extra-shifts_0 reach_0) (void)))
     (cons
@@ -10983,7 +11074,9 @@
                                      (if i_0
                                        (call-with-values
                                         (lambda ()
-                                          (hash-iterate-key+value ht_0 i_0))
+                                          (any-hash-iterate-key+value
+                                           ht_0
+                                           i_0))
                                         (lambda (phase_0 sc_0)
                                           (let ((table_3
                                                  (if (let ((or-part_1
@@ -11012,11 +11105,13 @@
                                                    table_2)))
                                             (for-loop_0
                                              table_3
-                                             (hash-iterate-next ht_0 i_0)))))
+                                             (any-hash-iterate-next
+                                              ht_0
+                                              i_0)))))
                                        table_2)))))
                                 (for-loop_0
                                  table_1
-                                 (hash-iterate-first ht_0)))))))
+                                 (any-hash-iterate-first ht_0)))))))
                       (begin
                         (hash-set!
                          multi-scope-tables_0
@@ -11038,11 +11133,11 @@
    #f
    '(5 . 0)
    'make-struct-type
-   (finish_2681 'proc)
-   (finish_2681 'arity)
+   (finish_2795 'proc)
+   (finish_2795 'arity)
    #f
    |#%system-inspector|))
-(define effect_1895 (finish_2681 struct:multi-scope))
+(define effect_1895 (finish_2795 struct:multi-scope))
 (define multi-scope3.1
   (|#%name|
    multi-scope
@@ -11400,15 +11495,15 @@
                        for-loop
                        (lambda (table_2 i_0)
                          (if i_0
-                           (let ((s_0 (hash-iterate-value ht_0 i_0)))
+                           (let ((s_0 (any-hash-iterate-value ht_0 i_0)))
                              (let ((table_3
                                     (let ((table_3 (hash-set table_2 s_0 #t)))
                                       (values table_3))))
                                (for-loop_0
                                 table_3
-                                (hash-iterate-next ht_0 i_0))))
+                                (any-hash-iterate-next ht_0 i_0))))
                            table_2)))))
-                    (for-loop_0 table_1 (hash-iterate-first ht_0)))))))
+                    (for-loop_0 table_1 (any-hash-iterate-first ht_0)))))))
           (begin
             (let ((lock_0 (unsafe-place-local-ref cell.3$1)))
               (unsafe-uninterruptible-lock-release lock_0))
@@ -12771,7 +12866,7 @@
                 for-loop
                 (lambda (phases_1 i_0)
                   (if i_0
-                    (let ((ph_0 (hash-iterate-key ht_0 i_0)))
+                    (let ((ph_0 (any-hash-iterate-key ht_0 i_0)))
                       (let ((phases_2
                              (let ((phases_2
                                     (if (not ph_0)
@@ -12779,9 +12874,11 @@
                                       (let ((e_0 (phase- phase_0 ph_0)))
                                         (hash-set phases_1 e_0 #t)))))
                                (values phases_2))))
-                        (for-loop_0 phases_2 (hash-iterate-next ht_0 i_0))))
+                        (for-loop_0
+                         phases_2
+                         (any-hash-iterate-next ht_0 i_0))))
                     phases_1)))))
-             (for-loop_0 phases_0 (hash-iterate-first ht_0)))))))))
+             (for-loop_0 phases_0 (any-hash-iterate-first ht_0)))))))))
 (define syntax-swap-scopes
   (lambda (s_0 src-scopes_0 dest-scopes_0)
     (if (equal? src-scopes_0 dest-scopes_0)
@@ -14472,7 +14569,7 @@
                 unsafe-undefined
                 unsafe-undefined
                 binding_0)))))))))
-(define finish_2524
+(define finish_2842
   (make-struct-type-install-properties
    '(bulk-binding)
    8
@@ -14613,7 +14710,7 @@
                         (lambda (i_0)
                           (if i_0
                             (let ((binding/p_0
-                                   (hash-iterate-value provides_0 i_0)))
+                                   (any-hash-iterate-value provides_0 i_0)))
                               (begin
                                 (let ((binding_0
                                        (provided-as-binding binding/p_0)))
@@ -14625,11 +14722,43 @@
                                      report-shifts_0)
                                     (void)))
                                 (for-loop_0
-                                 (hash-iterate-next provides_0 i_0))))
+                                 (any-hash-iterate-next provides_0 i_0))))
                             (values))))))
-                     (for-loop_0 (hash-iterate-first provides_0)))
+                     (for-loop_0 (any-hash-iterate-first provides_0)))
                     (void))
-                  (void))))))))))
+                  (void)))))))
+      (lambda (a_0 b_0)
+        (if (bulk-binding? b_0)
+          (if (bulk-binding-provides a_0)
+            (if (let ((app_0 (bulk-binding-provides a_0)))
+                  (eq? app_0 (bulk-binding-provides b_0)))
+              (if (eq? (bulk-binding-prefix a_0) (bulk-binding-prefix b_0))
+                (if (let ((app_0 (bulk-binding-self a_0)))
+                      (eq? app_0 (bulk-binding-self b_0)))
+                  (if (eq?
+                       (bulk-binding-bulk-binding-registry a_0)
+                       (bulk-binding-bulk-binding-registry b_0))
+                    (if (equal?
+                         (bulk-binding-provide-phase+space a_0)
+                         (bulk-binding-provide-phase+space b_0))
+                      (if (equal?
+                           (bulk-binding-phase+space-shift a_0)
+                           (bulk-binding-phase+space-shift b_0))
+                        (if (equal?
+                             (bulk-binding-excepts a_0)
+                             (bulk-binding-excepts b_0))
+                          (equal?
+                           (bulk-binding-mpi a_0)
+                           (bulk-binding-mpi b_0))
+                          #f)
+                        #f)
+                      #f)
+                    #f)
+                  #f)
+                #f)
+              #f)
+            #f)
+          #f)))))
    (current-inspector)
    #f
    '(1 2 4 5 6 7)
@@ -14645,11 +14774,11 @@
    #f
    '(8 . 9)
    'make-struct-type
-   (finish_2524 'proc)
-   (finish_2524 'arity)
+   (finish_2842 'proc)
+   (finish_2842 'arity)
    #f
    |#%system-inspector|))
-(define effect_2834 (finish_2524 struct:bulk-binding))
+(define effect_2834 (finish_2842 struct:bulk-binding))
 (define bulk-binding12.1
   (|#%name|
    bulk-binding
@@ -14728,7 +14857,7 @@
             (lambda (table_2 i_0)
               (if i_0
                 (call-with-values
-                 (lambda () (hash-iterate-key+value provides_0 i_0))
+                 (lambda () (any-hash-iterate-key+value provides_0 i_0))
                  (lambda (sym_0 val_0)
                    (let ((table_3
                           (if (hash-ref excepts_0 sym_0 #f)
@@ -14743,9 +14872,11 @@
                                        (hash-set table_2 key_0 val_0))))
                                 (values table_3))
                               table_2))))
-                     (for-loop_0 table_3 (hash-iterate-next provides_0 i_0)))))
+                     (for-loop_0
+                      table_3
+                      (any-hash-iterate-next provides_0 i_0)))))
                 table_2)))))
-         (for-loop_0 table_1 (hash-iterate-first provides_0)))))))
+         (for-loop_0 table_1 (any-hash-iterate-first provides_0)))))))
 (define bulk-binding-module-name
   (lambda (b_0 mpi-shifts_0)
     (1/module-path-index-resolve
@@ -15192,7 +15323,7 @@
                                 (if i_0
                                   (call-with-values
                                    (lambda ()
-                                     (hash-iterate-key+value ht_0 i_0))
+                                     (any-hash-iterate-key+value ht_0 i_0))
                                    (lambda (phase_0 ht_1)
                                      (let ((table_3
                                             (let ((table_3
@@ -15203,9 +15334,11 @@
                                               (values table_3))))
                                        (for-loop_0
                                         table_3
-                                        (hash-iterate-next ht_0 i_0)))))
+                                        (any-hash-iterate-next ht_0 i_0)))))
                                   table_2)))))
-                           (for-loop_0 table_1 (hash-iterate-first ht_0))))))))
+                           (for-loop_0
+                            table_1
+                            (any-hash-iterate-first ht_0))))))))
                (let ((app_5 (root-expand-context/outer-frame-id ctx_0)))
                  (vector
                   app_0
@@ -15291,7 +15424,7 @@
         (lambda (result_0 i_0)
           (if i_0
             (call-with-values
-             (lambda () (hash-iterate-key+value v_0 i_0))
+             (lambda () (any-hash-iterate-key+value v_0 i_0))
              (lambda (phase_0 ht-s_0)
                (let ((result_1
                       (let ((result_1
@@ -15306,7 +15439,7 @@
                                          (if i_1
                                            (call-with-values
                                             (lambda ()
-                                              (hash-iterate-key+value
+                                              (any-hash-iterate-key+value
                                                ht_0
                                                i_1))
                                             (lambda (sym_0 id_0)
@@ -15327,12 +15460,14 @@
                                                       #f)
                                                   (for-loop_1
                                                    result_2
-                                                   (hash-iterate-next
+                                                   (any-hash-iterate-next
                                                     ht_0
                                                     i_1))
                                                   result_2))))
                                            result_1)))))
-                                    (for-loop_1 #t (hash-iterate-first ht_0))))
+                                    (for-loop_1
+                                     #t
+                                     (any-hash-iterate-first ht_0))))
                                  #f)
                                #f)))
                         (values result_1))))
@@ -15340,10 +15475,10 @@
                           (let ((x_0 (list phase_0 ht-s_0))) (not result_1)))
                        #t
                        #f)
-                   (for-loop_0 result_1 (hash-iterate-next v_0 i_0))
+                   (for-loop_0 result_1 (any-hash-iterate-next v_0 i_0))
                    result_1))))
             result_0)))))
-     (for-loop_0 #t (hash-iterate-first v_0)))))
+     (for-loop_0 #t (any-hash-iterate-first v_0)))))
 (define extract-scope-list
   (lambda (stx_0)
     (map_2353 generalize-scope (set->list (syntax-scope-set stx_0 0)))))
@@ -15370,7 +15505,7 @@
                (lambda (table_2 i_0)
                  (if i_0
                    (call-with-values
-                    (lambda () (hash-iterate-key+value ht_0 i_0))
+                    (lambda () (any-hash-iterate-key+value ht_0 i_0))
                     (lambda (phase_0 ht-s_0)
                       (let ((table_3
                              (let ((table_3
@@ -15388,7 +15523,7 @@
                                                         (if i_1
                                                           (call-with-values
                                                            (lambda ()
-                                                             (hash-iterate-key+value
+                                                             (any-hash-iterate-key+value
                                                               ht_1
                                                               i_1))
                                                            (lambda (sym_0 id_0)
@@ -15402,19 +15537,21 @@
                                                                        table_6))))
                                                                (for-loop_1
                                                                 table_6
-                                                                (hash-iterate-next
+                                                                (any-hash-iterate-next
                                                                  ht_1
                                                                  i_1)))))
                                                           table_5)))))
                                                    (for-loop_1
                                                     table_4
-                                                    (hash-iterate-first
+                                                    (any-hash-iterate-first
                                                      ht_1)))))))))
                                       (hash-set table_2 phase_0 val_0))))
                                (values table_3))))
-                        (for-loop_0 table_3 (hash-iterate-next ht_0 i_0)))))
+                        (for-loop_0
+                         table_3
+                         (any-hash-iterate-next ht_0 i_0)))))
                    table_2)))))
-            (for-loop_0 table_1 (hash-iterate-first ht_0)))))))))
+            (for-loop_0 table_1 (any-hash-iterate-first ht_0)))))))))
 (define 1/primitive-table primitive-table)
 (define 1/primitive->compiled-position primitive->compiled-position)
 (define 1/compiled-position->primitive compiled-position->primitive)
@@ -19096,7 +19233,7 @@
                      (lambda (access_2 i_0)
                        (if i_0
                          (call-with-values
-                          (lambda () (hash-iterate-key+value ht_0 i_0))
+                          (lambda () (any-hash-iterate-key+value ht_0 i_0))
                           (lambda (phase+space_0 at-phase+space_0)
                             (let ((access_3
                                    (let ((access_3
@@ -19120,7 +19257,7 @@
                                                            (if i_1
                                                              (call-with-values
                                                               (lambda ()
-                                                                (hash-iterate-key+value
+                                                                (any-hash-iterate-key+value
                                                                  at-phase+space_0
                                                                  i_1))
                                                               (lambda (sym_0
@@ -19142,13 +19279,13 @@
                                                                           phase-access_2))))
                                                                   (for-loop_1
                                                                    phase-access_2
-                                                                   (hash-iterate-next
+                                                                   (any-hash-iterate-next
                                                                     at-phase+space_0
                                                                     i_1)))))
                                                              phase-access_1)))))
                                                       (for-loop_1
                                                        phase-access_0
-                                                       (hash-iterate-first
+                                                       (any-hash-iterate-first
                                                         at-phase+space_0))))))
                                               (hash-set
                                                access_2
@@ -19157,9 +19294,9 @@
                                      (values access_3))))
                               (for-loop_0
                                access_3
-                               (hash-iterate-next ht_0 i_0)))))
+                               (any-hash-iterate-next ht_0 i_0)))))
                          access_2)))))
-                  (for-loop_0 access_1 (hash-iterate-first ht_0)))))))
+                  (for-loop_0 access_1 (any-hash-iterate-first ht_0)))))))
         (begin (set-module-access! m_0 access_1) access_1)))))
 (define module-instances->indented-module-names
   (lambda (mi_0 seen-list_0)
@@ -19397,7 +19534,7 @@
                   (lambda (s_0) (error "bad syntax:" s_0)))))
             (lambda (t_0) v_0))))))))
 (define 1/make-set!-transformer
-  (let ((finish915
+  (let ((finish919
          (make-struct-type-install-properties
           '(set!-transformer)
           1
@@ -19419,11 +19556,11 @@
             #f
             '(1 . 0)
             'make-struct-type
-            (finish915 'proc)
-            (finish915 'arity)
+            (finish919 'proc)
+            (finish919 'arity)
             #f
             |#%system-inspector|)))
-      (let ((effect916 (finish915 struct:set!-transformer_0)))
+      (let ((effect920 (finish919 struct:set!-transformer_0)))
         (let ((set!-transformer1_0
                (|#%name|
                 set!-transformer
@@ -24523,7 +24660,7 @@
                      (lambda (table_2 i_0)
                        (if i_0
                          (call-with-values
-                          (lambda () (hash-iterate-key+value ht_0 i_0))
+                          (lambda () (any-hash-iterate-key+value ht_0 i_0))
                           (lambda (mpi_0 pos_0)
                             (let ((table_3
                                    (let ((table_3
@@ -24531,9 +24668,9 @@
                                      (values table_3))))
                               (for-loop_0
                                table_3
-                               (hash-iterate-next ht_0 i_0)))))
+                               (any-hash-iterate-next ht_0 i_0)))))
                          table_2)))))
-                  (for-loop_0 table_1 (hash-iterate-first ht_0)))))))
+                  (for-loop_0 table_1 (any-hash-iterate-first ht_0)))))))
         (let ((vec_0 (let ((vec_0 (make-vector 16))) vec_0)))
           (let ((end_0 (hash-count pos->mpi_0)))
             (call-with-values
@@ -24601,7 +24738,7 @@
                             (if i_0
                               (call-with-values
                                (lambda ()
-                                 (hash-iterate-key+value positions_0 i_0))
+                                 (any-hash-iterate-key+value positions_0 i_0))
                                (lambda (k_0 v_0)
                                  (let ((table_3
                                         (let ((table_3
@@ -24609,11 +24746,11 @@
                                           (values table_3))))
                                    (for-loop_0
                                     table_3
-                                    (hash-iterate-next positions_0 i_0)))))
+                                    (any-hash-iterate-next positions_0 i_0)))))
                               table_2)))))
                        (for-loop_0
                         table_1
-                        (hash-iterate-first positions_0))))))
+                        (any-hash-iterate-first positions_0))))))
                (begin
                  (let ((end_0 (hash-count rev-positions_0)))
                    (letrec*
@@ -24656,7 +24793,7 @@
                                   (if i_0
                                     (call-with-values
                                      (lambda ()
-                                       (hash-iterate-key+value
+                                       (any-hash-iterate-key+value
                                         gen-order_0
                                         i_0))
                                      (lambda (k_0 v_0)
@@ -24669,13 +24806,13 @@
                                                 (values table_4))))
                                          (for-loop_0
                                           table_4
-                                          (hash-iterate-next
+                                          (any-hash-iterate-next
                                            gen-order_0
                                            i_0)))))
                                     table_3)))))
                              (for-loop_0
                               table_2
-                              (hash-iterate-first gen-order_0))))))
+                              (any-hash-iterate-first gen-order_0))))))
                      (let ((gens_0
                             (let ((len_0 (hash-count gen-order_0)))
                               (begin
@@ -24909,13 +25046,13 @@
               (lambda (i_0)
                 (if i_0
                   (call-with-values
-                   (lambda () (hash-iterate-key+value positions_0 i_0))
+                   (lambda () (any-hash-iterate-key+value positions_0 i_0))
                    (lambda (mpi_0 pos_0)
                      (begin
                        (vector-set! vec_0 pos_0 mpi_0)
-                       (for-loop_0 (hash-iterate-next positions_0 i_0)))))
+                       (for-loop_0 (any-hash-iterate-next positions_0 i_0)))))
                   (values))))))
-           (for-loop_0 (hash-iterate-first positions_0)))
+           (for-loop_0 (any-hash-iterate-first positions_0)))
           (void)
           vec_0)))))
 (define generate-module-data-linklet
@@ -25545,7 +25682,7 @@
                                                       (lambda (fold-var_0 i_0)
                                                         (if i_0
                                                           (let ((obj_0
-                                                                 (hash-iterate-key
+                                                                 (any-hash-iterate-key
                                                                   shares_0
                                                                   i_0)))
                                                             (let ((fold-var_1
@@ -25559,13 +25696,13 @@
                                                                       fold-var_1))))
                                                               (for-loop_0
                                                                fold-var_1
-                                                               (hash-iterate-next
+                                                               (any-hash-iterate-next
                                                                 shares_0
                                                                 i_0))))
                                                           fold-var_0)))))
                                                    (for-loop_0
                                                     null
-                                                    (hash-iterate-first
+                                                    (any-hash-iterate-first
                                                      shares_0))))))
                                             (let ((table_0 hash2589))
                                               (let ((table_1 table_0))
@@ -25983,7 +26120,7 @@
                                                                                                  i_0)
                                                                                           (if i_0
                                                                                             (let ((val_0
-                                                                                                   (hash-iterate-value
+                                                                                                   (any-hash-iterate-value
                                                                                                     v_0
                                                                                                     i_0)))
                                                                                               (let ((result_1
@@ -26003,14 +26140,14 @@
                                                                                                         #f)
                                                                                                     (for-loop_0
                                                                                                      result_2
-                                                                                                     (hash-iterate-next
+                                                                                                     (any-hash-iterate-next
                                                                                                       v_0
                                                                                                       i_0))
                                                                                                     result_2))))
                                                                                             result_0)))))
                                                                                      (for-loop_0
                                                                                       #t
-                                                                                      (hash-iterate-first
+                                                                                      (any-hash-iterate-first
                                                                                        v_0)))))
                                                                                (begin
                                                                                  (ser-push!_0
@@ -26377,7 +26514,7 @@
                                                                        (if i_0
                                                                          (call-with-values
                                                                           (lambda ()
-                                                                            (hash-iterate-key+value
+                                                                            (any-hash-iterate-key+value
                                                                              mutables_0
                                                                              i_0))
                                                                           (lambda (k_0
@@ -26392,13 +26529,13 @@
                                                                                       table_3))))
                                                                               (for-loop_0
                                                                                table_3
-                                                                               (hash-iterate-next
+                                                                               (any-hash-iterate-next
                                                                                 mutables_0
                                                                                 i_0)))))
                                                                          table_2)))))
                                                                   (for-loop_0
                                                                    table_1
-                                                                   (hash-iterate-first
+                                                                   (any-hash-iterate-first
                                                                     mutables_0))))))
                                                           (let ((mutable-shell-bindings_0
                                                                  (begin
@@ -26441,7 +26578,7 @@
                                                                                     i_0)
                                                                              (if i_0
                                                                                (let ((obj_0
-                                                                                      (hash-iterate-key
+                                                                                      (any-hash-iterate-key
                                                                                        shares_0
                                                                                        i_0)))
                                                                                  (let ((table_4
@@ -26460,13 +26597,13 @@
                                                                                            table_4))))
                                                                                    (for-loop_0
                                                                                     table_4
-                                                                                    (hash-iterate-next
+                                                                                    (any-hash-iterate-next
                                                                                      shares_0
                                                                                      i_0))))
                                                                                table_3)))))
                                                                         (for-loop_0
                                                                          table_2
-                                                                         (hash-iterate-first
+                                                                         (any-hash-iterate-first
                                                                           shares_0))))))
                                                                 (let ((shared-bindings_0
                                                                        (begin
@@ -28088,7 +28225,7 @@
                                                   (if i_0
                                                     (call-with-values
                                                      (lambda ()
-                                                       (hash-iterate-key+value
+                                                       (any-hash-iterate-key+value
                                                         v_1
                                                         i_0))
                                                      (lambda (k_0 v_2)
@@ -28101,12 +28238,12 @@
                                                             v_2
                                                             bulk-shifts_1))
                                                          (for-loop_0
-                                                          (hash-iterate-next
+                                                          (any-hash-iterate-next
                                                            v_1
                                                            i_0)))))
                                                     (values))))))
                                              (for-loop_0
-                                              (hash-iterate-first v_1)))
+                                              (any-hash-iterate-first v_1)))
                                             (void))
                                           (if (prefab-struct-key v_1)
                                             (begin
@@ -29309,7 +29446,7 @@
   (|#%name|
    parsed-module-compiled-submodules
    (record-accessor struct:parsed-module 13)))
-(define finish_2842
+(define finish_2843
   (make-struct-type-install-properties
    '(parsed-bundle)
    1
@@ -29335,7 +29472,7 @@
    #f
    #f
    |#%system-inspector|))
-(define effect_2594 (finish_2842 struct:parsed-bundle))
+(define effect_2594 (finish_2843 struct:parsed-bundle))
 (define parsed-bundle27.1
   (|#%name|
    parsed-bundle
@@ -29911,7 +30048,9 @@
                                (if i_0
                                  (call-with-values
                                   (lambda ()
-                                    (hash-iterate-key+value provides52_0 i_0))
+                                    (any-hash-iterate-key+value
+                                     provides52_0
+                                     i_0))
                                   (lambda (out-sym_0 binding/p_0)
                                     (let ((any-already-defined?_1
                                            (if (not
@@ -30015,11 +30154,13 @@
                                                 any-already-defined?_1)))))
                                       (for-loop_0
                                        any-already-defined?_1
-                                       (hash-iterate-next provides52_0 i_0)))))
+                                       (any-hash-iterate-next
+                                        provides52_0
+                                        i_0)))))
                                  any-already-defined?_0)))))
                           (for-loop_0
                            #f
-                           (hash-iterate-first provides52_0))))))))))))))))
+                           (any-hash-iterate-first provides52_0))))))))))))))))
 (define bulk-required->required
   (lambda (br_0 nominal-module_0 phase+space-shift_0 sym_0)
     (let ((prefix-len_0 (bulk-required-prefix-len br_0)))
@@ -30067,7 +30208,7 @@
              (lambda (i_0)
                (if i_0
                  (call-with-values
-                  (lambda () (hash-iterate-key+value ht_0 i_0))
+                  (lambda () (any-hash-iterate-key+value ht_0 i_0))
                   (lambda (mod-name_0 at-mod_0)
                     (begin
                       (begin
@@ -30079,7 +30220,7 @@
                               (if i_1
                                 (call-with-values
                                  (lambda ()
-                                   (hash-iterate-key+value at-mod_0 i_1))
+                                   (any-hash-iterate-key+value at-mod_0 i_1))
                                  (lambda (phase+space-shift_0 at-phase_0)
                                    (call-with-values
                                     (lambda ()
@@ -30091,7 +30232,7 @@
                                             (if i_2
                                               (call-with-values
                                                (lambda ()
-                                                 (hash-iterate-key+value
+                                                 (any-hash-iterate-key+value
                                                   at-phase_0
                                                   i_2))
                                                (lambda (sym_0 reqds_0)
@@ -30172,21 +30313,23 @@
                                                      (for-loop_3 reqds_0)))
                                                   (lambda ()
                                                     (for-loop_2
-                                                     (hash-iterate-next
+                                                     (any-hash-iterate-next
                                                       at-phase_0
                                                       i_2))))))
                                               (values))))))
                                        (for-loop_2
-                                        (hash-iterate-first at-phase_0))))
+                                        (any-hash-iterate-first at-phase_0))))
                                     (lambda ()
                                       (for-loop_1
-                                       (hash-iterate-next at-mod_0 i_1))))))
+                                       (any-hash-iterate-next
+                                        at-mod_0
+                                        i_1))))))
                                 (values))))))
-                         (for-loop_1 (hash-iterate-first at-mod_0)))
+                         (for-loop_1 (any-hash-iterate-first at-mod_0)))
                         (void))
-                      (for-loop_0 (hash-iterate-next ht_0 i_0)))))
+                      (for-loop_0 (any-hash-iterate-next ht_0 i_0)))))
                  (values))))))
-          (for-loop_0 (hash-iterate-first ht_0))))
+          (for-loop_0 (any-hash-iterate-first ht_0))))
        (void)))))
 (define remove-required-id!
   (lambda (r+p_0 id_0 phase_0)
@@ -30261,13 +30404,13 @@
               for-loop
               (lambda (i_0)
                 (if i_0
-                  (let ((space_0 (hash-iterate-key ht_0 i_0)))
+                  (let ((space_0 (any-hash-iterate-key ht_0 i_0)))
                     (begin
                       (let ((temp156_0 (add-space-scope id_0 space_0)))
                         (remove!_0 #t temp156_0))
-                      (for-loop_0 (hash-iterate-next ht_0 i_0))))
+                      (for-loop_0 (any-hash-iterate-next ht_0 i_0))))
                   (values))))))
-           (for-loop_0 (hash-iterate-first ht_0))))
+           (for-loop_0 (any-hash-iterate-first ht_0))))
         (void)))))
 (define remove-non-matching-requireds
   (lambda (reqds_0 id_0 phase_0 mpi_0 nominal-phase+space-shift_0 sym_0)
@@ -30650,7 +30793,7 @@
               for-loop
               (lambda (i_0)
                 (if i_0
-                  (let ((space_1 (hash-iterate-key ht_0 i_0)))
+                  (let ((space_1 (any-hash-iterate-key ht_0 i_0)))
                     (begin
                       (let ((space-id_0 (add-space-scope id_0 space_1)))
                         (let ((b_0
@@ -30758,9 +30901,9 @@
                                         (void))))
                                   (void))))
                             (void))))
-                      (for-loop_0 (hash-iterate-next ht_0 i_0))))
+                      (for-loop_0 (any-hash-iterate-next ht_0 i_0))))
                   (values))))))
-           (for-loop_0 (hash-iterate-first ht_0))))
+           (for-loop_0 (any-hash-iterate-first ht_0))))
         (void)))))
 (define add-defined-syms!.1
   (|#%name|
@@ -30819,7 +30962,7 @@
                  (lambda (fold-var_0 i_0)
                    (if i_0
                      (call-with-values
-                      (lambda () (hash-iterate-key+value ht_0 i_0))
+                      (lambda () (any-hash-iterate-key+value ht_0 i_0))
                       (lambda (sym_0 reqds_0)
                         (let ((fold-var_1
                                (letrec*
@@ -30857,9 +31000,9 @@
                                 (for-loop_1 fold-var_0 reqds_0))))
                           (for-loop_0
                            fold-var_1
-                           (hash-iterate-next ht_0 i_0)))))
+                           (any-hash-iterate-next ht_0 i_0)))))
                      fold-var_0)))))
-              (for-loop_0 null (hash-iterate-first ht_0)))))
+              (for-loop_0 null (any-hash-iterate-first ht_0)))))
           #f)))))
 (define extract-module-definitions
   (lambda (r+p_0)
@@ -30940,7 +31083,7 @@
                                                                                (if i_0
                                                                                  (call-with-values
                                                                                   (lambda ()
-                                                                                    (hash-iterate-key+value
+                                                                                    (any-hash-iterate-key+value
                                                                                      ht_0
                                                                                      i_0))
                                                                                   (lambda (sym_0
@@ -30992,13 +31135,13 @@
                                                                                              reqds_0))))
                                                                                       (for-loop_3
                                                                                        fold-var_4
-                                                                                       (hash-iterate-next
+                                                                                       (any-hash-iterate-next
                                                                                         ht_0
                                                                                         i_0)))))
                                                                                  fold-var_3)))))
                                                                           (for-loop_3
                                                                            fold-var_2
-                                                                           (hash-iterate-first
+                                                                           (any-hash-iterate-first
                                                                             ht_0))))))
                                                                   (for-loop_2
                                                                    fold-var_3
@@ -31554,7 +31697,7 @@
             (lambda (table_2 i_0)
               (if i_0
                 (call-with-values
-                 (lambda () (hash-iterate-key+value provides_0 i_0))
+                 (lambda () (any-hash-iterate-key+value provides_0 i_0))
                  (lambda (phase+space_0 at-phase_0)
                    (let ((table_3 hash2610))
                      (let ((table_4
@@ -31569,7 +31712,7 @@
                                                   (if i_1
                                                     (call-with-values
                                                      (lambda ()
-                                                       (hash-iterate-key+value
+                                                       (any-hash-iterate-key+value
                                                         at-phase_0
                                                         i_1))
                                                      (lambda (sym_0 binding_0)
@@ -31613,21 +31756,21 @@
                                                                  table_6))))
                                                          (for-loop_1
                                                           table_6
-                                                          (hash-iterate-next
+                                                          (any-hash-iterate-next
                                                            at-phase_0
                                                            i_1)))))
                                                     table_5)))))
                                              (for-loop_1
                                               table_4
-                                              (hash-iterate-first
+                                              (any-hash-iterate-first
                                                at-phase_0))))))
                                      (hash-set table_2 phase+space_0 val_0))))
                               (values table_4))))
                        (for-loop_0
                         table_4
-                        (hash-iterate-next provides_0 i_0))))))
+                        (any-hash-iterate-next provides_0 i_0))))))
                 table_2)))))
-         (for-loop_0 table_1 (hash-iterate-first provides_0)))))))
+         (for-loop_0 table_1 (any-hash-iterate-first provides_0)))))))
 (define finish_2697
   (make-struct-type-install-properties
    '(adjust-only)
@@ -34330,7 +34473,7 @@
                  (lambda (i_0)
                    (if i_0
                      (call-with-values
-                      (lambda () (hash-iterate-key+value ht_0 i_0))
+                      (lambda () (any-hash-iterate-key+value ht_0 i_0))
                       (lambda (provide-phase+space_0 provides_0)
                         (call-with-values
                          (lambda ()
@@ -34494,9 +34637,9 @@
                                (values))
                              (values)))
                          (lambda ()
-                           (for-loop_0 (hash-iterate-next ht_0 i_0))))))
+                           (for-loop_0 (any-hash-iterate-next ht_0 i_0))))))
                      (values))))))
-              (for-loop_0 (hash-iterate-first ht_0))))
+              (for-loop_0 (any-hash-iterate-first ht_0))))
            (void)))))))
 (define require-spec-shift-for-syntax
   (lambda (req_0)
@@ -35787,14 +35930,16 @@
                   (lambda (c_1 i_0)
                     (if i_0
                       (call-with-values
-                       (lambda () (hash-iterate-key+value props_0 i_0))
+                       (lambda () (any-hash-iterate-key+value props_0 i_0))
                        (lambda (k_0 p_0)
                          (let ((c_2
                                 (let ((c_2 (syntax-property c_1 k_0 p_0)))
                                   (values c_2))))
-                           (for-loop_0 c_2 (hash-iterate-next props_0 i_0)))))
+                           (for-loop_0
+                            c_2
+                            (any-hash-iterate-next props_0 i_0)))))
                       c_1)))))
-               (for-loop_0 c_0 (hash-iterate-first props_0)))
+               (for-loop_0 c_0 (any-hash-iterate-first props_0)))
               c_0)))
         (if (hash? v_0)
           (let ((temp15_0
@@ -35890,7 +36035,7 @@
                                    (if i_0
                                      (call-with-values
                                       (lambda ()
-                                        (hash-iterate-key+value ht_0 i_0))
+                                        (any-hash-iterate-key+value ht_0 i_0))
                                       (lambda (key_0 value_0)
                                         (call-with-values
                                          (lambda ()
@@ -35925,12 +36070,14 @@
                                            (for-loop_0
                                             accum_2
                                             saw-bundle?_1
-                                            (hash-iterate-next ht_0 i_0))))))
+                                            (any-hash-iterate-next
+                                             ht_0
+                                             i_0))))))
                                      (values accum_1 saw-bundle?_0))))))
                               (for-loop_0
                                accum_0
                                #f
-                               (hash-iterate-first ht_0))))
+                               (any-hash-iterate-first ht_0))))
                            (lambda (new-accum_0 saw-bundle?_0)
                              (if saw-bundle?_0
                                new-accum_0
@@ -36274,7 +36421,7 @@
            (lambda (i_0)
              (if i_0
                (call-with-values
-                (lambda () (hash-iterate-key+value ht_0 i_0))
+                (lambda () (any-hash-iterate-key+value ht_0 i_0))
                 (lambda (k_0 v_0)
                   (begin
                     (if (not k_0)
@@ -36298,9 +36445,9 @@
                          "key in given hash is not #f or a symbol"
                          "key"
                          k_0)))
-                    (for-loop_0 (hash-iterate-next ht_0 i_0)))))
+                    (for-loop_0 (any-hash-iterate-next ht_0 i_0)))))
                (values))))))
-        (for-loop_0 (hash-iterate-first ht_0)))
+        (for-loop_0 (any-hash-iterate-first ht_0)))
        (void)
        (linklet-directory1.1 ht_0)))))
 (define 1/hash->linklet-bundle
@@ -36322,7 +36469,7 @@
            for-loop
            (lambda (i_0)
              (if i_0
-               (let ((k_0 (hash-iterate-key ht_0 i_0)))
+               (let ((k_0 (any-hash-iterate-key ht_0 i_0)))
                  (begin
                    (if (let ((or-part_0 (symbol? k_0)))
                          (if or-part_0 or-part_0 (fixnum? k_0)))
@@ -36332,9 +36479,9 @@
                       "key in given hash is not a symbol or fixnum"
                       "key"
                       k_0))
-                   (for-loop_0 (hash-iterate-next ht_0 i_0))))
+                   (for-loop_0 (any-hash-iterate-next ht_0 i_0))))
                (values))))))
-        (for-loop_0 (hash-iterate-first ht_0)))
+        (for-loop_0 (any-hash-iterate-first ht_0)))
        (void)
        (linklet-bundle2.1 ht_0)))))
 (define linklet-directory->hash$1
@@ -36368,7 +36515,7 @@
           (lambda (result_0 i_0)
             (if i_0
               (call-with-values
-               (lambda () (hash-iterate-key+value ht_0 i_0))
+               (lambda () (any-hash-iterate-key+value ht_0 i_0))
                (lambda (k_0 v_0)
                  (let ((result_1
                         (let ((result_1
@@ -36379,10 +36526,10 @@
                                    #f))))
                           (values result_1))))
                    (if (if (not (let ((x_0 (list k_0 v_0))) result_1)) #t #f)
-                     (for-loop_0 result_1 (hash-iterate-next ht_0 i_0))
+                     (for-loop_0 result_1 (any-hash-iterate-next ht_0 i_0))
                      result_1))))
               result_0)))))
-       (for-loop_0 #f (hash-iterate-first ht_0))))))
+       (for-loop_0 #f (any-hash-iterate-first ht_0))))))
 (define linklet-bundle-machine-type
   (lambda (b_0)
     (let ((ht_0 (linklet-bundle->hash$1 b_0)))
@@ -36393,7 +36540,7 @@
           (lambda (result_0 i_0)
             (if i_0
               (call-with-values
-               (lambda () (hash-iterate-key+value ht_0 i_0))
+               (lambda () (any-hash-iterate-key+value ht_0 i_0))
                (lambda (k_0 v_0)
                  (let ((result_1
                         (let ((result_1
@@ -36408,10 +36555,10 @@
                                  #f)))
                           (values result_1))))
                    (if (if (not (let ((x_0 (list k_0 v_0))) result_1)) #t #f)
-                     (for-loop_0 result_1 (hash-iterate-next ht_0 i_0))
+                     (for-loop_0 result_1 (any-hash-iterate-next ht_0 i_0))
                      result_1))))
               result_0)))))
-       (for-loop_0 #f (hash-iterate-first ht_0))))))
+       (for-loop_0 #f (any-hash-iterate-first ht_0))))))
 (define finish_2892
   (make-struct-type-install-properties
    '(namespace-scopes)
@@ -38064,7 +38211,9 @@
                          (if i_0
                            (call-with-values
                             (lambda ()
-                              (hash-iterate-key+value extra-inspectorss_0 i_0))
+                              (any-hash-iterate-key+value
+                               extra-inspectorss_0
+                               i_0))
                             (lambda (sym_0 extra-inspectors_0)
                               (let ((new-extra-inspectorss_1
                                      (let ((new-extra-inspectorss_1
@@ -38080,13 +38229,13 @@
                                        (values new-extra-inspectorss_1))))
                                 (for-loop_0
                                  new-extra-inspectorss_1
-                                 (hash-iterate-next
+                                 (any-hash-iterate-next
                                   extra-inspectorss_0
                                   i_0)))))
                            new-extra-inspectorss_0)))))
                     (for-loop_0
                      existing-extra-inspectorss_0
-                     (hash-iterate-first extra-inspectorss_0)))))))
+                     (any-hash-iterate-first extra-inspectorss_0)))))))
           (set-module-use*-extra-inspectorss!
            existing-mu*_0
            new-extra-inspectorss_0))))))
@@ -38937,7 +39086,7 @@
    #f
    #f
    |#%system-inspector|))
-(define effect_2792 (finish_2980 struct:link-info))
+(define effect_2793 (finish_2980 struct:link-info))
 (define link-info1.1
   (|#%name|
    link-info
@@ -40035,7 +40184,7 @@
                                                                     (if i_0
                                                                       (call-with-values
                                                                        (lambda ()
-                                                                         (hash-iterate-key+value
+                                                                         (any-hash-iterate-key+value
                                                                           body-linklets+module-use*s_0
                                                                           i_0))
                                                                        (lambda (phase_1
@@ -40053,13 +40202,13 @@
                                                                                    table_5))))
                                                                            (for-loop_0
                                                                             table_5
-                                                                            (hash-iterate-next
+                                                                            (any-hash-iterate-next
                                                                              body-linklets+module-use*s_0
                                                                              i_0)))))
                                                                       table_4)))))
                                                                (for-loop_0
                                                                 table_3
-                                                                (hash-iterate-first
+                                                                (any-hash-iterate-first
                                                                  body-linklets+module-use*s_0))))))
                                                        (let ((table_3
                                                               hash2610))
@@ -40075,7 +40224,7 @@
                                                                         (if i_0
                                                                           (call-with-values
                                                                            (lambda ()
-                                                                             (hash-iterate-key+value
+                                                                             (any-hash-iterate-key+value
                                                                               body-linklets+module-use*s_0
                                                                               i_0))
                                                                            (lambda (phase_1
@@ -40094,13 +40243,13 @@
                                                                                        table_6))))
                                                                                (for-loop_0
                                                                                 table_6
-                                                                                (hash-iterate-next
+                                                                                (any-hash-iterate-next
                                                                                  body-linklets+module-use*s_0
                                                                                  i_0)))))
                                                                           table_5)))))
                                                                    (for-loop_0
                                                                     table_4
-                                                                    (hash-iterate-first
+                                                                    (any-hash-iterate-first
                                                                      body-linklets+module-use*s_0))))))
                                                            (let ((phase-to-link-module-uses-expr_0
                                                                   (serialize-phase-to-link-module-uses
@@ -40120,7 +40269,7 @@
                                                                               (if i_0
                                                                                 (call-with-values
                                                                                  (lambda ()
-                                                                                   (hash-iterate-key+value
+                                                                                   (any-hash-iterate-key+value
                                                                                     body-linklets+module-use*s_0
                                                                                     i_0))
                                                                                  (lambda (phase_1
@@ -40162,13 +40311,13 @@
                                                                                               table_6)))))
                                                                                      (for-loop_0
                                                                                       table_7
-                                                                                      (hash-iterate-next
+                                                                                      (any-hash-iterate-next
                                                                                        body-linklets+module-use*s_0
                                                                                        i_0)))))
                                                                                 table_6)))))
                                                                          (for-loop_0
                                                                           table_5
-                                                                          (hash-iterate-first
+                                                                          (any-hash-iterate-first
                                                                            body-linklets+module-use*s_0))))))
                                                                  (values
                                                                   body-linklets_0
@@ -44472,7 +44621,7 @@
                                                           (if i_0
                                                             (call-with-values
                                                              (lambda ()
-                                                               (hash-iterate-key+value
+                                                               (any-hash-iterate-key+value
                                                                 syms_0
                                                                 i_0))
                                                              (lambda (sym_0
@@ -44515,13 +44664,13 @@
                                                                          table_4))))
                                                                  (for-loop_1
                                                                   table_4
-                                                                  (hash-iterate-next
+                                                                  (any-hash-iterate-next
                                                                    syms_0
                                                                    i_0)))))
                                                             table_3)))))
                                                      (for-loop_1
                                                       table_2
-                                                      (hash-iterate-first
+                                                      (any-hash-iterate-first
                                                        syms_0)))))
                                                (for-loop_0
                                                 table_3
@@ -44570,7 +44719,7 @@
                                     (if i_0
                                       (call-with-values
                                        (lambda ()
-                                         (hash-iterate-key+value ht_0 i_0))
+                                         (any-hash-iterate-key+value ht_0 i_0))
                                        (lambda (sym_0 val_0)
                                          (begin
                                            (namespace-set-consistent!
@@ -44581,9 +44730,11 @@
                                               (protected-core-val val_0)
                                               val_0))
                                            (for-loop_0
-                                            (hash-iterate-next ht_0 i_0)))))
+                                            (any-hash-iterate-next
+                                             ht_0
+                                             i_0)))))
                                       (values))))))
-                               (for-loop_0 (hash-iterate-first ht_0))))
+                               (for-loop_0 (any-hash-iterate-first ht_0))))
                             (void)
                             (let ((ht_0 core-forms))
                               (letrec*
@@ -44594,7 +44745,7 @@
                                     (if i_0
                                       (call-with-values
                                        (lambda ()
-                                         (hash-iterate-key+value ht_0 i_0))
+                                         (any-hash-iterate-key+value ht_0 i_0))
                                        (lambda (sym_0 proc_0)
                                          (begin
                                            (namespace-set-transformer!
@@ -44607,9 +44758,11 @@
                                               (core-form7.1 proc_0 sym_0)
                                               proc_0))
                                            (for-loop_0
-                                            (hash-iterate-next ht_0 i_0)))))
+                                            (any-hash-iterate-next
+                                             ht_0
+                                             i_0)))))
                                       (values))))))
-                               (for-loop_0 (hash-iterate-first ht_0))))
+                               (for-loop_0 (any-hash-iterate-first ht_0))))
                             (void))
                           (void)))))
                  (let ((temp21_1 temp21_0) (temp20_1 temp20_0))
@@ -44966,7 +45119,8 @@
                     (lambda (i_0)
                       (if i_0
                         (call-with-values
-                         (lambda () (hash-iterate-key+value evaled-ld-h_0 i_0))
+                         (lambda ()
+                           (any-hash-iterate-key+value evaled-ld-h_0 i_0))
                          (lambda (phase_0 linklet_0)
                            (begin
                              (begin
@@ -45015,9 +45169,9 @@
                                   (for-loop_1 lst_0)))
                                (void))
                              (for-loop_0
-                              (hash-iterate-next evaled-ld-h_0 i_0)))))
+                              (any-hash-iterate-next evaled-ld-h_0 i_0)))))
                         (values))))))
-                 (for-loop_0 (hash-iterate-first evaled-ld-h_0)))
+                 (for-loop_0 (any-hash-iterate-first evaled-ld-h_0)))
                 (void)
                 root-ctx_0))))))))
 (define shift-to-inside-root-context
@@ -45467,7 +45621,7 @@
                                                                                                                                   (if i_0
                                                                                                                                     (call-with-values
                                                                                                                                      (lambda ()
-                                                                                                                                       (hash-iterate-key+value
+                                                                                                                                       (any-hash-iterate-key+value
                                                                                                                                         phase-portal-stxes_0
                                                                                                                                         i_0))
                                                                                                                                      (lambda (key_0
@@ -45487,12 +45641,12 @@
                                                                                                                                                pos_0)))
                                                                                                                                            (void))
                                                                                                                                          (for-loop_0
-                                                                                                                                          (hash-iterate-next
+                                                                                                                                          (any-hash-iterate-next
                                                                                                                                            phase-portal-stxes_0
                                                                                                                                            i_0)))))
                                                                                                                                     (values))))))
                                                                                                                              (for-loop_0
-                                                                                                                              (hash-iterate-first
+                                                                                                                              (any-hash-iterate-first
                                                                                                                                phase-portal-stxes_0)))
                                                                                                                             (void))))
                                                                                                                       (let ((phase-linklet_0
@@ -46063,7 +46217,7 @@
             (lambda (table_2 i_0)
               (if i_0
                 (call-with-values
-                 (lambda () (hash-iterate-key+value phases-h_0 i_0))
+                 (lambda () (any-hash-iterate-key+value phases-h_0 i_0))
                  (lambda (phase_0 linklet_0)
                    (let ((table_3
                           (let ((table_3
@@ -46071,9 +46225,11 @@
                                         (linklet-export-variables linklet_0)))
                                    (hash-set table_2 phase_0 val_0))))
                             (values table_3))))
-                     (for-loop_0 table_3 (hash-iterate-next phases-h_0 i_0)))))
+                     (for-loop_0
+                      table_3
+                      (any-hash-iterate-next phases-h_0 i_0)))))
                 table_2)))))
-         (for-loop_0 table_1 (hash-iterate-first phases-h_0)))))))
+         (for-loop_0 table_1 (any-hash-iterate-first phases-h_0)))))))
 (define eval-linklet*
   (lambda (l_0) (eval-linklet (force-compile-linklet l_0))))
 (define check-provides-verbosity
@@ -46099,7 +46255,7 @@
                               (if i_0
                                 (call-with-values
                                  (lambda ()
-                                   (hash-iterate-key+value provides_0 i_0))
+                                   (any-hash-iterate-key+value provides_0 i_0))
                                  (lambda (phase_0 at-phase_0)
                                    (let ((fold-var_1
                                           (let ((id*_0
@@ -46112,7 +46268,7 @@
                                                         (if i_1
                                                           (call-with-values
                                                            (lambda ()
-                                                             (hash-iterate-key+value
+                                                             (any-hash-iterate-key+value
                                                               at-phase_0
                                                               i_1))
                                                            (lambda (sym_0
@@ -46205,13 +46361,13 @@
                                                                       fold-var_1)))
                                                                (for-loop_1
                                                                 fold-var_2
-                                                                (hash-iterate-next
+                                                                (any-hash-iterate-next
                                                                  at-phase_0
                                                                  i_1)))))
                                                           fold-var_1)))))
                                                    (for-loop_1
                                                     null
-                                                    (hash-iterate-first
+                                                    (any-hash-iterate-first
                                                      at-phase_0))))))
                                             (letrec*
                                              ((for-loop_1
@@ -46237,9 +46393,13 @@
                                              (for-loop_1 fold-var_0)))))
                                      (for-loop_0
                                       fold-var_1
-                                      (hash-iterate-next provides_0 i_0)))))
+                                      (any-hash-iterate-next
+                                       provides_0
+                                       i_0)))))
                                 fold-var_0)))))
-                         (for-loop_0 null (hash-iterate-first provides_0))))))
+                         (for-loop_0
+                          null
+                          (any-hash-iterate-first provides_0))))))
                   (sort.1 #f car result-l_0 phase+space<?))))))
         (let ((app_0
                (extract_0
@@ -46256,7 +46416,7 @@
                 (lambda (fold-var_0 i_0)
                   (if i_0
                     (call-with-values
-                     (lambda () (hash-iterate-key+value all-vars_0 i_0))
+                     (lambda () (any-hash-iterate-key+value all-vars_0 i_0))
                      (lambda (phase_0 vars_0)
                        (let ((fold-var_1
                               (let ((id*_0
@@ -46316,9 +46476,9 @@
                                  (for-loop_1 fold-var_0)))))
                          (for-loop_0
                           fold-var_1
-                          (hash-iterate-next all-vars_0 i_0)))))
+                          (any-hash-iterate-next all-vars_0 i_0)))))
                     fold-var_0)))))
-             (for-loop_0 null (hash-iterate-first all-vars_0))))))
+             (for-loop_0 null (any-hash-iterate-first all-vars_0))))))
       (sort.1 #f car result-l_0 phase+space<?))))
 (define 1/compiled-expression?
   (|#%name|
@@ -46580,7 +46740,7 @@
                          (lambda (table_2 i_0)
                            (if i_0
                              (call-with-values
-                              (lambda () (hash-iterate-key+value ht_0 i_0))
+                              (lambda () (any-hash-iterate-key+value ht_0 i_0))
                               (lambda (key_0 val_0)
                                 (let ((table_3
                                        (let ((table_3
@@ -46597,9 +46757,9 @@
                                          (values table_3))))
                                   (for-loop_0
                                    table_3
-                                   (hash-iterate-next ht_0 i_0)))))
+                                   (any-hash-iterate-next ht_0 i_0)))))
                              table_2)))))
-                      (for-loop_0 table_1 (hash-iterate-first ht_0)))))))
+                      (for-loop_0 table_1 (any-hash-iterate-first ht_0)))))))
               (update-one-name c_0 full-name_0))))))))
 (define update-one-name
   (lambda (lb_0 name_0)
@@ -47006,7 +47166,7 @@
                             (if i_0
                               (call-with-values
                                (lambda ()
-                                 (hash-iterate-key+value
+                                 (any-hash-iterate-key+value
                                   compiled-submodules_0
                                   i_0))
                                (lambda (name_0 star?+compiled_0)
@@ -47033,13 +47193,13 @@
                                           fold-var_0)))
                                    (for-loop_0
                                     fold-var_1
-                                    (hash-iterate-next
+                                    (any-hash-iterate-next
                                      compiled-submodules_0
                                      i_0)))))
                               fold-var_0)))))
                        (for-loop_0
                         null
-                        (hash-iterate-first compiled-submodules_0))))))))
+                        (any-hash-iterate-first compiled-submodules_0))))))))
              (let ((pre-submodules_0
                     (let ((temp33_0 (get-submodules_0 #f)))
                       (sort.1 #f car temp33_0 symbol<?))))
@@ -47388,7 +47548,7 @@
                                                                                       (if i_0
                                                                                         (call-with-values
                                                                                          (lambda ()
-                                                                                           (hash-iterate-key+value
+                                                                                           (any-hash-iterate-key+value
                                                                                             body-linklets_0
                                                                                             i_0))
                                                                                          (lambda (phase_0
@@ -47421,13 +47581,13 @@
                                                                                                      table_3))))
                                                                                              (for-loop_0
                                                                                               table_3
-                                                                                              (hash-iterate-next
+                                                                                              (any-hash-iterate-next
                                                                                                body-linklets_0
                                                                                                i_0)))))
                                                                                         table_2)))))
                                                                                  (for-loop_0
                                                                                   table_1
-                                                                                  (hash-iterate-first
+                                                                                  (any-hash-iterate-first
                                                                                    body-linklets_0)))))))
                                                                          (void))
                                                                        (let ((declaration-linklet_0
@@ -47927,7 +48087,7 @@
                                                (if i_0
                                                  (call-with-values
                                                   (lambda ()
-                                                    (hash-iterate-key+value
+                                                    (any-hash-iterate-key+value
                                                      ht_0
                                                      i_0))
                                                   (lambda (phase_0 linklet_0)
@@ -47968,13 +48128,13 @@
                                                              table_2)))
                                                       (for-loop_1
                                                        table_3
-                                                       (hash-iterate-next
+                                                       (any-hash-iterate-next
                                                         ht_0
                                                         i_0)))))
                                                  table_2)))))
                                           (for-loop_1
                                            table_1
-                                           (hash-iterate-first
+                                           (any-hash-iterate-first
                                             ht_0))))))))))))))
                     (for-loop_0 rest_0))))
               (values))))))
@@ -47994,7 +48154,7 @@
             (lambda (portal-stxes_2 max-phase_0 min-phase_0 i_0)
               (if i_0
                 (call-with-values
-                 (lambda () (hash-iterate-key+value portal-syntaxes_0 i_0))
+                 (lambda () (any-hash-iterate-key+value portal-syntaxes_0 i_0))
                  (lambda (phase_0 ht_0)
                    (let ((new-portal-stxes_0
                           (hash-set
@@ -48010,7 +48170,9 @@
                                      (if i_1
                                        (call-with-values
                                         (lambda ()
-                                          (hash-iterate-key+value ht_0 i_1))
+                                          (any-hash-iterate-key+value
+                                           ht_0
+                                           i_1))
                                         (lambda (sym_0 stx_0)
                                           (let ((table_3
                                                  (let ((table_3
@@ -48025,11 +48187,13 @@
                                                    (values table_3))))
                                             (for-loop_1
                                              table_3
-                                             (hash-iterate-next ht_0 i_1)))))
+                                             (any-hash-iterate-next
+                                              ht_0
+                                              i_1)))))
                                        table_2)))))
                                 (for-loop_1
                                  table_1
-                                 (hash-iterate-first ht_0))))))))
+                                 (any-hash-iterate-first ht_0))))))))
                      (call-with-values
                       (lambda ()
                         (call-with-values
@@ -48051,13 +48215,13 @@
                          portal-stxes_3
                          max-phase_1
                          min-phase_1
-                         (hash-iterate-next portal-syntaxes_0 i_0)))))))
+                         (any-hash-iterate-next portal-syntaxes_0 i_0)))))))
                 (values portal-stxes_2 max-phase_0 min-phase_0))))))
          (for-loop_0
           portal-stxes_1
           body-max-phase_0
           body-min-phase_0
-          (hash-iterate-first portal-syntaxes_0)))))))
+          (any-hash-iterate-first portal-syntaxes_0)))))))
 (define filter-language-info
   (lambda (li_0)
     (if (vector? li_0)
@@ -48121,13 +48285,13 @@
                           for-loop
                           (lambda (i_0)
                             (if i_0
-                              (let ((k_0 (hash-iterate-key bundles_0 i_0)))
+                              (let ((k_0 (any-hash-iterate-key bundles_0 i_0)))
                                 (begin
                                   (force-recompile-bundle_0 k_0)
                                   (for-loop_0
-                                   (hash-iterate-next bundles_0 i_0))))
+                                   (any-hash-iterate-next bundles_0 i_0))))
                               (values))))))
-                       (for-loop_0 (hash-iterate-first bundles_0)))
+                       (for-loop_0 (any-hash-iterate-first bundles_0)))
                       (void)
                       (replace-linklet-bundles c_0 '() recompileds_0))))))
              (1/compiled-expression-recompile
@@ -48145,7 +48309,7 @@
               (lambda (accum_1 i_0)
                 (if i_0
                   (call-with-values
-                   (lambda () (hash-iterate-key+value ht_0 i_0))
+                   (lambda () (any-hash-iterate-key+value ht_0 i_0))
                    (lambda (k_0 v_0)
                      (let ((accum_2
                             (let ((accum_2
@@ -48161,9 +48325,9 @@
                                         accum_1)
                                        accum_1))))
                               (values accum_2))))
-                       (for-loop_0 accum_2 (hash-iterate-next ht_0 i_0)))))
+                       (for-loop_0 accum_2 (any-hash-iterate-next ht_0 i_0)))))
                   accum_1)))))
-           (for-loop_0 accum_0 (hash-iterate-first ht_0))))
+           (for-loop_0 accum_0 (any-hash-iterate-first ht_0))))
         accum_0))))
 (define replace-linklet-bundles
   (lambda (c_0 rev-path_0 recompileds_0)
@@ -48181,7 +48345,7 @@
                    (lambda (table_2 i_0)
                      (if i_0
                        (call-with-values
-                        (lambda () (hash-iterate-key+value ht_0 i_0))
+                        (lambda () (any-hash-iterate-key+value ht_0 i_0))
                         (lambda (k_0 v_0)
                           (let ((table_3
                                  (let ((table_3
@@ -48201,9 +48365,9 @@
                                    (values table_3))))
                             (for-loop_0
                              table_3
-                             (hash-iterate-next ht_0 i_0)))))
+                             (any-hash-iterate-next ht_0 i_0)))))
                        table_2)))))
-                (for-loop_0 table_1 (hash-iterate-first ht_0)))))))
+                (for-loop_0 table_1 (any-hash-iterate-first ht_0)))))))
         c_0))))
 (define finish_2360
   (make-struct-type-install-properties
@@ -48260,7 +48424,7 @@
                      (lambda (table_2 i_0)
                        (if i_0
                          (call-with-values
-                          (lambda () (hash-iterate-key+value orig-h_0 i_0))
+                          (lambda () (any-hash-iterate-key+value orig-h_0 i_0))
                           (lambda (k_0 v_0)
                             (let ((table_3
                                    (let ((table_3
@@ -48278,9 +48442,9 @@
                                      (values table_3))))
                               (for-loop_0
                                table_3
-                               (hash-iterate-next orig-h_0 i_0)))))
+                               (any-hash-iterate-next orig-h_0 i_0)))))
                          table_2)))))
-                  (for-loop_0 table_1 (hash-iterate-first orig-h_0))))))
+                  (for-loop_0 table_1 (any-hash-iterate-first orig-h_0))))))
           (let ((can-eval-compiled?_0
                  (eq? target-machine_0 (system-type 'target-machine))))
             (let ((eval-metadata-linklet_0
@@ -48460,7 +48624,7 @@
                                                          (if i_0
                                                            (call-with-values
                                                             (lambda ()
-                                                              (hash-iterate-key+value
+                                                              (any-hash-iterate-key+value
                                                                h_0
                                                                i_0))
                                                             (lambda (phase_0
@@ -48538,13 +48702,13 @@
                                                                        table_3)))
                                                                 (for-loop_0
                                                                  table_4
-                                                                 (hash-iterate-next
+                                                                 (any-hash-iterate-next
                                                                   h_0
                                                                   i_0)))))
                                                            table_3)))))
                                                     (for-loop_0
                                                      table_2
-                                                     (hash-iterate-first
+                                                     (any-hash-iterate-first
                                                       h_0))))))
                                             (let ((h/new-body-linklets_0
                                                    (letrec*
@@ -48555,7 +48719,7 @@
                                                          (if i_0
                                                            (call-with-values
                                                             (lambda ()
-                                                              (hash-iterate-key+value
+                                                              (any-hash-iterate-key+value
                                                                body-linklets+module-use*s_0
                                                                i_0))
                                                             (lambda (phase_0
@@ -48571,13 +48735,13 @@
                                                                         h_2))))
                                                                 (for-loop_0
                                                                  h_2
-                                                                 (hash-iterate-next
+                                                                 (any-hash-iterate-next
                                                                   body-linklets+module-use*s_0
                                                                   i_0)))))
                                                            h_1)))))
                                                     (for-loop_0
                                                      h_0
-                                                     (hash-iterate-first
+                                                     (any-hash-iterate-first
                                                       body-linklets+module-use*s_0)))))
                                               (let ((table_2 hash2610))
                                                 (let ((phase-to-link-module-uses_0
@@ -48591,7 +48755,7 @@
                                                                (if i_0
                                                                  (call-with-values
                                                                   (lambda ()
-                                                                    (hash-iterate-key+value
+                                                                    (any-hash-iterate-key+value
                                                                      body-linklets+module-use*s_0
                                                                      i_0))
                                                                   (lambda (phase_0
@@ -48610,13 +48774,13 @@
                                                                               table_5))))
                                                                       (for-loop_0
                                                                        table_5
-                                                                       (hash-iterate-next
+                                                                       (any-hash-iterate-next
                                                                         body-linklets+module-use*s_0
                                                                         i_0)))))
                                                                  table_4)))))
                                                           (for-loop_0
                                                            table_3
-                                                           (hash-iterate-first
+                                                           (any-hash-iterate-first
                                                             body-linklets+module-use*s_0))))))
                                                   (let ((phase-to-link-module-uses-expr_0
                                                          (serialize-phase-to-link-module-uses
@@ -48736,7 +48900,7 @@
                                           (lambda (table_2 i_0)
                                             (if i_0
                                               (let ((k_0
-                                                     (hash-iterate-key
+                                                     (any-hash-iterate-key
                                                       bundles_0
                                                       i_0)))
                                                 (let ((table_3
@@ -48780,7 +48944,7 @@
                                                                                          (if i_1
                                                                                            (call-with-values
                                                                                             (lambda ()
-                                                                                              (hash-iterate-key+value
+                                                                                              (any-hash-iterate-key+value
                                                                                                h_0
                                                                                                i_1))
                                                                                             (lambda (phase_0
@@ -48809,13 +48973,13 @@
                                                                                                        h_1)))
                                                                                                 (for-loop_1
                                                                                                  h_2
-                                                                                                 (hash-iterate-next
+                                                                                                 (any-hash-iterate-next
                                                                                                   h_0
                                                                                                   i_1)))))
                                                                                            h_1)))))
                                                                                     (for-loop_1
                                                                                      h_0
-                                                                                     (hash-iterate-first
+                                                                                     (any-hash-iterate-first
                                                                                       h_0))))))
                                                                              (values
                                                                               k_0
@@ -48832,13 +48996,13 @@
                                                          (values table_3))))
                                                   (for-loop_0
                                                    table_3
-                                                   (hash-iterate-next
+                                                   (any-hash-iterate-next
                                                     bundles_0
                                                     i_0))))
                                               table_2)))))
                                        (for-loop_0
                                         table_1
-                                        (hash-iterate-first bundles_0))))))
+                                        (any-hash-iterate-first bundles_0))))))
                                (replace-linklet-bundles
                                 c_2
                                 '()
@@ -48875,7 +49039,7 @@
                        (if i_0
                          (call-with-values
                           (lambda ()
-                            (hash-iterate-key+value from-bundles_0 i_0))
+                            (any-hash-iterate-key+value from-bundles_0 i_0))
                           (lambda (k_0 from-b_0)
                             (let ((table_3
                                    (let ((table_3
@@ -48894,7 +49058,7 @@
                                                              (if i_1
                                                                (call-with-values
                                                                 (lambda ()
-                                                                  (hash-iterate-key+value
+                                                                  (any-hash-iterate-key+value
                                                                    from-h_0
                                                                    i_1))
                                                                 (lambda (phase_0
@@ -48915,13 +49079,13 @@
                                                                            table_5)))
                                                                     (for-loop_1
                                                                      table_6
-                                                                     (hash-iterate-next
+                                                                     (any-hash-iterate-next
                                                                       from-h_0
                                                                       i_1)))))
                                                                table_5)))))
                                                         (for-loop_1
                                                          table_4
-                                                         (hash-iterate-first
+                                                         (any-hash-iterate-first
                                                           from-h_0))))))
                                                 (let ((key_0 k_0)
                                                       (val_0 new-h_0))
@@ -48932,11 +49096,11 @@
                                      (values table_3))))
                               (for-loop_0
                                table_3
-                               (hash-iterate-next from-bundles_0 i_0)))))
+                               (any-hash-iterate-next from-bundles_0 i_0)))))
                          table_2)))))
                   (for-loop_0
                    table_1
-                   (hash-iterate-first from-bundles_0))))))))))))
+                   (any-hash-iterate-first from-bundles_0))))))))))))
 (define create-compiled-in-memorys-using-shared-data
   (lambda (tops_0 data-linklet_0 ns_0)
     (let ((data-instance_0
@@ -49897,7 +50061,7 @@
               sym_0)))
         (let ((temp1_1 temp1_0))
           (add-binding-in-scopes!.1 #f temp1_1 sym_0 temp3_0))))))
-(define effect_2793
+(define effect_2794
   (begin
     (void
      (begin
@@ -55308,7 +55472,8 @@
                             (lambda (fold-var_0 i_0)
                               (if i_0
                                 (call-with-values
-                                 (lambda () (hash-iterate-key+value ht_0 i_0))
+                                 (lambda ()
+                                   (any-hash-iterate-key+value ht_0 i_0))
                                  (lambda (phase+space-shift_1 ids_0)
                                    (let ((fold-var_1
                                           (cons
@@ -55317,9 +55482,9 @@
                                      (let ((fold-var_2 (values fold-var_1)))
                                        (for-loop_0
                                         fold-var_2
-                                        (hash-iterate-next ht_0 i_0))))))
+                                        (any-hash-iterate-next ht_0 i_0))))))
                                 fold-var_0)))))
-                         (for-loop_0 null (hash-iterate-first ht_0)))))
+                         (for-loop_0 null (any-hash-iterate-first ht_0)))))
                      #f)))))))))))
 (define requireds->phase-ht
   (lambda (requireds_0)
@@ -55402,7 +55567,7 @@
                         (lambda (fold-var_0 i_0)
                           (if i_0
                             (call-with-values
-                             (lambda () (hash-iterate-key+value ht_0 i_0))
+                             (lambda () (any-hash-iterate-key+value ht_0 i_0))
                              (lambda (phase_0 syms_0)
                                (let ((fold-var_1
                                       (let ((fold-var_1
@@ -55417,7 +55582,7 @@
                                                     (lambda (fold-var_1 i_1)
                                                       (if i_1
                                                         (let ((sym_0
-                                                               (hash-iterate-key
+                                                               (any-hash-iterate-key
                                                                 syms_0
                                                                 i_1)))
                                                           (let ((fold-var_2
@@ -55429,21 +55594,23 @@
                                                                     fold-var_2)))
                                                               (for-loop_1
                                                                fold-var_3
-                                                               (hash-iterate-next
+                                                               (any-hash-iterate-next
                                                                 syms_0
                                                                 i_1)))))
                                                         fold-var_1)))))
                                                  (for-loop_1
                                                   null
-                                                  (hash-iterate-first
+                                                  (any-hash-iterate-first
                                                    syms_0)))))
                                               fold-var_0)))
                                         (values fold-var_1))))
                                  (for-loop_0
                                   fold-var_1
-                                  (hash-iterate-next ht_0 i_0)))))
+                                  (any-hash-iterate-next ht_0 i_0)))))
                             fold-var_0)))))
-                     (for-loop_0 null (hash-iterate-first ht_0))))))))))))))
+                     (for-loop_0
+                      null
+                      (any-hash-iterate-first ht_0))))))))))))))
 (define 1/syntax-local-submodules
   (|#%name|
    syntax-local-submodules
@@ -55460,7 +55627,7 @@
               (lambda (fold-var_0 i_0)
                 (if i_0
                   (call-with-values
-                   (lambda () (hash-iterate-key+value submods_0 i_0))
+                   (lambda () (any-hash-iterate-key+value submods_0 i_0))
                    (lambda (name_0 kind_0)
                      (let ((fold-var_1
                             (if (eq? kind_0 'module)
@@ -55469,9 +55636,9 @@
                               fold-var_0)))
                        (for-loop_0
                         fold-var_1
-                        (hash-iterate-next submods_0 i_0)))))
+                        (any-hash-iterate-next submods_0 i_0)))))
                   fold-var_0)))))
-           (for-loop_0 null (hash-iterate-first submods_0)))))))))
+           (for-loop_0 null (any-hash-iterate-first submods_0)))))))))
 (define 1/syntax-local-module-interned-scope-symbols
   (|#%name|
    syntax-local-module-interned-scope-symbols
@@ -57063,7 +57230,8 @@
                            (lambda (i_0)
                              (if i_0
                                (call-with-values
-                                (lambda () (hash-iterate-key+value todo_0 i_0))
+                                (lambda ()
+                                  (any-hash-iterate-key+value todo_0 i_0))
                                 (lambda (mod-name_0 phases_0)
                                   (begin
                                     (let ((m_0
@@ -57108,7 +57276,7 @@
                                               (if i_1
                                                 (call-with-values
                                                  (lambda ()
-                                                   (hash-iterate-key+value
+                                                   (any-hash-iterate-key+value
                                                     phases_0
                                                     i_1))
                                                  (lambda (m-phase_0 m-ns_0)
@@ -57138,17 +57306,17 @@
                                                               phase_0))))
                                                        (void))
                                                      (for-loop_1
-                                                      (hash-iterate-next
+                                                      (any-hash-iterate-next
                                                        phases_0
                                                        i_1)))))
                                                 (values))))))
                                          (for-loop_1
-                                          (hash-iterate-first phases_0)))
+                                          (any-hash-iterate-first phases_0)))
                                         (void)))
                                     (for-loop_0
-                                     (hash-iterate-next todo_0 i_0)))))
+                                     (any-hash-iterate-next todo_0 i_0)))))
                                (values))))))
-                        (for-loop_0 (hash-iterate-first todo_0)))
+                        (for-loop_0 (any-hash-iterate-first todo_0)))
                        (let ((mnr_0 (1/current-module-name-resolver)))
                          (with-continuation-mark*
                           authentic
@@ -57167,16 +57335,16 @@
                                 (lambda (i_0)
                                   (if i_0
                                     (let ((mod-name_0
-                                           (hash-iterate-key todo_0 i_0)))
+                                           (any-hash-iterate-key todo_0 i_0)))
                                       (begin
                                         (|#%app|
                                          mnr_0
                                          mod-name_0
                                          src-namespace10_0)
                                         (for-loop_0
-                                         (hash-iterate-next todo_0 i_0))))
+                                         (any-hash-iterate-next todo_0 i_0))))
                                     (values))))))
-                             (for-loop_0 (hash-iterate-first todo_0)))
+                             (for-loop_0 (any-hash-iterate-first todo_0)))
                             (void))))))))))))))))
 (define 1/make-empty-namespace
   (|#%name|
@@ -59392,7 +59560,8 @@
                               (lambda (result_0 i_0)
                                 (if i_0
                                   (call-with-values
-                                   (lambda () (hash-iterate-key+value p_0 i_0))
+                                   (lambda ()
+                                     (any-hash-iterate-key+value p_0 i_0))
                                    (lambda (k_0 v_0)
                                      (let ((result_1
                                             (let ((result_1
@@ -59418,10 +59587,10 @@
                                              #f)
                                          (for-loop_0
                                           result_1
-                                          (hash-iterate-next p_0 i_0))
+                                          (any-hash-iterate-next p_0 i_0))
                                          result_1))))
                                   result_0)))))
-                           (for-loop_0 #t (hash-iterate-first p_0)))
+                           (for-loop_0 #t (any-hash-iterate-first p_0)))
                           #f))))))
               l_0)
              #f)
@@ -59451,7 +59620,7 @@
                         (lambda (table_2 i_0)
                           (if i_0
                             (call-with-values
-                             (lambda () (hash-iterate-key+value p_0 i_0))
+                             (lambda () (any-hash-iterate-key+value p_0 i_0))
                              (lambda (k_0 v_0)
                                (let ((table_3
                                       (let ((table_3
@@ -59460,9 +59629,9 @@
                                         (values table_3))))
                                  (for-loop_0
                                   table_3
-                                  (hash-iterate-next p_0 i_0)))))
+                                  (any-hash-iterate-next p_0 i_0)))))
                             table_2)))))
-                     (for-loop_0 table_1 (hash-iterate-first p_0)))))))))
+                     (for-loop_0 table_1 (any-hash-iterate-first p_0)))))))))
         l_0)))
    'current-library-collection-links))
 (define 1/use-compiled-file-paths
@@ -62601,16 +62770,18 @@
               (lambda (fold-var_0 i_0)
                 (if i_0
                   (call-with-values
-                   (lambda () (hash-iterate-key+value ht_0 i_0))
+                   (lambda () (any-hash-iterate-key+value ht_0 i_0))
                    (lambda (k_0 v_0)
                      (let ((fold-var_1
                             (if (eqv? v_0 c_0)
                               (let ((fold-var_1 (cons k_0 fold-var_0)))
                                 (values fold-var_1))
                               fold-var_0)))
-                       (for-loop_0 fold-var_1 (hash-iterate-next ht_0 i_0)))))
+                       (for-loop_0
+                        fold-var_1
+                        (any-hash-iterate-next ht_0 i_0)))))
                   fold-var_0)))))
-           (for-loop_0 null (hash-iterate-first ht_0)))))))))
+           (for-loop_0 null (any-hash-iterate-first ht_0)))))))))
 (define finish_2954
   (make-struct-type-install-properties
    '(special)
@@ -64254,16 +64425,40 @@
         unsafe-undefined))))))
 (define unchecked-string->number
   (lambda (s_0 radix_0 convert-mode_0 decimal-mode_0 single-mode_0)
-    (let ((temp46_0 (string-length s_0)))
-      (do-string->number.1
-       #f
-       s_0
-       0
-       temp46_0
-       radix_0
-       decimal-mode_0
-       convert-mode_0
-       single-mode_0))))
+    (let ((or-part_0 (if (eqv? radix_0 10) (short-digits->integer s_0) #f)))
+      (if or-part_0
+        or-part_0
+        (let ((temp46_0 (string-length s_0)))
+          (do-string->number.1
+           #f
+           s_0
+           0
+           temp46_0
+           radix_0
+           decimal-mode_0
+           convert-mode_0
+           single-mode_0))))))
+(define short-digits->integer
+  (lambda (s_0)
+    (let ((len_0 (string-length s_0)))
+      (if (fx<= 1 len_0 17)
+        (letrec*
+         ((loop_0
+           (|#%name|
+            loop
+            (lambda (i_0 n_0)
+              (if (fx= i_0 len_0)
+                n_0
+                (let ((c_0 (string-ref s_0 i_0)))
+                  (if (char<=? '#\x30 c_0 '#\x39)
+                    (let ((app_0 (fx+ i_0 1)))
+                      (loop_0
+                       app_0
+                       (let ((app_1 (* n_0 10)))
+                         (+ app_1 (fx- (char->integer c_0) 48)))))
+                    #f)))))))
+         (loop_0 0 0))
+        #f))))
 (define finish_2818
   (make-struct-type-install-properties
    '(parse-state)
@@ -73630,7 +73825,7 @@
          (void)
          (raise-argument-error 'syntax-taint "syntax?" s_0))
        (syntax-taint$1 s_0)))))
-(define finish_2682
+(define finish_2681
   (make-struct-type-install-properties
    '(serialized-syntax)
    5
@@ -73656,7 +73851,7 @@
    #f
    #f
    'prefab))
-(define effect_2423 (finish_2682 struct:serialized-syntax))
+(define effect_2423 (finish_2681 struct:serialized-syntax))
 (define serialized-syntax1.1
   (|#%name|
    serialized-syntax
@@ -75129,12 +75324,12 @@
                  for-loop
                  (lambda (i_0)
                    (if i_0
-                     (let ((sym_0 (hash-iterate-key prims_0 i_0)))
+                     (let ((sym_0 (any-hash-iterate-key prims_0 i_0)))
                        (begin
                          (hash-set! built-in-symbols sym_0 #t)
-                         (for-loop_0 (hash-iterate-next prims_0 i_0))))
+                         (for-loop_0 (any-hash-iterate-next prims_0 i_0))))
                      (values))))))
-              (for-loop_0 (hash-iterate-first prims_0)))
+              (for-loop_0 (any-hash-iterate-first prims_0)))
              (let ((table_0 hash2610))
                (let ((ht_0
                       (let ((table_1 table_0))
@@ -75146,7 +75341,7 @@
                               (if i_0
                                 (call-with-values
                                  (lambda ()
-                                   (hash-iterate-key+value prims_0 i_0))
+                                   (any-hash-iterate-key+value prims_0 i_0))
                                  (lambda (sym_0 val_0)
                                    (let ((table_3
                                           (if (hash-ref skip-syms_0 sym_0 #f)
@@ -75168,9 +75363,11 @@
                                               (values table_3)))))
                                      (for-loop_0
                                       table_3
-                                      (hash-iterate-next prims_0 i_0)))))
+                                      (any-hash-iterate-next prims_0 i_0)))))
                                 table_2)))))
-                         (for-loop_0 table_1 (hash-iterate-first prims_0))))))
+                         (for-loop_0
+                          table_1
+                          (any-hash-iterate-first prims_0))))))
                  (let ((ht+extras_0
                         (letrec*
                          ((for-loop_0
@@ -75180,16 +75377,20 @@
                               (if i_0
                                 (call-with-values
                                  (lambda ()
-                                   (hash-iterate-key+value extras11_0 i_0))
+                                   (any-hash-iterate-key+value extras11_0 i_0))
                                  (lambda (k_0 v_0)
                                    (let ((ht_2
                                           (let ((ht_2 (hash-set ht_1 k_0 v_0)))
                                             (values ht_2))))
                                      (for-loop_0
                                       ht_2
-                                      (hash-iterate-next extras11_0 i_0)))))
+                                      (any-hash-iterate-next
+                                       extras11_0
+                                       i_0)))))
                                 ht_1)))))
-                         (for-loop_0 ht_0 (hash-iterate-first extras11_0)))))
+                         (for-loop_0
+                          ht_0
+                          (any-hash-iterate-first extras11_0)))))
                    (declare-hash-based-module!.1
                     namespace8_0
                     primitive?12_0
@@ -75223,7 +75424,7 @@
                                 (lambda (table_2 i_0)
                                   (if i_0
                                     (let ((sym_0
-                                           (hash-iterate-key ht34_0 i_0)))
+                                           (any-hash-iterate-key ht34_0 i_0)))
                                       (let ((table_3
                                              (let ((table_3
                                                     (call-with-values
@@ -75268,11 +75469,11 @@
                                                (values table_3))))
                                         (for-loop_0
                                          table_3
-                                         (hash-iterate-next ht34_0 i_0))))
+                                         (any-hash-iterate-next ht34_0 i_0))))
                                     table_2)))))
                              (for-loop_0
                               table_1
-                              (hash-iterate-first ht34_0))))))))
+                              (any-hash-iterate-first ht34_0))))))))
                   (let ((temp65_0
                          (lambda (data-box_0
                                   ns_0
@@ -75291,7 +75492,9 @@
                                      (if i_0
                                        (call-with-values
                                         (lambda ()
-                                          (hash-iterate-key+value ht34_0 i_0))
+                                          (any-hash-iterate-key+value
+                                           ht34_0
+                                           i_0))
                                         (lambda (sym_0 val_0)
                                           (begin
                                             (namespace-set-variable!
@@ -75301,9 +75504,11 @@
                                              val_0
                                              #t)
                                             (for-loop_0
-                                             (hash-iterate-next ht34_0 i_0)))))
+                                             (any-hash-iterate-next
+                                              ht34_0
+                                              i_0)))))
                                        (values))))))
-                                (for-loop_0 (hash-iterate-first ht34_0)))
+                                (for-loop_0 (any-hash-iterate-first ht34_0)))
                                (void))
                              (void)))))
                     (let ((temp64_1 temp64_0) (temp62_1 temp62_0))
@@ -75406,7 +75611,7 @@
                                                                           (if i_0
                                                                             (call-with-values
                                                                              (lambda ()
-                                                                               (hash-iterate-key+value
+                                                                               (any-hash-iterate-key+value
                                                                                 ht_0
                                                                                 i_0))
                                                                              (lambda (sym_0
@@ -75421,13 +75626,13 @@
                                                                                          table_5))))
                                                                                  (for-loop_2
                                                                                   table_5
-                                                                                  (hash-iterate-next
+                                                                                  (any-hash-iterate-next
                                                                                    ht_0
                                                                                    i_0)))))
                                                                             table_4)))))
                                                                      (for-loop_2
                                                                       table_3
-                                                                      (hash-iterate-first
+                                                                      (any-hash-iterate-first
                                                                        ht_0))))))
                                                              table_4)))))
                                                       (for-loop_1 table_2)))))
@@ -88064,7 +88269,7 @@
                                                                        (if i_0
                                                                          (call-with-values
                                                                           (lambda ()
-                                                                            (hash-iterate-key+value
+                                                                            (any-hash-iterate-key+value
                                                                              d_0
                                                                              i_0))
                                                                           (lambda (k_0
@@ -88091,14 +88296,14 @@
                                                                                     #f)
                                                                                 (for-loop_0
                                                                                  result_1
-                                                                                 (hash-iterate-next
+                                                                                 (any-hash-iterate-next
                                                                                   d_0
                                                                                   i_0))
                                                                                 result_1))))
                                                                          result_0)))))
                                                                   (for-loop_0
                                                                    #t
-                                                                   (hash-iterate-first
+                                                                   (any-hash-iterate-first
                                                                     d_0)))
                                                                  #f)
                                                                #f)
@@ -92600,7 +92805,7 @@
             (if i_0
               (call-with-values
                (lambda ()
-                 (hash-iterate-key+value need-eventually-defined_0 i_0))
+                 (any-hash-iterate-key+value need-eventually-defined_0 i_0))
                (lambda (phase_0 l_0)
                  (begin
                    (begin
@@ -92676,9 +92881,9 @@
                         (for-loop_1 lst_0)))
                      (void))
                    (for-loop_0
-                    (hash-iterate-next need-eventually-defined_0 i_0)))))
+                    (any-hash-iterate-next need-eventually-defined_0 i_0)))))
               (values))))))
-       (for-loop_0 (hash-iterate-first need-eventually-defined_0)))
+       (for-loop_0 (any-hash-iterate-first need-eventually-defined_0)))
       (void))))
 (define resolve-provides.1
   (|#%name|
@@ -94890,18 +95095,18 @@
                         (lambda (table_2 i_0)
                           (if i_0
                             (let ((name_0
-                                   (hash-iterate-key main-primitives i_0)))
+                                   (any-hash-iterate-key main-primitives i_0)))
                               (let ((table_3
                                      (let ((table_3
                                             (hash-set table_2 name_0 #t)))
                                        (values table_3))))
                                 (for-loop_0
                                  table_3
-                                 (hash-iterate-next main-primitives i_0))))
+                                 (any-hash-iterate-next main-primitives i_0))))
                             table_2)))))
                      (for-loop_0
                       table_1
-                      (hash-iterate-first main-primitives))))))
+                      (any-hash-iterate-first main-primitives))))))
              (let ((temp38_0
                     (let ((table_1 hash2725))
                       (let ((table_2 table_1))
@@ -94912,18 +95117,22 @@
                             (lambda (table_3 i_0)
                               (if i_0
                                 (let ((name_0
-                                       (hash-iterate-key read-primitives i_0)))
+                                       (any-hash-iterate-key
+                                        read-primitives
+                                        i_0)))
                                   (let ((table_4
                                          (let ((table_4
                                                 (hash-set table_3 name_0 #t)))
                                            (values table_4))))
                                     (for-loop_0
                                      table_4
-                                     (hash-iterate-next read-primitives i_0))))
+                                     (any-hash-iterate-next
+                                      read-primitives
+                                      i_0))))
                                 table_3)))))
                          (for-loop_0
                           table_2
-                          (hash-iterate-first read-primitives)))))))
+                          (any-hash-iterate-first read-primitives)))))))
                (let ((temp37_1 temp37_0))
                  (declare-kernel-module!.1 temp37_1 temp38_0 ns_0)))))
          (begin

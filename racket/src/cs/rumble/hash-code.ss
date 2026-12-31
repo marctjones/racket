@@ -15,16 +15,19 @@
 ;;; See the License for the specific language governing permissions and
 ;;; limitations under the License.
 
-;; Use only `eq-hashtable-try-atomic-cell` on this table,
-;; except in `update-eq-hash-code-table-size!`:
+;; A lookup in this table with `eq-hashtable-ref` doesn't need a lock,
+;; but it can miss an entry if another thread is making the table
+;; larger at the same time. So, after a miss, check again and add an
+;; entry only while holding the global lock. Entries are removed only
+;; in `update-eq-hash-code-table-size!` and by the collector.
 (define codes (make-weak-eq-hashtable))
 
 (define counter 12345)
 
 ;; Called by the collect handler when no other threads are running.
 ;; Calling `eq-hashtable-set!` and `eq-hashtable-delete!` here gives
-;; the table a chance to resize either larger or smaller, since we
-;; otherwise use only `eq-hashtable-try-atomic-cell` on the table.
+;; the table a chance to become smaller after the collector has
+;; removed entries.
 (define (update-eq-hash-code-table-size!)
   (let ([p (cons #f #f)])
     (eq-hashtable-set! codes p 0)
@@ -41,16 +44,13 @@
    [(number? x) (number-hash x)]
    [(char? x) (char->integer x)]
    [else
-    (let ([p (eq-hashtable-try-atomic-cell codes x counter)])
-      (cond
-       [p
-        (let ([n (cdr p)])
-          (when (fx= counter n)
-            (set! counter (fx1+ n)))
-          n)]
-       [else
-        ;; There was contention, so try again
-        (eq-hash-code x)]))]))
+    (or (eq-hashtable-ref codes x #f)
+        (with-global-lock
+         (let* ([p (eq-hashtable-cell codes x counter)]
+                [n (cdr p)])
+           (when (fx= counter n)
+             (set! counter (fx1+ n)))
+           n)))]))
 
 (define (mix-hash-code hc)
   (let ([hc2 (fx+/wraparound hc (fxsll/wraparound (fx+/wraparound hc 1) 10))])

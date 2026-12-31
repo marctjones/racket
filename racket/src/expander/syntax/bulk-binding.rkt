@@ -144,7 +144,19 @@
        (for* ([binding/p (in-hash-values provides)])
          (define binding (provided-as-binding binding/p))
          (when (binding-shift-report? binding)
-           ((binding-shift-report-ref binding) binding more-bulk-shifts report-shifts))))))
+           ((binding-shift-report-ref binding) binding more-bulk-shifts report-shifts)))))
+   ;; same?
+   (lambda (a b)
+     (and (bulk-binding? b)
+          (bulk-binding-provides a)
+          (eq? (bulk-binding-provides a) (bulk-binding-provides b))
+          (eq? (bulk-binding-prefix a) (bulk-binding-prefix b))
+          (eq? (bulk-binding-self a) (bulk-binding-self b))
+          (eq? (bulk-binding-bulk-binding-registry a) (bulk-binding-bulk-binding-registry b))
+          (equal? (bulk-binding-provide-phase+space a) (bulk-binding-provide-phase+space b))
+          (equal? (bulk-binding-phase+space-shift a) (bulk-binding-phase+space-shift b))
+          (equal? (bulk-binding-excepts a) (bulk-binding-excepts b))
+          (equal? (bulk-binding-mpi a) (bulk-binding-mpi b)))))
   #:property prop:serialize
   ;; Serialization normally drops the `provides` table and the providing module's `self`,
   ;; but we can perserve the `provides` table (making the bulk binding no longer dependent

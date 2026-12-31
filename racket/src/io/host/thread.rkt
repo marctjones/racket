@@ -9,6 +9,7 @@
          atomically
          non-atomically
          uninterruptibly
+         let-other-threads-run
          assert-atomic
          check-current-custodian)
 
@@ -37,6 +38,7 @@
         thread-dead-evt
         current-thread
         thread-resume
+        sleep
         make-semaphore
         semaphore-post
         semaphore-post-all
@@ -122,6 +124,13 @@
     (begin0
       (let () e ...)
       (end-uninterruptible))))
+
+;; For use in a loop that calls long-running foreign functions. The time
+;; for those doesn't count when the scheduler decides whether a thread
+;; has run long enough, so the loop must give way explicitly.
+(define (let-other-threads-run)
+  (unless (in-atomic-mode?)
+    (sleep 0)))
 
 ;; Enable for debugging
 (define (assert-atomic)

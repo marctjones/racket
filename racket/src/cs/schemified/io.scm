@@ -530,6 +530,47 @@
          'racket/primitive
          "procedure?"
          p_0)))))
+(define bad-list$1
+  (|#%name|
+   bad-list
+   (lambda (who_0 orig-l_0)
+     (raise-arguments-error who_0 "not a proper list" "in" orig-l_0))))
+(define member-impl
+  (lambda (who_0 v_0 orig-l_0 eql?_0)
+    (letrec*
+     ((loop_0
+       (|#%name|
+        loop
+        (lambda (ls_0 turtle_0)
+          (if (null? ls_0)
+            #f
+            (if (not (pair? ls_0))
+              (raise-arguments-error who_0 "not a proper list" "in" orig-l_0)
+              (if (|#%app| eql?_0 v_0 (car ls_0))
+                ls_0
+                (let ((ls_1 (cdr ls_0)))
+                  (if (null? ls_1)
+                    #f
+                    (if (if (not (pair? ls_1)) #t (eq? ls_1 turtle_0))
+                      (raise-arguments-error
+                       who_0
+                       "not a proper list"
+                       "in"
+                       orig-l_0)
+                      (if (|#%app| eql?_0 v_0 (car ls_1))
+                        ls_1
+                        (let ((app_0 (cdr ls_1)))
+                          (loop_0 app_0 (cdr turtle_0))))))))))))))
+     (loop_0 orig-l_0 orig-l_0))))
+(define member
+  (case-lambda
+   ((v_0 ls_0) (member-impl 'member v_0 ls_0 equal?))
+   ((v_0 ls_0 eql?_0)
+    (begin
+      (if (if (procedure? eql?_0) (procedure-arity-includes? eql?_0 2) #f)
+        (void)
+        (raise-argument-error 'member "(procedure-arity-includes/c 2)" eql?_0))
+      (member-impl 'member v_0 ls_0 eql?_0)))))
 (define 1/reverse
   (|#%name|
    reverse
@@ -1986,6 +2027,36 @@
 (define check-list
   (lambda (l_0)
     (if (list? l_0) (void) (raise-argument-error$1 'in-list "list?" l_0))))
+(define any-hash-iterate-first
+  (lambda (ht_0)
+    (if (immutable? ht_0)
+      (unsafe-immutable-hash-iterate-first ht_0)
+      (hash-iterate-first ht_0))))
+(define any-hash-iterate-next
+  (lambda (ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-next ht_0 i_0)
+      (unsafe-immutable-hash-iterate-next ht_0 i_0))))
+(define any-hash-iterate-key
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0 bad-v_0)))))
+(define any-hash-iterate-key+value
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0 bad-v_0)))))
 (define check-in-hash
   (lambda (ht_0)
     (if (hash? ht_0) (void) (raise-argument-error$1 'in-hash "hash?" ht_0))))
@@ -2701,6 +2772,7 @@
 (define 1/thread-dead-evt thread-dead-evt)
 (define 1/current-thread current-thread)
 (define 1/thread-resume thread-resume)
+(define 1/sleep sleep)
 (define 1/make-semaphore make-semaphore)
 (define 1/semaphore-post semaphore-post)
 (define 1/semaphore-wait semaphore-wait)
@@ -2778,6 +2850,8 @@
 (define end-atomic unsafe-end-atomic)
 (define start-uninterruptible unsafe-start-uninterruptible)
 (define end-uninterruptible unsafe-end-uninterruptible)
+(define let-other-threads-run
+  (lambda () (if (|#%app| in-atomic-mode?) (void) (sleep 0))))
 (define check-current-custodian.1
   (|#%name|
    check-current-custodian
@@ -3339,17 +3413,17 @@
 (define m+s-mutex (|#%name| m+s-mutex (record-accessor struct:m+s 0)))
 (define m+s-sleep (|#%name| m+s-sleep (record-accessor struct:m+s 1)))
 (define m+s-handle (|#%name| m+s-handle (record-accessor struct:m+s 2)))
-(define cell.2$3 (unsafe-make-place-local (make-mutex)))
+(define cell.2$4 (unsafe-make-place-local (make-mutex)))
 (define start-rktio
   (lambda ()
     (begin
       (unsafe-start-uninterruptible)
       (assert-push-lock-level! 'rktio)
-      (mutex-acquire (unsafe-place-local-ref cell.2$3)))))
+      (mutex-acquire (unsafe-place-local-ref cell.2$4)))))
 (define end-rktio
   (lambda ()
     (begin
-      (mutex-release (unsafe-place-local-ref cell.2$3))
+      (mutex-release (unsafe-place-local-ref cell.2$4))
       (assert-pop-lock-level! 'rktio)
       (unsafe-end-uninterruptible))))
 (define make-rktio-mutex+sleep
@@ -3464,7 +3538,7 @@
   (lambda ()
     (begin
       (unsafe-place-local-set! cell.1 (|#%app| rktio_init))
-      (unsafe-place-local-set! cell.2$3 (make-mutex))
+      (unsafe-place-local-set! cell.2$4 (make-mutex))
       (unsafe-place-local-set!
        cell.3$1
        (make-rktio-mutex+sleep (unsafe-place-local-ref cell.1))))))
@@ -3682,12 +3756,12 @@
 (define sandman-poll-ctx-poll?
   (lambda (poll-ctx_0) (|#%app| poll-ctx-poll? poll-ctx_0)))
 (define cell.1$12 (unsafe-make-place-local #f))
-(define cell.2$2 (unsafe-make-place-local #f))
+(define cell.2$3 (unsafe-make-place-local #f))
 (define sandman-set-background-sleep!
   (lambda (sleep_0 fd_0)
     (begin
       (unsafe-place-local-set! cell.1$12 sleep_0)
-      (unsafe-place-local-set! cell.2$2 fd_0))))
+      (unsafe-place-local-set! cell.2$3 fd_0))))
 (define effect_2180
   (begin
     (void
@@ -3739,7 +3813,7 @@
                                     (if sleep-secs_0 sleep-secs_0 0.0)
                                     ps_0
                                     app_1
-                                    (unsafe-place-local-ref cell.2$2))))
+                                    (unsafe-place-local-ref cell.2$3))))
                                (|#%app| (unsafe-place-local-ref cell.1$12))
                                (|#%app|
                                 rktio_end_sleep
@@ -8585,6 +8659,12 @@
         (if old-offset_0
           (set-core-port-offset! in_0 (+ amt_0 old-offset_0))
           (void))))))
+(define MAX-TRANSFER-SIZE 4194304)
+(define limit-transfer-end
+  (lambda (start_0 end_0)
+    (if (fx> (fx- end_0 start_0) 4194304) (fx+ start_0 4194304) end_0)))
+(define let-other-threads-run/transferred
+  (lambda (n_0) (if (fx>= n_0 1048576) (let-other-threads-run) (void))))
 (define fd-close.1
   (|#%name|
    fd-close
@@ -8925,13 +9005,16 @@
                                         (fd-input-port-is-converted this-id_0)
                                         start155_0))))
                                  (let ((app_9 (unsafe-place-local-ref cell.1)))
-                                   (|#%app|
-                                    rktio_read_in_r
-                                    app_9
-                                    (fd-input-port-fd this-id_0)
-                                    dest-bstr154_0
-                                    start155_0
-                                    end156_0)))))
+                                   (let ((app_10 (fd-input-port-fd this-id_0)))
+                                     (|#%app|
+                                      rktio_read_in_r
+                                      app_9
+                                      app_10
+                                      dest-bstr154_0
+                                      start155_0
+                                      (limit-transfer-end
+                                       start155_0
+                                       end156_0)))))))
                           (if (vector? n_0)
                             (begin
                               (begin
@@ -9420,13 +9503,16 @@
                        (lambda (v_0) #f))
                       (let ((n_0
                              (let ((app_4 (unsafe-place-local-ref cell.1)))
-                               (|#%app|
-                                rktio_write_in_r
-                                app_4
-                                (fd-output-port-fd this-id_0)
-                                src-bstr513_0
-                                src-start514_0
-                                src-end515_0))))
+                               (let ((app_5 (fd-output-port-fd this-id_0)))
+                                 (|#%app|
+                                  rktio_write_in_r
+                                  app_4
+                                  app_5
+                                  src-bstr513_0
+                                  src-start514_0
+                                  (limit-transfer-end
+                                   src-start514_0
+                                   src-end515_0))))))
                         (if (vector? n_0)
                           (if no-escape?519_0
                             (lambda ()
@@ -10394,7 +10480,7 @@
              temp7_1
              'stderr)))))))
 (define cell.1$11 (unsafe-make-place-local (make-stdin)))
-(define cell.2$1 (unsafe-make-place-local (make-stdout)))
+(define cell.2$2 (unsafe-make-place-local (make-stdout)))
 (define cell.3 (unsafe-make-place-local (make-stderr)))
 (define 1/current-input-port
   (make-parameter
@@ -10408,7 +10494,7 @@
    'current-input-port))
 (define 1/current-output-port
   (make-parameter
-   (unsafe-place-local-ref cell.2$1)
+   (unsafe-place-local-ref cell.2$2)
    (lambda (v_0)
      (begin
        (if (1/output-port? v_0)
@@ -10435,7 +10521,7 @@
          (open-input-fd.1 cust_0 unsafe-undefined in-fd_0 temp12_0)))
       (1/current-input-port (unsafe-place-local-ref cell.1$11))
       (unsafe-place-local-set!
-       cell.2$1
+       cell.2$2
        (let ((temp15_0 "stdout"))
          (let ((temp18_0
                 (|#%app|
@@ -10451,7 +10537,7 @@
               plumber_0
               out-fd_0
               temp15_1)))))
-      (1/current-output-port (unsafe-place-local-ref cell.2$1))
+      (1/current-output-port (unsafe-place-local-ref cell.2$2))
       (unsafe-place-local-set!
        cell.3
        (let ((temp20_0 "srderr"))
@@ -12967,8 +13053,8 @@
   (lambda (in_0)
     (if (eq? in_0 (unsafe-place-local-ref cell.1$11))
       (begin
-        (if (1/terminal-port? (unsafe-place-local-ref cell.2$1))
-          (1/flush-output (unsafe-place-local-ref cell.2$1))
+        (if (1/terminal-port? (unsafe-place-local-ref cell.2$2))
+          (1/flush-output (unsafe-place-local-ref cell.2$2))
           (void))
         (if (1/terminal-port? (unsafe-place-local-ref cell.3))
           (1/flush-output (unsafe-place-local-ref cell.3))
@@ -12998,28 +13084,30 @@
              ((loop_0
                (|#%name|
                 loop
-                (lambda (got_0)
-                  (let ((v_1
-                         (let ((temp78_0 (+ start_0 got_0)))
-                           (read-some-bytes!.1
-                            #t
-                            #f
-                            #t
-                            #t
-                            #f
-                            #f
-                            who_0
-                            in_0
-                            bstr_0
-                            temp78_0
-                            end_0))))
-                    (if (eof-object? v_1)
-                      got_0
-                      (let ((new-got_0 (+ got_0 v_1)))
-                        (if (= new-got_0 amt_0)
-                          amt_0
-                          (loop_0 new-got_0)))))))))
-             (loop_0 v_0))))))))
+                (lambda (got_0 last-got_0)
+                  (begin
+                    (let-other-threads-run/transferred last-got_0)
+                    (let ((v_1
+                           (let ((temp78_0 (+ start_0 got_0)))
+                             (read-some-bytes!.1
+                              #t
+                              #f
+                              #t
+                              #t
+                              #f
+                              #f
+                              who_0
+                              in_0
+                              bstr_0
+                              temp78_0
+                              end_0))))
+                      (if (eof-object? v_1)
+                        got_0
+                        (let ((new-got_0 (+ got_0 v_1)))
+                          (if (= new-got_0 amt_0)
+                            amt_0
+                            (loop_0 new-got_0 v_1))))))))))
+             (loop_0 v_0 v_0))))))))
 (define 1/read-byte
   (let ((read-byte_0
          (|#%name|
@@ -14940,7 +15028,12 @@
                     bstr_0
                     i_0
                     end_0)))
-              (loop_0 (fx+ n_0 i_0))))))))
+              (let ((new-i_0 (fx+ n_0 i_0)))
+                (begin
+                  (if (fx< new-i_0 end_0)
+                    (let-other-threads-run/transferred n_0)
+                    (void))
+                  (loop_0 new-i_0)))))))))
      (loop_0 start_0))))
 (define 1/write-bytes
   (|#%name|
@@ -15899,6 +15992,7 @@
        (if v_0 (string->immutable-string v_0) #f)))
    'current-locale))
 (define cell.1$10 (unsafe-make-place-local #f))
+(define cell.2$1 (unsafe-make-place-local #f))
 (define sync-locale!
   (lambda ()
     (let ((loc_0 (1/current-locale)))
@@ -15909,6 +16003,7 @@
         (void)
         (begin
           (unsafe-place-local-set! cell.1$10 (1/current-locale))
+          (unsafe-place-local-set! cell.2$1 #f)
           (let ((app_0 (unsafe-place-local-ref cell.1)))
             (|#%app|
              rktio_set_locale
@@ -15966,6 +16061,48 @@
             (begin0
               (|#%app| rktio_to_bytes e_0)
               (|#%app| rktio_free e_0))))))))
+(define locale-known-encoding
+  (lambda ()
+    (if (locale-encoding-is-utf-8?)
+      'utf-8
+      (let ((loc_0 (1/current-locale)))
+        (let ((l+e_0 (unsafe-place-local-ref cell.2$1)))
+          (if (if l+e_0 (equal? (car l+e_0) loc_0) #f)
+            (cdr l+e_0)
+            (begin
+              (start-rktio)
+              (begin0
+                (begin
+                  (sync-locale!)
+                  (let ((e_0
+                         (|#%app|
+                          rktio_locale_encoding
+                          (unsafe-place-local-ref cell.1))))
+                    (let ((enc_0
+                           (if (vector? e_0)
+                             'other
+                             (let ((bstr_0 (|#%app| rktio_to_bytes e_0)))
+                               (begin
+                                 (|#%app| rktio_free e_0)
+                                 (if (member
+                                      bstr_0
+                                      '(#vu8(85 84 70 45 56)
+                                        #vu8(117 116 102 45 56)
+                                        #vu8(85 84 70 56)
+                                        #vu8(117 116 102 56)))
+                                   'utf-8
+                                   (if (member
+                                        bstr_0
+                                        '(#vu8(65 78 83 73 95 88 51 46 52 45 49 57 54 56)
+                                          #vu8(85 83 45 65 83 67 73 73)))
+                                     'ascii
+                                     'other)))))))
+                      (begin
+                        (unsafe-place-local-set!
+                         cell.2$1
+                         (cons (unsafe-place-local-ref cell.1$10) enc_0))
+                        enc_0))))
+                (end-rktio)))))))))
 (define 1/locale-string-encoding
   (|#%name|
    locale-string-encoding
@@ -17799,6 +17936,34 @@
   (lambda (c_0 enc_0) (cache-save! c_0 enc_0 cache-to_3068 set-cache-to2!)))
 (define bytes-close-converter/cached-from
   (lambda (c_0 enc_0) (cache-save! c_0 enc_0 cache-from set-cache-from!)))
+(define ascii-string?
+  (lambda (str_0 start_0 end_0)
+    (letrec*
+     ((loop_0
+       (|#%name|
+        loop
+        (lambda (i_0)
+          (let ((or-part_0 (fx= i_0 end_0)))
+            (if or-part_0
+              or-part_0
+              (if (char<? (string-ref str_0 i_0) '#\x80)
+                (loop_0 (fx+ i_0 1))
+                #f)))))))
+     (loop_0 start_0))))
+(define ascii-bytes?
+  (lambda (bstr_0 start_0 end_0)
+    (letrec*
+     ((loop_0
+       (|#%name|
+        loop
+        (lambda (i_0)
+          (let ((or-part_0 (fx= i_0 end_0)))
+            (if or-part_0
+              or-part_0
+              (if (fx< (unsafe-bytes-ref bstr_0 i_0) 128)
+                (loop_0 (fx+ i_0 1))
+                #f)))))))
+     (loop_0 start_0))))
 (define 1/string->bytes/locale
   (let ((string->bytes/locale_0
          (|#%name|
@@ -17840,7 +18005,13 @@
                  end_0
                  (string-length str4_0)
                  str4_0)
-                (if (locale-encoding-is-utf-8?)
+                (if (let ((enc_0 (locale-known-encoding)))
+                      (let ((or-part_0 (eq? enc_0 'utf-8)))
+                        (if or-part_0
+                          or-part_0
+                          (if (eq? enc_0 'ascii)
+                            (ascii-string? str4_0 start2_0 end_0)
+                            #f))))
                   (1/string->bytes/utf-8 str4_0 err-byte1_0 start2_0 end_0)
                   (let ((c_0 #f))
                     (let ((enc_0 (1/locale-string-encoding)))
@@ -17947,7 +18118,15 @@
                  end_0
                  (unsafe-bytes-length in-bstr8_0)
                  in-bstr8_0)
-                (if (locale-encoding-is-utf-8?)
+                (if (let ((or-part_0 (locale-encoding-is-utf-8?)))
+                      (if or-part_0
+                        or-part_0
+                        (let ((tmp_0 (locale-known-encoding)))
+                          (if (eq? tmp_0 'utf-8)
+                            (1/bytes-utf-8-length in-bstr8_0 #f start6_0 end_0)
+                            (if (eq? tmp_0 'ascii)
+                              (ascii-bytes? in-bstr8_0 start6_0 end_0)
+                              #f)))))
                   (1/bytes->string/utf-8 in-bstr8_0 err-char5_0 start6_0 end_0)
                   (let ((c_0 #f))
                     (let ((enc_0 (1/locale-string-encoding)))
@@ -17962,10 +18141,10 @@
                              (lambda (pos_0)
                                (call-with-values
                                 (lambda ()
-                                  (1/bytes-convert c_0 in-bstr8_0 pos_0))
+                                  (1/bytes-convert c_0 in-bstr8_0 pos_0 end_0))
                                 (lambda (bstr_0 in-used_0 status_0)
                                   (if (eq? status_0 'complete)
-                                    (if (eqv? pos_0 0)
+                                    (if (eqv? pos_0 start6_0)
                                       (1/bytes->string/utf-8 bstr_0)
                                       (list bstr_0))
                                     (if (not err-char5_0)
@@ -17978,14 +18157,14 @@
                                              (1/string->bytes/utf-8
                                               (string err-char5_0))))
                                         (if (eq? status_0 'aborts)
-                                          (if (eqv? pos_0 0)
+                                          (if (eqv? pos_0 start6_0)
                                             (1/bytes->string/utf-8
                                              (bytes-append bstr_0 err-bstr_0))
                                             (list bstr_0 err-bstr_0))
                                           (let ((r_0
                                                  (loop_0
                                                   (+ pos_0 in-used_0 1))))
-                                            (if (eqv? pos_0 0)
+                                            (if (eqv? pos_0 start6_0)
                                               (1/bytes->string/utf-8
                                                (apply-bytes-append
                                                 0
@@ -17997,7 +18176,7 @@
                                                (cons
                                                 err-bstr_0
                                                 r_0))))))))))))))
-                          (loop_0 0)))
+                          (loop_0 start6_0)))
                        (lambda ()
                          (let ((c_1 c_0))
                            (cache-save!
@@ -21283,14 +21462,16 @@
                             for-loop
                             (lambda (fuel_3 i_0)
                               (if i_0
-                                (let ((k_0 (hash-iterate-key v_1 i_0 #f)))
+                                (let ((k_0 (any-hash-iterate-key v_1 i_0 #f)))
                                   (let ((next-k-proc_0
                                          (|#%name|
                                           next-k-proc
                                           (lambda (fuel_4)
                                             (for-loop_0
                                              fuel_4
-                                             (hash-iterate-next v_1 i_0))))))
+                                             (any-hash-iterate-next
+                                              v_1
+                                              i_0))))))
                                     (if (not fuel_3)
                                       fuel_3
                                       (let ((fuel_4
@@ -21307,7 +21488,7 @@
                                                   (sub1 depth_1))))))
                                         (next-k-proc_0 fuel_4)))))
                                 fuel_3)))))
-                         (for-loop_0 fuel_2 (hash-iterate-first v_1))))
+                         (for-loop_0 fuel_2 (any-hash-iterate-first v_1))))
                       #f)
                     (if (stencil-vector? v_1)
                       (if (not print-graph?_0)
@@ -21567,7 +21748,7 @@
                                                    (lambda (unquoted?_0 i_0)
                                                      (if i_0
                                                        (let ((k_0
-                                                              (hash-iterate-key
+                                                              (any-hash-iterate-key
                                                                v_1
                                                                i_0)))
                                                          (let ((unquoted?_1
@@ -21594,13 +21775,14 @@
                                                                    unquoted?_1))))
                                                            (for-loop_0
                                                             unquoted?_1
-                                                            (hash-iterate-next
+                                                            (any-hash-iterate-next
                                                              v_1
                                                              i_0))))
                                                        unquoted?_0)))))
                                                 (for-loop_0
                                                  #f
-                                                 (hash-iterate-first v_1)))))
+                                                 (any-hash-iterate-first
+                                                  v_1)))))
                                           (done!_0 v_1 unquoted?_0)))
                                       (if (stencil-vector? v_1)
                                         (begin
@@ -27555,7 +27737,7 @@
                            (if i_0
                              (call-with-values
                               (lambda ()
-                                (hash-iterate-key+value ctime-hash_0 i_0))
+                                (any-hash-iterate-key+value ctime-hash_0 i_0))
                               (lambda (key_0 value_0)
                                 (let ((new-hash_1
                                        (let ((new-hash_1
@@ -27566,11 +27748,11 @@
                                          (values new-hash_1))))
                                   (for-loop_0
                                    new-hash_1
-                                   (hash-iterate-next ctime-hash_0 i_0)))))
+                                   (any-hash-iterate-next ctime-hash_0 i_0)))))
                              new-hash_0)))))
                       (for-loop_0
                        main-hash_0
-                       (hash-iterate-first ctime-hash_0))))))))))))))
+                       (any-hash-iterate-first ctime-hash_0))))))))))))))
 (define 1/port-file-stat
   (|#%name|
    port-file-stat
@@ -34726,7 +34908,7 @@
                 for-loop
                 (lambda (fold-var_0 i_0)
                   (if i_0
-                    (let ((topic_0 (hash-iterate-key topics_0 i_0)))
+                    (let ((topic_0 (any-hash-iterate-key topics_0 i_0)))
                       (let ((fold-var_1
                              (let ((fold-var_1
                                     (cons
@@ -34752,9 +34934,9 @@
                                (values fold-var_1))))
                         (for-loop_0
                          fold-var_1
-                         (hash-iterate-next topics_0 i_0))))
+                         (any-hash-iterate-next topics_0 i_0))))
                     fold-var_0)))))
-             (for-loop_0 null (hash-iterate-first topics_0)))))))))))
+             (for-loop_0 null (any-hash-iterate-first topics_0)))))))))))
 (define make-root-logger (lambda () (create-logger.1 #f 'none #f)))
 (define cell.1$8 (unsafe-make-place-local (make-root-logger)))
 (define unsafe-root-logger (lambda () (unsafe-place-local-ref cell.1$8)))
@@ -35588,6 +35770,7 @@
       ((in_0) (sha256-bytes_0 in_0 0 #f))
       ((in_0 start_0 end8_0) (sha256-bytes_0 in_0 start_0 end8_0))
       ((in_0 start7_0) (sha256-bytes_0 in_0 start7_0 #f))))))
+(define CHUNK-SIZE 1048576)
 (define sha
   (lambda (who_0 in_0 start_0 end_0 p_0 sz_0 init_0 update_0 final_0)
     (begin
@@ -35654,12 +35837,19 @@
               (|#%app| init_0 p_0)
               (begin
                 (if (bytes? in_0)
-                  (|#%app|
-                   update_0
-                   p_0
-                   in_0
-                   start_0
-                   (if end_0 end_0 (unsafe-bytes-length in_0)))
+                  (let ((stop_0 (if end_0 end_0 (unsafe-bytes-length in_0))))
+                    (letrec*
+                     ((loop_0
+                       (|#%name|
+                        loop
+                        (lambda (start_1)
+                          (let ((next_0 (min stop_0 (+ start_1 1048576))))
+                            (begin
+                              (|#%app| update_0 p_0 in_0 start_1 next_0)
+                              (if (< next_0 stop_0)
+                                (begin (let-other-threads-run) (loop_0 next_0))
+                                (void))))))))
+                     (loop_0 start_0)))
                   (let ((buffer-size_0
                          (min 256 (if end_0 (- end_0 start_0) 256))))
                     (let ((buffer_0 (make-bytes buffer-size_0)))

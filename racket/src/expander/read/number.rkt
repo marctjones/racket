@@ -47,11 +47,27 @@
   (unchecked-string->number s radix convert-mode decimal-mode single-mode))
 
 (define (unchecked-string->number s radix convert-mode decimal-mode single-mode)
-  (do-string->number s 0 (string-length s)
-                     radix #:radix-set? #f
-                     decimal-mode
-                     convert-mode
-                     single-mode))
+  (or (and (eqv? radix 10)
+           (short-digits->integer s))
+      (do-string->number s 0 (string-length s)
+                         radix #:radix-set? #f
+                         decimal-mode
+                         convert-mode
+                         single-mode)))
+
+;; Shortcut for the most common case: a few decimal digits and nothing
+;; else. Returns #f for anything else, and then the general parser decides.
+(define (short-digits->integer s)
+  (define len (string-length s))
+  (and (fx<= 1 len 17)
+       (let loop ([i 0] [n 0])
+         (cond
+           [(fx= i len) n]
+           [else
+            (define c (string-ref s i))
+            (and (char<=? #\0 c #\9)
+                 (loop (fx+ i 1)
+                       (+ (* n 10) (fx- (char->integer c) 48))))]))))
 
 ;; ----------------------------------------
 

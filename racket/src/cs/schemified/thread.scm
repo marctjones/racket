@@ -427,6 +427,36 @@
 (define check-list
   (lambda (l_0)
     (if (list? l_0) (void) (1/raise-argument-error 'in-list "list?" l_0))))
+(define any-hash-iterate-first
+  (lambda (ht_0)
+    (if (immutable? ht_0)
+      (unsafe-immutable-hash-iterate-first ht_0)
+      (hash-iterate-first ht_0))))
+(define any-hash-iterate-next
+  (lambda (ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-next ht_0 i_0)
+      (unsafe-immutable-hash-iterate-next ht_0 i_0))))
+(define any-hash-iterate-key
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0 bad-v_0)))))
+(define any-hash-iterate-key+value
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key+value ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key+value ht_0 i_0 bad-v_0)))))
 (define check-in-hash
   (lambda (ht_0)
     (if (hash? ht_0) (void) (1/raise-argument-error 'in-hash "hash?" ht_0))))
@@ -1031,7 +1061,7 @@
                    (lambda (acc_1 i_0)
                      (if i_0
                        (call-with-values
-                        (lambda () (hash-iterate-key+value table7_0 i_0))
+                        (lambda () (any-hash-iterate-key+value table7_0 i_0))
                         (lambda (k1_0 v1_0)
                           (let ((acc_2
                                  (let ((acc_2
@@ -1042,9 +1072,9 @@
                                    (values acc_2))))
                             (for-loop_0
                              acc_2
-                             (hash-iterate-next table7_0 i_0)))))
+                             (any-hash-iterate-next table7_0 i_0)))))
                        acc_1)))))
-                (for-loop_0 acc_0 (hash-iterate-first table7_0)))
+                (for-loop_0 acc_0 (any-hash-iterate-first table7_0)))
                (begin
                  (letrec*
                   ((for-loop_0
@@ -1053,16 +1083,17 @@
                      (lambda (i_0)
                        (if i_0
                          (call-with-values
-                          (lambda () (hash-iterate-key+value table7_0 i_0))
+                          (lambda () (any-hash-iterate-key+value table7_0 i_0))
                           (lambda (k1_0 v1_0)
                             (begin
                               (call-with-values
                                (lambda () (|#%app| f8_0 k1_0 v1_0))
                                (lambda (k2_0 v2_0)
                                  (hash-set! acc_0 k2_0 v2_0)))
-                              (for-loop_0 (hash-iterate-next table7_0 i_0)))))
+                              (for-loop_0
+                               (any-hash-iterate-next table7_0 i_0)))))
                          (values))))))
-                  (for-loop_0 (hash-iterate-first table7_0)))
+                  (for-loop_0 (any-hash-iterate-first table7_0)))
                  (void)
                  acc_0)))))))))
 (define print-value-columns
@@ -1922,12 +1953,13 @@
                     for-loop
                     (lambda (i_0)
                       (if i_0
-                        (let ((t_0 (hash-iterate-key threads_0 i_0)))
+                        (let ((t_0 (any-hash-iterate-key threads_0 i_0)))
                           (begin
                             (|#%app| wakeup_0 t_0)
-                            (for-loop_0 (hash-iterate-next threads_0 i_0))))
+                            (for-loop_0
+                             (any-hash-iterate-next threads_0 i_0))))
                         (values))))))
-                 (for-loop_0 (hash-iterate-first threads_0)))
+                 (for-loop_0 (any-hash-iterate-first threads_0)))
                 (void)))
             (void))))))
    (lambda () (|#%app| host:get-wakeup-handle))
@@ -3444,7 +3476,7 @@
                                                                                   (if i_0
                                                                                     (call-with-values
                                                                                      (lambda ()
-                                                                                       (hash-iterate-key+value
+                                                                                       (any-hash-iterate-key+value
                                                                                         v_0
                                                                                         i_0))
                                                                                      (lambda (k_0
@@ -3471,14 +3503,14 @@
                                                                                                #f)
                                                                                            (for-loop_0
                                                                                             result_1
-                                                                                            (hash-iterate-next
+                                                                                            (any-hash-iterate-next
                                                                                              v_0
                                                                                              i_0))
                                                                                            result_1))))
                                                                                     result_0)))))
                                                                              (for-loop_0
                                                                               #t
-                                                                              (hash-iterate-first
+                                                                              (any-hash-iterate-first
                                                                                v_0))))))
                                                                       #f)
                                                                     #f)))
@@ -5143,7 +5175,7 @@
                                        (lambda (fold-var_1 i_0)
                                          (if i_0
                                            (let ((h_0
-                                                  (hash-iterate-key
+                                                  (any-hash-iterate-key
                                                    cbs_0
                                                    i_0)))
                                              (let ((fold-var_2
@@ -5152,13 +5184,13 @@
                                                       (values fold-var_2)))
                                                  (for-loop_1
                                                   fold-var_3
-                                                  (hash-iterate-next
+                                                  (any-hash-iterate-next
                                                    cbs_0
                                                    i_0)))))
                                            fold-var_1)))))
                                     (for-loop_1
                                      fold-var_0
-                                     (hash-iterate-first cbs_0)))))
+                                     (any-hash-iterate-first cbs_0)))))
                               (for-loop_0 fold-var_1 rest_0))))
                         fold-var_0)))))
                  (for-loop_0 null lst_0))))))
@@ -5709,7 +5741,8 @@
                         (lambda (i_0)
                           (if i_0
                             (call-with-values
-                             (lambda () (hash-iterate-key+value ht_0 i_0 #f))
+                             (lambda ()
+                               (any-hash-iterate-key+value ht_0 i_0 #f))
                              (lambda (child_0 callback_0)
                                (begin
                                  (if child_0
@@ -5732,9 +5765,10 @@
                                       child_0
                                       callback_0))
                                    (void))
-                                 (for-loop_0 (hash-iterate-next ht_0 i_0)))))
+                                 (for-loop_0
+                                  (any-hash-iterate-next ht_0 i_0)))))
                             (values))))))
-                     (for-loop_0 (hash-iterate-first ht_0))))
+                     (for-loop_0 (any-hash-iterate-first ht_0))))
                   (let ((self-ref_0 (custodian-self-reference c_0)))
                     (begin
                       (if self-ref_0
@@ -5903,7 +5937,7 @@
                               (if i_0
                                 (call-with-values
                                  (lambda ()
-                                   (hash-iterate-key+value ht_0 i_0 #f))
+                                   (any-hash-iterate-key+value ht_0 i_0 #f))
                                  (lambda (child_0 callback_0)
                                    (begin
                                      (if child_0
@@ -5925,9 +5959,9 @@
                                            (void)))
                                        (void))
                                      (for-loop_0
-                                      (hash-iterate-next ht_0 i_0)))))
+                                      (any-hash-iterate-next ht_0 i_0)))))
                                 (values))))))
-                         (for-loop_0 (hash-iterate-first ht_0))))
+                         (for-loop_0 (any-hash-iterate-first ht_0))))
                       (begin
                         (hash-clear! (custodian-children c28_0))
                         (begin
@@ -6099,7 +6133,7 @@
                            for-loop
                            (lambda (fold-var_0 i_0)
                              (if i_0
-                               (let ((v_0 (hash-iterate-key ht_0 i_0 #f)))
+                               (let ((v_0 (any-hash-iterate-key ht_0 i_0 #f)))
                                  (let ((fold-var_1
                                         (if (if v_0
                                               (not (1/custodian-box? v_0))
@@ -6110,9 +6144,9 @@
                                           fold-var_0)))
                                    (for-loop_0
                                     fold-var_1
-                                    (hash-iterate-next ht_0 i_0))))
+                                    (any-hash-iterate-next ht_0 i_0))))
                                fold-var_0)))))
-                        (for-loop_0 null (hash-iterate-first ht_0)))))))
+                        (for-loop_0 null (any-hash-iterate-first ht_0)))))))
                (begin (unlock-custodians) lst_0)))))))))
 (define 1/custodian-memory-accounting-available?
   (|#%name| custodian-memory-accounting-available? (lambda () #t)))
@@ -13427,12 +13461,12 @@
               for-loop
               (lambda (i_0)
                 (if i_0
-                  (let ((s_1 (hash-iterate-key ht_0 i_0)))
+                  (let ((s_1 (any-hash-iterate-key ht_0 i_0)))
                     (begin
                       (kill-future-scheduler.1 #t s_1)
-                      (for-loop_0 (hash-iterate-next ht_0 i_0))))
+                      (for-loop_0 (any-hash-iterate-next ht_0 i_0))))
                   (values))))))
-           (for-loop_0 (hash-iterate-first ht_0))))
+           (for-loop_0 (any-hash-iterate-first ht_0))))
         (void)
         (let ((app_0 (unsafe-place-local-ref cell.1$2)))
           (set-place-schedulers! app_0 (hasheq)))))))
@@ -13543,14 +13577,14 @@
           for-loop
           (lambda (i_0)
             (if i_0
-              (let ((f_0 (hash-iterate-key deps_0 i_0)))
+              (let ((f_0 (any-hash-iterate-key deps_0 i_0)))
                 (begin
                   (if (eq? f_0 'place)
                     (|#%app| wakeup-this-place)
                     (future-notify-dependent f_0))
-                  (for-loop_0 (hash-iterate-next deps_0 i_0))))
+                  (for-loop_0 (any-hash-iterate-next deps_0 i_0))))
               (values))))))
-       (for-loop_0 (hash-iterate-first deps_0)))
+       (for-loop_0 (any-hash-iterate-first deps_0)))
       (void))))
 (define future-notify-dependent
   (lambda (f_0)
@@ -15724,19 +15758,19 @@
                                                          (lambda (i_0)
                                                            (if i_0
                                                              (let ((pl_0
-                                                                    (hash-iterate-key
+                                                                    (any-hash-iterate-key
                                                                      done-waiting_0
                                                                      i_0)))
                                                                (begin
                                                                  (wakeup-waiting
                                                                   pl_0)
                                                                  (for-loop_0
-                                                                  (hash-iterate-next
+                                                                  (any-hash-iterate-next
                                                                    done-waiting_0
                                                                    i_0))))
                                                              (values))))))
                                                       (for-loop_0
-                                                       (hash-iterate-first
+                                                       (any-hash-iterate-first
                                                         done-waiting_0)))
                                                      (void)
                                                      (hash-clear!
@@ -16221,7 +16255,8 @@
                       (lambda (i_0)
                         (if i_0
                           (call-with-values
-                           (lambda () (hash-iterate-key+value waiters_0 i_0))
+                           (lambda ()
+                             (any-hash-iterate-key+value waiters_0 i_0))
                            (lambda (pl_0 s_0)
                              (begin
                                (begin
@@ -16233,9 +16268,9 @@
                                  (mutex-release (place-lock pl_0))
                                  (wakeup-waiting pl_0))
                                (for-loop_0
-                                (hash-iterate-next waiters_0 i_0)))))
+                                (any-hash-iterate-next waiters_0 i_0)))))
                           (values))))))
-                   (for-loop_0 (hash-iterate-first waiters_0)))
+                   (for-loop_0 (any-hash-iterate-first waiters_0)))
                   (void)))))
           (end-atomic))))))
 (define dequeue!

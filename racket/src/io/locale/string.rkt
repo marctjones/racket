@@ -1,5 +1,6 @@
 #lang racket/base
-(require "../common/check.rkt"
+(require racket/fixnum
+         "../common/check.rkt"
          "../string/convert.rkt"
          "../string/utf-8-decode.rkt"
          "../converter/main.rkt"
@@ -10,6 +11,18 @@
 (provide string->bytes/locale
          bytes->string/locale)
 
+(define (ascii-string? str start end)
+  (let loop ([i start])
+    (or (fx= i end)
+        (and (char<? (string-ref str i) #\u80)
+             (loop (fx+ i 1))))))
+
+(define (ascii-bytes? bstr start end)
+  (let loop ([i start])
+    (or (fx= i end)
+        (and (fx< (bytes-ref bstr i) #x80)
+             (loop (fx+ i 1))))))
+
 (define/who (string->bytes/locale str [err-byte #f] [start 0] [end (and (string? str) (string-length str))])
   (check who string? str)
   (check who byte? #:or-false err-byte)
@@ -17,7 +30,10 @@
   (check who exact-nonnegative-integer? end)
   (check-range who start end (string-length str) str)
   (cond
-    [(locale-encoding-is-utf-8?)
+    [(let ([enc (locale-known-encoding)])
+       (or (eq? enc 'utf-8)
+           (and (eq? enc 'ascii)
+                (ascii-string? str start end))))
      (string->bytes/utf-8 str err-byte start end)]
     [else
      (define c #f)
@@ -63,7 +79,13 @@
   (check who exact-nonnegative-integer? end)
   (check-range who start end (bytes-length in-bstr) in-bstr)
   (cond
-    [(locale-encoding-is-utf-8?)
+    [(or (locale-encoding-is-utf-8?)
+         (case (locale-known-encoding)
+           ;; Leave invalid encodings to the converter, which
+           ;; can replace them differently
+           [(utf-8) (bytes-utf-8-length in-bstr #f start end)]
+           [(ascii) (ascii-bytes? in-bstr start end)]
+           [else #f]))
      (bytes->string/utf-8 in-bstr err-char start end)]
     [else
      (define c #f)
@@ -72,12 +94,12 @@
       (lambda ()
         (set! c (bytes-open-converter/cached-from enc)))
       (lambda ()
-        (let loop ([pos 0])
+        (let loop ([pos start])
           (define-values (bstr in-used status)
-            (bytes-convert c in-bstr pos))
+            (bytes-convert c in-bstr pos end))
           (cond
             [(eq? status 'complete)
-             (if (eqv? pos 0)
+             (if (eqv? pos start)
                  (bytes->string/utf-8 bstr)
                  (list bstr))]
             [(not err-char)
@@ -88,13 +110,13 @@
              (define err-bstr (string->bytes/utf-8 (string err-char)))
              (cond
                [(eq? status 'aborts)
-                (if (eqv? pos 0)
+                (if (eqv? pos start)
                     (bytes->string/utf-8 (bytes-append bstr err-bstr))
                     (list bstr err-bstr))]
                [else
                 ;; Skip the byte and try again
                 (define r (loop (+ pos in-used 1)))
-                (if (eqv? pos 0)
+                (if (eqv? pos start)
                     (bytes->string/utf-8 (apply bytes-append (cons bstr (cons err-bstr r))))
                     (cons bstr (cons err-bstr r)))])])))
       (lambda ()

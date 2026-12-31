@@ -54,34 +54,71 @@
 
 (define (list-clear s) '())
 
+;; Returns a function that checks whether a value is in `s`; a table
+;; takes time to fill, so it's used only for a long `s`
+(define (list->member? s)
+  (cond
+    [(long-list? s)
+     (define ht (make-hash))
+     (for ([x (in-list s)])
+       (hash-set! ht x #t))
+     (lambda (x) (hash-ref ht x #f))]
+    [else
+     (lambda (x) (list-member? s x))]))
+
+(define (long-list? s)
+  (let loop ([s s] [n 16])
+    (and (pair? s)
+         (or (eqv? n 0)
+             (loop (cdr s) (sub1 n))))))
+
+;; Like using `list-add` on `s` for each of `xs` where `keep?` returns true
+(define (list-add-all s xs keep?)
+  (cond
+    [(long-list? xs)
+     (define ht (make-hash))
+     (for ([x (in-list s)])
+       (hash-set! ht x #t))
+     (for/fold ([s s]) ([x (in-list xs)])
+       (cond
+         [(or (not (keep? x)) (hash-ref ht x #f)) s]
+         [else
+          (hash-set! ht x #t)
+          (cons x s)]))]
+    [else
+     (for/fold ([s s]) ([x (in-list xs)]
+                        #:when (keep? x))
+       (list-add s x))]))
+
 (define (list-union s . sets)
   (for/fold ([s1 s]) ([s2 (in-list sets)] [i (in-naturals 1)])
     (unless (generic-set? s2)
       (apply raise-argument-error 'set-union "list?" i s sets))
-    (for/fold ([s1 s1]) ([x (in-list s2)])
-      (list-add s1 x))))
+    (list-add-all s1 s2 (lambda (x) #t))))
 
 (define (list-intersect s . sets)
   (for ([s2 (in-list sets)] [i (in-naturals 1)])
     (unless (list? s2)
       (apply raise-argument-error 'set-intersect "list?" i s sets)))
-  (for/fold
-      ([s1 '()])
-      ([x (in-list s)]
-       #:when (for/and ([s2 (in-list sets)])
-                (member x s2)))
-    (list-add s1 x)))
+  (define in-sets (if (long-list? s)
+                      (map list->member? sets)
+                      (for/list ([s2 (in-list sets)])
+                        (lambda (x) (list-member? s2 x)))))
+  (list-add-all '() s (lambda (x)
+                        (for/and ([in-set? (in-list in-sets)])
+                          (in-set? x)))))
 
 (define (list-subtract s . sets)
   (for ([s2 (in-list sets)] [i (in-naturals 1)])
     (unless (list? s2)
       (apply raise-argument-error 'set-subtract "list?" i s sets)))
-  (for/fold
-      ([s1 '()])
-      ([x (in-list s)]
-       #:unless (for/or ([s2 (in-list sets)])
-                  (member x s2)))
-    (list-add s1 x)))
+  (define in-sets (if (long-list? s)
+                      (map list->member? sets)
+                      (for/list ([s2 (in-list sets)])
+                        (lambda (x) (list-member? s2 x)))))
+  (list-add-all '() s (lambda (x)
+                        (not (for/or ([in-set? (in-list in-sets)])
+                               (in-set? x))))))
 
 (define (list-symmetric-difference s . sets)
   (for ([s2 (in-list sets)] [i (in-naturals 1)])

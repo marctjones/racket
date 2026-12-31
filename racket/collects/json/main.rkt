@@ -129,8 +129,7 @@
                      #:key-rep->string key-rep->string
                      #:string-rep? string-rep?
                      #:string-rep->string string-rep->string)
-  (define (escape m)
-    (define ch (string-ref m 0))
+  (define (escape ch)
     (case ch
       [(#\backspace) "\\b"]
       [(#\newline) "\\n"]
@@ -153,18 +152,40 @@
            (let ([n (- n #x10000)])
              (string-append (u-esc (+ #xD800 (arithmetic-shift n -10)))
                             (u-esc (+ #xDC00 (bitwise-and n #x3FF))))))]))
-  (define rx-to-encode
+  (define encode?
     (case enc
       ;; FIXME: This should also encode (always) anything that is represented
       ;; with a \U in Racket (since the json thing should be two \u sequences,
       ;; so there should never be a \U in the output of this function); but I
       ;; don't know if there's a known specification to what gets a \U
-      [(control) #rx"[\0-\37\\\"\177]"]
-      [(all)     #rx"[\0-\37\\\"\177-\U10FFFF]"]
+      [(control) (lambda (ch)
+                   (or (char<? ch #\space) (eqv? ch #\\) (eqv? ch #\") (eqv? ch #\rubout)))]
+      [(all)     (lambda (ch)
+                   (or (char<? ch #\space) (eqv? ch #\\) (eqv? ch #\") (char>=? ch #\rubout)))]
       [else (raise-type-error who "encoding symbol" enc)]))
+  (define (encode str)
+    (define len (string-length str))
+    (define new-len
+      (for/fold ([new-len len]) ([ch (in-string str)]
+                                 #:when (encode? ch))
+        (+ new-len -1 (string-length (escape ch)))))
+    (cond
+      [(eqv? new-len len) str]
+      [else
+       (define new-str (make-string new-len))
+       (for/fold ([pos 0]) ([ch (in-string str)])
+         (cond
+           [(encode? ch)
+            (define e (escape ch))
+            (string-copy! new-str pos e)
+            (+ pos (string-length e))]
+           [else
+            (string-set! new-str pos ch)
+            (add1 pos)]))
+       new-str]))
   (define (write-json-string str)
     (write-bytes #"\"" o)
-    (write-string (regexp-replace* rx-to-encode str escape) o)
+    (write-string (encode str) o)
     (write-bytes #"\"" o))
   (define-values (indent-byte indent-count)
     (cond

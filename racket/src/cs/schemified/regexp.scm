@@ -345,6 +345,26 @@
 (define check-list
   (lambda (l_0)
     (if (list? l_0) (void) (raise-argument-error$1 'in-list "list?" l_0))))
+(define any-hash-iterate-first
+  (lambda (ht_0)
+    (if (immutable? ht_0)
+      (unsafe-immutable-hash-iterate-first ht_0)
+      (hash-iterate-first ht_0))))
+(define any-hash-iterate-next
+  (lambda (ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-next ht_0 i_0)
+      (unsafe-immutable-hash-iterate-next ht_0 i_0))))
+(define any-hash-iterate-key
+  (case-lambda
+   ((ht_0 i_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0)))
+   ((ht_0 i_0 bad-v_0)
+    (if (fixnum? i_0)
+      (hash-iterate-key ht_0 i_0 bad-v_0)
+      (unsafe-immutable-hash-iterate-key ht_0 i_0 bad-v_0)))))
 (define check-in-hash-keys
   (lambda (ht_0)
     (if (hash? ht_0)
@@ -3157,14 +3177,14 @@
                        for-loop
                        (lambda (i_0)
                          (if i_0
-                           (let ((n_0 (hash-iterate-key ht_0 i_0)))
+                           (let ((n_0 (any-hash-iterate-key ht_0 i_0)))
                              (begin
                                (if (positive? (hash-ref group-sizes_0 n_0 0))
                                  (void)
                                  (might-be-empty-error_0))
-                               (for-loop_0 (hash-iterate-next ht_0 i_0))))
+                               (for-loop_0 (any-hash-iterate-next ht_0 i_0))))
                            (values))))))
-                    (for-loop_0 (hash-iterate-first ht_0))))
+                    (for-loop_0 (any-hash-iterate-first ht_0))))
                  (void)
                  max-lookbehind_0)))))))))
 (define merge-depends-sizes
@@ -3179,13 +3199,13 @@
             for-loop
             (lambda (ht2_1 i_0)
               (if i_0
-                (let ((k_0 (hash-iterate-key ht1_0 i_0)))
+                (let ((k_0 (any-hash-iterate-key ht1_0 i_0)))
                   (let ((ht2_2
                          (let ((ht2_2 (hash-set ht2_1 k_0 #t)))
                            (values ht2_2))))
-                    (for-loop_0 ht2_2 (hash-iterate-next ht1_0 i_0))))
+                    (for-loop_0 ht2_2 (any-hash-iterate-next ht1_0 i_0))))
                 ht2_1)))))
-         (for-loop_0 ht2_0 (hash-iterate-first ht1_0)))))))
+         (for-loop_0 ht2_0 (any-hash-iterate-first ht1_0)))))))
 (define convert
   (lambda (rx_0)
     (if (eq? rx_0 'any)
@@ -3833,6 +3853,54 @@
   (|#%name|
    set-lazy-bytes-discarded-count!
    (record-mutator struct:lazy-bytes 11)))
+(define finish_2660
+  (make-struct-type-install-properties
+   '(string-source)
+   4
+   0
+   #f
+   (list (cons prop:authentic #t))
+   (current-inspector)
+   #f
+   '(0 2)
+   #f
+   'string-source))
+(define struct:string-source
+  (|#%make-record-type-descriptor|
+   |#%racket-base-rtd|
+   'string-source
+   #f
+   (|#%nongenerative-uid| string-source)
+   #f
+   #f
+   '(4 . 10)
+   'make-struct-type
+   #f
+   #f
+   #f
+   |#%system-inspector|))
+(define effect_2778 (finish_2660 struct:string-source))
+(define string-source2.1
+  (|#%name|
+   string-source
+   (record-constructor
+    (make-record-constructor-descriptor struct:string-source #f #f))))
+(define string-source?
+  (|#%name| string-source? (record-predicate struct:string-source)))
+(define string-source-str
+  (|#%name| string-source-str (record-accessor struct:string-source 0)))
+(define string-source-pos
+  (|#%name| string-source-pos (record-accessor struct:string-source 1)))
+(define string-source-end
+  (|#%name| string-source-end (record-accessor struct:string-source 2)))
+(define string-source-chunk
+  (|#%name| string-source-chunk (record-accessor struct:string-source 3)))
+(define set-string-source-pos!
+  (|#%name| set-string-source-pos! (record-mutator struct:string-source 1)))
+(define set-string-source-chunk!
+  (|#%name| set-string-source-chunk! (record-mutator struct:string-source 3)))
+(define make-string-source
+  (lambda (str_0 start_0 end_0) (string-source2.1 str_0 start_0 end_0 64)))
 (define make-lazy-bytes
   (lambda (in_0
            skip-amt_0
@@ -3924,66 +3992,124 @@
           (let ((bstr_0 (lazy-bytes-bstr s_0)))
             (if (lazy-bytes-failed? s_0)
               #f
-              (if (< len_0 (unsafe-bytes-length bstr_0))
-                (let ((n_0
-                       (let ((app_0
-                              (let ((app_0
-                                     (- len_0 (lazy-bytes-prefix-len s_0))))
-                                (+
-                                 app_0
-                                 (lazy-bytes-skip-amt s_0)
-                                 discarded-count_0))))
-                         (let ((app_1 (lazy-bytes-progress-evt s_0)))
-                           (|#%app|
-                            (if (lazy-bytes-immediate-only? s_0)
-                              peek-bytes-avail!*
-                              peek-bytes-avail!)
-                            bstr_0
-                            app_0
-                            app_1
-                            (lazy-bytes-in s_0)
-                            len_0)))))
-                  (if (eof-object? n_0)
-                    #f
-                    (if (not (fixnum? n_0))
-                      (raise-arguments-error
-                       'regexp-match
-                       "non-character in an unsupported context"
-                       "port"
-                       (lazy-bytes-in s_0))
-                      (if (zero? n_0)
-                        (begin (set-lazy-bytes-failed?! s_0 #t) #f)
-                        (begin
-                          (set-lazy-bytes-end!
-                           s_0
-                           (+ n_0 len_0 discarded-count_0))
-                          #t)))))
-                (let ((max-peek_0 (lazy-bytes-max-peek s_0)))
-                  (let ((prefix-len_0
-                         (if max-peek_0 (lazy-bytes-prefix-len s_0) #f)))
-                    (if (if max-peek_0
-                          (>=
-                           len_0
-                           (- (+ max-peek_0 prefix-len_0) discarded-count_0))
-                          #f)
+              (if (string-source? (lazy-bytes-in s_0))
+                (let ((src_0 (lazy-bytes-in s_0)))
+                  (let ((pos_0 (string-source-pos src_0)))
+                    (let ((end_0 (string-source-end src_0)))
+                      (if (= pos_0 end_0)
+                        #f
+                        (let ((chunk_0 (string-source-chunk src_0)))
+                          (let ((new-pos_0 (min end_0 (+ pos_0 chunk_0))))
+                            (let ((new-bstr_0
+                                   (string->bytes/utf-8
+                                    (string-source-str src_0)
+                                    0
+                                    pos_0
+                                    new-pos_0)))
+                              (let ((new-len_0
+                                     (+
+                                      len_0
+                                      (unsafe-bytes-length new-bstr_0))))
+                                (begin
+                                  (if (eqv? len_0 0)
+                                    (set-lazy-bytes-bstr! s_0 new-bstr_0)
+                                    (if (<=
+                                         new-len_0
+                                         (unsafe-bytes-length bstr_0))
+                                      (unsafe-bytes-copy!
+                                       bstr_0
+                                       len_0
+                                       new-bstr_0)
+                                      (let ((bstr2_0
+                                             (make-bytes
+                                              (max
+                                               new-len_0
+                                               (*
+                                                2
+                                                (unsafe-bytes-length
+                                                 bstr_0))))))
+                                        (begin
+                                          (unsafe-bytes-copy!
+                                           bstr2_0
+                                           0
+                                           bstr_0
+                                           0
+                                           len_0)
+                                          (unsafe-bytes-copy!
+                                           bstr2_0
+                                           len_0
+                                           new-bstr_0)
+                                          (set-lazy-bytes-bstr!
+                                           s_0
+                                           bstr2_0)))))
+                                  (set-string-source-pos! src_0 new-pos_0)
+                                  (set-string-source-chunk!
+                                   src_0
+                                   (min 4096 (* 2 chunk_0)))
+                                  (set-lazy-bytes-end!
+                                   s_0
+                                   (+ new-len_0 discarded-count_0))
+                                  #t)))))))))
+                (if (< len_0 (unsafe-bytes-length bstr_0))
+                  (let ((n_0
+                         (let ((app_0
+                                (let ((app_0
+                                       (- len_0 (lazy-bytes-prefix-len s_0))))
+                                  (+
+                                   app_0
+                                   (lazy-bytes-skip-amt s_0)
+                                   discarded-count_0))))
+                           (let ((app_1 (lazy-bytes-progress-evt s_0)))
+                             (|#%app|
+                              (if (lazy-bytes-immediate-only? s_0)
+                                peek-bytes-avail!*
+                                peek-bytes-avail!)
+                              bstr_0
+                              app_0
+                              app_1
+                              (lazy-bytes-in s_0)
+                              len_0)))))
+                    (if (eof-object? n_0)
                       #f
-                      (let ((bstr2_0
-                             (make-bytes
-                              (let ((sz_0
-                                     (max
-                                      32
-                                      (* 2 (unsafe-bytes-length bstr_0)))))
-                                (if max-peek_0
-                                  (min
-                                   sz_0
-                                   (-
-                                    (+ prefix-len_0 max-peek_0)
-                                    discarded-count_0))
-                                  sz_0)))))
-                        (begin
-                          (unsafe-bytes-copy! bstr2_0 0 bstr_0 0 len_0)
-                          (set-lazy-bytes-bstr! s_0 bstr2_0)
-                          (get-more-bytes! s_0)))))))))))
+                      (if (not (fixnum? n_0))
+                        (raise-arguments-error
+                         'regexp-match
+                         "non-character in an unsupported context"
+                         "port"
+                         (lazy-bytes-in s_0))
+                        (if (zero? n_0)
+                          (begin (set-lazy-bytes-failed?! s_0 #t) #f)
+                          (begin
+                            (set-lazy-bytes-end!
+                             s_0
+                             (+ n_0 len_0 discarded-count_0))
+                            #t)))))
+                  (let ((max-peek_0 (lazy-bytes-max-peek s_0)))
+                    (let ((prefix-len_0
+                           (if max-peek_0 (lazy-bytes-prefix-len s_0) #f)))
+                      (if (if max-peek_0
+                            (>=
+                             len_0
+                             (- (+ max-peek_0 prefix-len_0) discarded-count_0))
+                            #f)
+                        #f
+                        (let ((bstr2_0
+                               (make-bytes
+                                (let ((sz_0
+                                       (max
+                                        32
+                                        (* 2 (unsafe-bytes-length bstr_0)))))
+                                  (if max-peek_0
+                                    (min
+                                     sz_0
+                                     (-
+                                      (+ prefix-len_0 max-peek_0)
+                                      discarded-count_0))
+                                    sz_0)))))
+                          (begin
+                            (unsafe-bytes-copy! bstr2_0 0 bstr_0 0 len_0)
+                            (set-lazy-bytes-bstr! s_0 bstr2_0)
+                            (get-more-bytes! s_0))))))))))))
       #f)))
 (define bytes->char/utf-8
   (lambda (last-b_0 accum_0)
@@ -7387,10 +7513,16 @@
                                              start-offset_0
                                              end-offset_0)
                                             (if (string? in_0)
-                                              (open-input-string/lazy
-                                               in_0
-                                               start-offset_0
-                                               end-offset_0)
+                                              (if out24_0
+                                                (open-input-string/lazy
+                                                 in_0
+                                                 start-offset_0
+                                                 end-offset_0)
+                                                (string-source2.1
+                                                 in_0
+                                                 start-offset_0
+                                                 end-offset_0
+                                                 64))
                                               in_0))))
                                      (let ((any-bytes-left?_0
                                             (if (if (input-port? in_0)

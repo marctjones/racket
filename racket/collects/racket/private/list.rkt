@@ -85,19 +85,45 @@
       (raise-argument-error who "list?" l))
     (unless (list? r)
       (raise-argument-error who "list?" r))
+    ;; A table takes time to fill, so it is used only when both lists
+    ;; are long, and only for comparisons that have a matching table
+    (define ht (and (longer-than? l 16)
+                    (longer-than? r 16)
+                    (cond
+                      [(eq? equal? eq?) (make-hasheq)]
+                      [(eq? equal? eqv?) (make-hasheqv)]
+                      [(eq? equal? default-equal?) (make-hash)]
+                      [(eq? equal? equal-always?) (make-hashalw)]
+                      [else #f])))
+    (when ht
+      (let loop ([l l])
+        (unless (null? l)
+          (hash-set! ht (car l) #t)
+          (loop (cdr l)))))
+    (define (remove? v)
+      (if ht
+          (hash-ref ht v #f)
+          (let loop ([l l])
+            (cond
+              [(null? l) #f]
+              [(equal? (car l) v) #t]
+              [else (loop (cdr l))]))))
     (let rloop ([r r])
       (cond
         [(null? r) r]
-        [else (let ([first-r (car r)])
-                (let loop ([l-rest l])
-                  (cond
-                    [(null? l-rest)
-                     (define next (rloop (cdr r)))
-                     (if (eq? next (cdr r))
-                         r
-                         (cons first-r next))]
-                    [(equal? (car l-rest) first-r) (rloop (cdr r))]
-                    [else (loop (cdr l-rest))])))])))
+        [(remove? (car r)) (rloop (cdr r))]
+        [else
+         (define next (rloop (cdr r)))
+         (if (eq? next (cdr r))
+             r
+             (cons (car r) next))])))
+
+  (define default-equal? equal?)
+
+  (define (longer-than? l n)
+    (and (pair? l)
+         (or (eqv? n 0)
+             (longer-than? (cdr l) (sub1 n)))))
 
   (define remove*
     (case-lambda

@@ -23,7 +23,8 @@
  (define (add-lifted-property stx)
    (syntax-property stx lifted-key #t)))
 
-(define-for-syntax lifted-ccrs (make-hasheq))
+;; Must not keep the lift contexts that are keys
+(define-for-syntax lifted-ccrs (make-ephemeron-hasheq))
 
 (define-syntax-parameter current-contract-region
   (λ (stx)

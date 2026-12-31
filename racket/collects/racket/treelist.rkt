@@ -290,16 +290,29 @@
        (with-syntax ([((pre-body ...) (post-body ...)) (split-for-body stx #'(body0 body ...))]
                      [for/fold/derived for/fold/derived-id]
                      [wrap-result wrap-result-id])
-         #`(for/fold/derived #,stx ([root empty-node] [size 0] [height 0]
+         #`(for/fold/derived #,stx ([els '()] [size 0]
                                                       #:result (wrap-result
-                                                                (if (fx= size 0)
-                                                                    empty-treelist
-                                                                    (treelist root size height))))
+                                                                (reversed-list->treelist els size)))
                              binds
              pre-body ...
-             (unsafe-root-add root size height
-                              (let ()
-                                post-body ...))))])))
+             (values (cons (let ()
+                             post-body ...)
+                           els)
+                     (fx+ size 1))))])))
+
+;; Building the tree at the end is faster than adding elements to it one
+;; by one. The elements are collected in a list and not a vector so that
+;; a continuation captured in a loop body can be used more than once.
+(define (reversed-list->treelist els size)
+  (cond
+    [(fx= size 0) empty-treelist]
+    [else
+     (define vec (make-vector size #f))
+     (let loop ([els els] [i (fx- size 1)])
+       (unless (null? els)
+         (vector*-set! vec i (car els))
+         (loop (cdr els) (fx- i 1))))
+     (vector->treelist vec)]))
 
 (define-syntax for/treelist
   (make-for/treelist #'for/fold/derived #'values))

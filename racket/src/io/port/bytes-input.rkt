@@ -4,7 +4,8 @@
          "read-and-peek.rkt"
          "input-port.rkt"
          "progress-evt.rkt"
-         "flush-output.rkt")
+         "flush-output.rkt"
+         "transfer.rkt")
 
 (provide read-byte
          read-bytes
@@ -33,7 +34,8 @@
     [(not (exact-integer? v)) v]
     [(= v amt) v]
     [else
-     (let loop ([got v])
+     (let loop ([got v] [last-got v])
+       (let-other-threads-run/transferred last-got)
        (define v (read-some-bytes! who in bstr (+ start got) end #:keep-eof? #t #:special-ok? #f))
        (cond
          [(eof-object? v)
@@ -42,7 +44,7 @@
           (define new-got (+ got v))
           (cond
             [(= new-got amt) amt]
-            [else (loop new-got)])]))]))
+            [else (loop new-got v)])]))]))
 
 ;; ----------------------------------------
 

@@ -267,7 +267,10 @@
     (define port-in
       (cond
        [(bytes? in) (open-input-bytes/no-copy in start-offset end-offset)]
-       [(string? in) (open-input-string/lazy in start-offset end-offset)]
+       [(string? in) (if out
+                         (open-input-string/lazy in start-offset end-offset)
+                         ;; not a port, but enough for `make-lazy-bytes`
+                         (make-string-source in start-offset end-offset))]
        [else in]))
     (define any-bytes-left?
       (cond

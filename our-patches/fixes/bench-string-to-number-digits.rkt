@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures the change for issue 73. For before-after.rkt.
+(define-syntax-rule (measure name unit scale n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\t~a\n" name (/ (* scale (- (current-inexact-milliseconds) t)) n) unit)))
+(define-syntax-rule (ns name n body) (measure name "ns" 1e6 n body))
+(define-syntax-rule (ms name n body) (measure name "ms" 1 n body))
+(define-syntax-rule (one s) (ns (format "~s" s) 1000000 (string->number s)))
+(one "7") (one "123456") (one "12345678901234567")
+(one "123456789012345678") (one "-123456") (one "3.25") (one "hello")
+(define numbers (apply string-append (for/list ([i 20000]) (format "~a " (* i 37)))))
+(ms "read 20,000 numbers" 10 (let ([p (open-input-string numbers)]) (let loop () (unless (eof-object? (read p)) (loop)))))

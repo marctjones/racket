@@ -34,7 +34,9 @@ try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-pieces.rkt"
 
 # speed and memory; these have limits on time that are far above what the patched build needs
 for t in regexp-needed-text regexp-lookbehind-replace string-trim hash-long-vector hash-long-string hash-keys \
-         string-caches regexp-caches print-long-data; do
+         string-caches regexp-caches print-long-data \
+         eq-hash-code-many regexp-long-string hash-empty-out remove-star-long in-hash-speed treelist-build \
+         json-strings string-to-number-digits locale-paths require-leak large-hash-others-run; do
   try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/$t.rkt"
 done
 

@@ -1,6 +1,7 @@
 #lang racket/base
 (require "../common/check.rkt"
          "../host/rktio.rkt"
+         "../host/thread.rkt"
          "../port/input-port.rkt"
          "../port/bytes-input.rkt")
 
@@ -35,6 +36,9 @@
        rktio_sha2_update
        rktio_sha2_final))
 
+;; Takes a few milliseconds
+(define CHUNK-SIZE (* 1024 1024))
+
 (define (sha who in start end p sz init update final)
   (check who (lambda (p) (or (bytes? p) (input-port? p))) in)
   (check who exact-nonnegative-integer? start)
@@ -68,7 +72,14 @@
   (init p)
   (cond
     [(bytes? in)
-     (update p in start (or end (bytes-length in)))]
+     ;; Other threads can run only between calls to `update`
+     (define stop (or end (bytes-length in)))
+     (let loop ([start start])
+       (define next (min stop (+ start CHUNK-SIZE)))
+       (update p in start next)
+       (when (< next stop)
+         (let-other-threads-run)
+         (loop next)))]
     [else
      (define buffer-size (min 256 (if end (- end start) 256)))
      (define buffer (make-bytes buffer-size))

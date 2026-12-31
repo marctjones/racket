@@ -19,7 +19,8 @@
          "buffer-mode.rkt"
          "close.rkt"
          "count.rkt"
-         "check.rkt")
+         "check.rkt"
+         "transfer.rkt")
 
 (provide (struct-out fd-input-port)
          open-input-fd
@@ -111,7 +112,7 @@
             (set! is-converted new-is-converted))
           (rktio_read_converted_in_r rktio fd dest-bstr start end is-converted start)]
          [else
-          (rktio_read_in_r rktio fd dest-bstr start end)]))
+          (rktio_read_in_r rktio fd dest-bstr start (limit-transfer-end start end))]))
      (cond
        [(rktio-error? n)
         (port-unlock this)
@@ -340,7 +341,7 @@
        [(not (flush-buffer no-escape?))
         (wrap-evt evt (lambda (v) #f))]
        [else
-        (define n (rktio_write_in_r rktio fd src-bstr src-start src-end))
+        (define n (rktio_write_in_r rktio fd src-bstr src-start (limit-transfer-end src-start src-end)))
         (cond
           [(rktio-error? n)
            (cond
