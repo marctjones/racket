@@ -1,0 +1,23 @@
+#lang racket/base
+;; Measures what the patch for issue 30 changed: inflate and gunzip. For before-after.rkt.
+(require file/gzip file/gunzip racket/port)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define (gz bs) (define o (open-output-bytes)) (gzip-through-ports (open-input-bytes bs) o #f 0) (get-output-bytes o))
+(define (gunz bs) (gunzip-through-ports (open-input-bytes bs) (open-output-nowhere)))
+(random-seed 1)
+(define text (apply bytes-append (for/list ([i 100000]) (string->bytes/utf-8 (format "~a word " (random 5000))))))
+(define noise (apply bytes (for/list ([i 1000000]) (random 256))))
+(define z-text (gz text))
+(define z-noise (gz noise))
+(define z-small (gz #"hello world, hello world"))
+(measure "gunzip, 1 MB of text" 8 (gunz z-text))
+(measure "gunzip, 1 MB of random bytes" 8 (gunz z-noise))
+(measure "gunzip, 24 bytes" 3000 (gunz z-small))

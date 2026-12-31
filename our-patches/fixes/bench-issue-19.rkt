@@ -1,0 +1,23 @@
+#lang racket/base
+;; Measures what the patch for issue 19 changed: regexps with lookahead, lookbehind, conditionals and cuts. For before-after.rkt.
+(require racket/base)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define text (make-bytes 10000 97))
+(define words (apply bytes-append (for/list ([i 1000]) #"hello world ")))
+(define end (bytes-append text #"b"))
+(measure "a*b, 10,000 characters" 10000 (regexp-match-positions #rx#"^a*b" end))
+(measure "(?:a|b)*, 10,000 characters" 3000 (regexp-match-positions #rx#"^(?:a|b)*" text))
+(measure "lookahead without a group in a repeat" 1000 (regexp-match-positions #px#"^(?:(?=a)a)*" text))
+(measure "lookahead with a group in a repeat" 1000 (regexp-match-positions #px#"^(?:(?=(a))a)*" text))
+(measure "conditional in a repeat" 1000 (regexp-match-positions #px#"^(?:(?(?=a)a|b))*" text))
+(measure "cut in a repeat" 1000 (regexp-match-positions #px#"^(?:(?>a))*" text))
+(measure "word boundaries, 2,000 matches" 200 (regexp-match-positions* #px#"\\b\\w+\\b" words))
+(measure "compile a pattern" 50000 (byte-pregexp #"^(?:(?=(a))a|b(?!c))*x{2,3}$"))

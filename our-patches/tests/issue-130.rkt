@@ -1,0 +1,23 @@
+#lang racket/base
+;; Issue 130: `read` never returned for placeholders that point at each other.
+(require "check.rkt")
+;; the result, the message of the error, or 'no-answer after 2 seconds
+(define (try thunk)
+  (define r 'no-answer)
+  (define t (thread (lambda () (set! r (raised thunk)))))
+  (unless (sync/timeout 2 t) (kill-thread t))
+  r)
+(define (cycle-error? r) (and (string? r) (regexp-match? #rx"placeholder cycle" r)))
+(for ([s '("#0=#0#" "#0=#1=#0#" "#1=#0=#1#" "(#0=#1=#0#)" "#1=#2=#3=#1#" "#1=#2=#3=#4=#5=#2#")])
+  (check (format "~a is an error" s) (cycle-error? (try (lambda () (read (open-input-string s)))))))
+(define (chain n last) (for/fold ([p last]) ([i n]) (make-placeholder p)))
+(for ([n '(1 2 3 4 5 10 1000)])
+  (define last (make-placeholder #f))
+  (define first (chain n last))
+  (placeholder-set! last 'end)
+  (check-equal (format "chain of ~a" n) (try (lambda () (make-reader-graph first))) '(end))
+  (placeholder-set! last first)
+  (check (format "cycle of ~a" (add1 n)) (cycle-error? (try (lambda () (make-reader-graph first))))))
+(check "graphs still work" (let ([v (read (open-input-string "#0=(1 #1=#2=(2 . #1#) . #0#)"))])
+                             (and (eq? v (cddr v)) (eq? (cadr v) (cdadr v)))))
+(finish)

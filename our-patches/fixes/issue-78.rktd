@@ -1,0 +1,5 @@
+#hash((name . "no Unix domain sockets on Windows")
+      (before . plain)
+      (tests . (("tests/windows/faults.rkt" "78")))
+      (timings . ())
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

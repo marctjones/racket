@@ -1,0 +1,22 @@
+#lang racket/base
+;; Measures what the patch for issue 129 changed: read of vectors. For before-after.rkt.
+(require racket/port)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define (rd s) (read (open-input-string s)))
+(define plain (format "~s" (for/vector ([i 1000]) i)))
+(define with-length (string-append "#1000" (substring plain 1)))
+(define many (format "(~a)" (apply string-append (for/list ([i 500]) "#3(a b) "))))
+(define data (format "~s" (for/list ([i 2000]) (list i 'name "text" 1.5))))
+(measure "read, vector of 1,000" 1500 (rd plain))
+(measure "read, vector of 1,000 with its length" 1500 (rd with-length))
+(measure "read, 500 vectors with filled-in elements" 1500 (rd many))
+(measure "read, a million filled-in elements" 100 (rd "#1000000(0)"))
+(measure "read, 2,000 lists without vectors" 150 (rd data))

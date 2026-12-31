@@ -1,0 +1,70 @@
+name: Our patches on Windows
+
+# Builds Racket CS and runs the tests of our patches that matter on Windows. The workflow ci_win.yml has the rest of Racket's tests.
+on:
+  workflow_dispatch:
+  push:
+    branches: [all-patches]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: our-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v7
+    - name: Build
+      shell: cmd
+      run: |
+        call racket\src\worksp\msvcprep.bat x86_amd64
+        nmake cs-base RACKETCS_SUFFIX=
+    - name: Install packages for the tests
+      id: packages
+      shell: cmd
+      # Packages that are not in this repository come from the release that we started from
+      run: |
+        racket\racket.exe -l- pkg/dirs-catalog --immediate %cd%\rktcat %cd%\pkgs\
+        racket\raco.exe pkg config -i --set catalogs %cd%\rktcat\ https://download.racket-lang.org/releases/9.4/catalog/
+        racket\raco.exe pkg install -i --auto --no-docs racket-lib racket-test-core compiler-lib unix-socket-test named-pipe-test
+    - name: Unix domain sockets
+      if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+      timeout-minutes: 5
+      shell: cmd
+      run: racket\raco.exe test -c tests/unix-socket
+    - name: Named pipes
+      if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+      timeout-minutes: 5
+      shell: cmd
+      run: racket\raco.exe test -c tests/named-pipe
+    - name: With curl, .NET and Node.js
+      if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+      timeout-minutes: 5
+      shell: cmd
+      run: racket\racket.exe our-patches\tests\windows\interop.rkt
+    - name: Another user
+      if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+      timeout-minutes: 5
+      shell: pwsh
+      run: our-patches\tests\windows\other-user.ps1 (Resolve-Path racket\racket.exe).Path
+    - name: Processor time while waiting
+      if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+      timeout-minutes: 5
+      shell: cmd
+      run: racket\racket.exe our-patches\tests\windows\waiting.rkt
+    - name: Racket's tests of ports and subprocesses
+      if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+      timeout-minutes: 20
+      shell: cmd
+      run: |
+        set RKT=%cd%\racket\racket.exe
+        cd pkgs\racket-test-core\tests\racket
+        "%RKT%" -l racket -f quiet.rktl -- portlib.rktl
+        if errorlevel 1 exit /b 1
+        "%RKT%" -l racket -f quiet.rktl -- subprocess.rktl
+        if errorlevel 1 exit /b 1
