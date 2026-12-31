@@ -14852,45 +14852,46 @@
      (for-loop_0 '() needed_0))))
 (define clone-args
   (lambda (args_0 base-env_0 mutated_0)
-    (let ((env_0
-           (letrec*
-            ((loop_0
-              (|#%name|
-               loop
-               (lambda (args_1)
-                 (if (null? (unwrap args_1))
-                   base-env_0
-                   (if (pair? (unwrap args_1))
-                     (let ((u_0 (unwrap (wrap-car args_1))))
-                       (let ((g_0 (deterministic-gensym u_0)))
-                         (let ((m_0 (hash-ref mutated_0 u_0 #f)))
-                           (begin
-                             (if m_0 (hash-set! mutated_0 g_0 m_0) (void))
-                             (let ((app_0 (cons u_0 g_0)))
-                               (cons app_0 (loop_0 (wrap-cdr args_1))))))))
-                     (let ((u_0 (unwrap args_1)))
+    (let ((clone-arg_0
+           (|#%name|
+            clone-arg
+            (lambda (u_0)
+              (let ((g_0 (deterministic-gensym u_0)))
+                (let ((m_0 (hash-ref mutated_0 u_0 #f)))
+                  (begin
+                    (if m_0 (hash-set! mutated_0 g_0 m_0) (void))
+                    (cons u_0 g_0))))))))
+      (let ((env_0
+             (letrec*
+              ((loop_0
+                (|#%name|
+                 loop
+                 (lambda (args_1)
+                   (if (null? (unwrap args_1))
+                     base-env_0
+                     (if (pair? (unwrap args_1))
+                       (let ((app_0 (clone-arg_0 (unwrap (wrap-car args_1)))))
+                         (cons app_0 (loop_0 (wrap-cdr args_1))))
+                       (cons (clone-arg_0 (unwrap args_1)) base-env_0)))))))
+              (loop_0 args_0))))
+        (values
+         (letrec*
+          ((loop_0
+            (|#%name|
+             loop
+             (lambda (args_1 env_1)
+               (if (null? (unwrap args_1))
+                 '()
+                 (if (pair? (unwrap args_1))
+                   (let ((u_0 (unwrap (wrap-car args_1))))
+                     (let ((app_0 (cdr (car env_1))))
                        (cons
-                        (cons u_0 (deterministic-gensym u_0))
-                        base-env_0))))))))
-            (loop_0 args_0))))
-      (values
-       (letrec*
-        ((loop_0
-          (|#%name|
-           loop
-           (lambda (args_1 env_1)
-             (if (null? (unwrap args_1))
-               '()
-               (if (pair? (unwrap args_1))
-                 (let ((u_0 (unwrap (wrap-car args_1))))
-                   (let ((app_0 (cdr (car env_1))))
-                     (cons
-                      app_0
-                      (let ((app_1 (wrap-cdr args_1)))
-                        (loop_0 app_1 (cdr env_1))))))
-                 (cdr (car env_1))))))))
-        (loop_0 args_0 env_0))
-       env_0))))
+                        app_0
+                        (let ((app_1 (wrap-cdr args_1)))
+                          (loop_0 app_1 (cdr env_1))))))
+                   (cdr (car env_1))))))))
+          (loop_0 args_0 env_0))
+         env_0)))))
 (define clone-body
   (lambda (l_0 env_0 mutated_0)
     (reverse$1
@@ -15405,18 +15406,35 @@
                                               a_0))))
                                      (let ((id_1 id_0))
                                        (let ((id_2 id_1) (rhs_1 rhs_0))
-                                         (let ((app_0
+                                         (let ((new-id_0
                                                 (clone-expr
                                                  id_2
                                                  env_0
                                                  mutated_0)))
-                                           (list
-                                            'set!
-                                            app_0
-                                            (clone-expr
-                                             rhs_1
-                                             env_0
-                                             mutated_0)))))))))
+                                           (let ((new-u_0 (unwrap new-id_0)))
+                                             (begin
+                                               (if (let ((or-part_0
+                                                          (eq?
+                                                           new-u_0
+                                                           (unwrap id_2))))
+                                                     (if or-part_0
+                                                       or-part_0
+                                                       (hash-ref
+                                                        mutated_0
+                                                        new-u_0
+                                                        #f)))
+                                                 (void)
+                                                 (hash-set!
+                                                  mutated_0
+                                                  new-u_0
+                                                  'set!ed))
+                                               (list
+                                                'set!
+                                                new-id_0
+                                                (clone-expr
+                                                 rhs_1
+                                                 env_0
+                                                 mutated_0)))))))))))
                              (if (if (eq? '|#%variable-reference| hd_0)
                                    (let ((a_0 (cdr (unwrap v_0))))
                                      (let ((app_0 (unwrap '())))
