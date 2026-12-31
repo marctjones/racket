@@ -133,8 +133,8 @@
                            ,(string-append proc/meth " that optionally accepts the keyword ~a (this one is mandatory)")
                            given: "~e"
                            "\n  ~a")
-                         val
                          kwd
+                         val
                          (arity-as-string val method?))))))
               (loop new-mandatory-kwds new-all-kwds (cdr kwd-infos))]
              [(keyword<? kwd (kwd-info-kwd kwd-info))

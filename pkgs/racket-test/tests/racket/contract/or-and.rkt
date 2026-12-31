@@ -545,4 +545,12 @@
                (λ (x) (x 1))
                'pos 'neg)
      (lambda (x) (+ x 1)))
-   2))
+   2)
+
+  (test/spec-passed/result
+   'and/c-integer-no-integers
+   '(for*/list ([i (list exact-integer? exact-nonnegative-integer? exact-positive-integer?)]
+                [b (list (>=/c +inf.0) (<=/c -inf.0))])
+      (list ((flat-contract-predicate (and/c i b)) 1)
+            ((flat-contract-predicate (and/c b i)) 1)))
+   '((#f #f) (#f #f) (#f #f) (#f #f) (#f #f) (#f #f))))

@@ -770,6 +770,12 @@
               'pos
               'neg))
 
+  (contract-error-test
+   '->*-mandatory-keyword-message
+   '(contract (->* () (#:k integer?) any) (λ (#:k k) 1) 'pos 'neg)
+   (λ (x) (regexp-match? #rx"accepts the keyword #:k [(]this one is mandatory[)]\n  produced: #<proc"
+                         (exn-message x))))
+
   (contract-syntax-error-test
    '->*-too-much-stuff
    #'(->* () #:rest (listof procedure?) () any)

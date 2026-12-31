@@ -37,6 +37,9 @@
   (ctest #t trust/not-stronger? (integer-in 0 4) (integer-in 0 4))
   (ctest #t trust/not-stronger? (integer-in 1 3) (integer-in 0 4))
   (ctest #f trust/not-stronger? (integer-in 0 4) (integer-in 1 3))
+  (ctest #f trust/not-stronger?
+         (first-or/c (-> integer? integer?) (-> integer? integer? string?))
+         (or/c (-> integer? integer?) (-> integer? integer? integer?)))
   (ctest #f trust/not-stronger? (integer-in 0 4) (integer-in 1 #f))
   (ctest #f trust/not-stronger? (integer-in 0 4) (integer-in #f 3))
   (ctest #t trust/not-stronger? (integer-in 0 4) (integer-in #f 4))

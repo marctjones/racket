@@ -211,6 +211,13 @@
   ;;                                                        ;;
   ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
   
+  (test/neg-blame
+   'contract-case->-keyword
+   '((contract (case-> (-> integer? integer?))
+               (make-keyword-procedure (λ (kwds kwd-args . args) 1))
+               'pos 'neg)
+     1 #:x 2))
+
   (test/well-formed '(case-> (-> integer? integer?)))
   (test/well-formed '(case-> (-> integer? integer?) (-> integer? integer? integer?)))
   (test/well-formed '(case-> (-> integer? integer?) (-> integer? integer? any)))

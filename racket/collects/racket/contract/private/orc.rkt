@@ -541,8 +541,8 @@
    #:late-neg-projection first-or/c-late-neg-proj
    #:name first-or/c-name
    #:first-order first-or/c-first-order
-   #:stronger multi-or/c-stronger?
-   #:equivalent multi-or/c-equivalent?
+   #:stronger generic-or/c-stronger?
+   #:equivalent generic-or/c-equivalent?
    #:generate (λ (ctc) (or/c-generate ctc (base-first-or/c-ctcs ctc)))
    #:exercise (λ (ctc) (or/c-exercise (base-first-or/c-ctcs ctc)))
    #:list-contract? first-or/c-list-contract?))

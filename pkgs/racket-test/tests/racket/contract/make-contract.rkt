@@ -671,4 +671,17 @@
      #:name 'example-contract
      #:first-order (lambda (obj) (example-foo? obj)))
    exn:fail?)
-  )
+
+  (test/spec-passed/result
+   'make-contract-equivalent
+   '(let ([proj (λ (b) (λ (v neg-party) v))]
+          [yes (λ (a b) #t)])
+      (list (contract-equivalent? (make-contract #:late-neg-projection proj #:equivalent yes)
+                                  integer?)
+            (contract-equivalent? (make-chaperone-contract #:late-neg-projection proj #:equivalent yes)
+                                  integer?)
+            (contract-equivalent? (make-flat-contract #:first-order integer? #:equivalent yes)
+                                  integer?)
+            (contract-equivalent? (make-flat-contract #:first-order integer?)
+                                  integer?)))
+   '(#t #t #t #f)))

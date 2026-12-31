@@ -217,7 +217,7 @@
                  (eq? (cadr preds) natural?))
              (define other (if (procedure? (car preds)) (cadr contracts) (car contracts)))
              (cond
-               [(between/c-s? other)
+               [(and (between/c-s? other) (some-integers? other))
                 (define other-low (between/c-s-low other))
                 (define other-high (between/c-s-high other))
                 (integer-in (exact-ceiling (max 0 (if (= other-low -inf.0) 0 other-low)))
@@ -227,7 +227,7 @@
                  (eq? (cadr preds) exact-positive-integer?))
              (define other (if (procedure? (car preds)) (cadr contracts) (car contracts)))
              (cond
-               [(between/c-s? other)
+               [(and (between/c-s? other) (some-integers? other))
                 (define other-low (between/c-s-low other))
                 (define other-high (between/c-s-high other))
                 (integer-in (exact-ceiling (max 1 (if (= other-low -inf.0) 1 other-low)))
@@ -237,7 +237,7 @@
                  (eq? (cadr preds) exact-integer?))
              (define other (if (procedure? (car preds)) (cadr contracts) (car contracts)))
              (cond
-               [(between/c-s? other)
+               [(and (between/c-s? other) (some-integers? other))
                 (define other-low (between/c-s-low other))
                 (define other-high (between/c-s-high other))
                 (integer-in (if (= other-low -inf.0) #f (exact-ceiling other-low))
@@ -280,6 +280,11 @@
       [(andmap chaperone-contract? contracts)
        (make-chaperone-and/c contracts)]
       [else (make-impersonator-and/c contracts)])))
+
+;; #f for bounds that `integer-in` can't express: from +inf.0, or up to -inf.0
+(define (some-integers? ctc)
+  (and (< (between/c-s-low ctc) +inf.0)
+       (> (between/c-s-high ctc) -inf.0)))
 
 (define (exact-floor x) (floor (inexact->exact x)))
 (define (exact-ceiling x) (ceiling (inexact->exact x)))

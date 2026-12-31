@@ -24,7 +24,7 @@
                   origs))
        #`(make-polymorphic-contract opaque/c
                                     '(x ...)
-                                    (lambda (x ...) c)
+                                    (lambda (x ...) (coerce-contract 'parametric->/c c))
                                     '#,(compute-quoted-src-expression #'c)))]))
 
 

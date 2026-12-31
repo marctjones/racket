@@ -73,6 +73,15 @@
       (f 2)))
 
   (test/spec-passed/result
+   'parametric->/c9
+   '((contract (parametric->/c (x) procedure?) add1 'pos 'neg) 1)
+   2)
+
+  (test/pos-blame
+   'parametric->/c10
+   '((contract (parametric->/c (x) integer?) add1 'pos 'neg) 1))
+
+  (test/spec-passed/result
    'parametric->/c8
    '((contract
       (parametric->/c (x) (-> #:x x x))

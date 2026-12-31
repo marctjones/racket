@@ -187,7 +187,7 @@
 
 (define (raise-no-keywords-error f blame neg-party)
   (λ (kwds kwd-args . args)
-    (raise-blame-error blame f #:missing-party neg-party
+    (raise-blame-error (blame-swap blame) f #:missing-party neg-party
                        "expected no keywords, got keyword ~a" (car kwds))))
 
 ;; dom-ctcs : (listof (listof contract))
