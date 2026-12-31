@@ -377,7 +377,8 @@
        ($fasl-wrf-graph x p t a?
          (lambda (x p t a?)
            (put-u8 p (constant fasl-type-code))
-           (put-u8 p subtype)
+           ; one byte: code-flag-no-interrupt-trap doesn't fit, and only the compiler uses it
+           (put-u8 p (fxlogand subtype #xFF))
            (put-uptr p free)
            (put-uptr p size)
            ($fasl-out name p t a?)
