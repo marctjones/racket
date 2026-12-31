@@ -28,7 +28,7 @@
 ;; Read `(- end start)` bytes, stopping early only if an EOF is found
 (define (do-read-bytes! who in bstr start end)
   (define amt (- end start))
-  (define v (read-some-bytes! who in bstr start end))
+  (define v (read-some-bytes! who in bstr start end #:special-ok? #f))
   (cond
     [(not (exact-integer? v)) v]
     [(= v amt) v]
@@ -103,7 +103,7 @@
 ;; Peek `(- end start)` bytes, stopping early only if an EOF is found
 (define (do-peek-bytes! who in bstr start end skip)
   (define amt (- end start))
-  (define v (peek-some-bytes! who in bstr start end skip))
+  (define v (peek-some-bytes! who in bstr start end skip #:special-ok? #f))
   (if (exact-integer? v)
       (cond
        [(= v amt) v]
