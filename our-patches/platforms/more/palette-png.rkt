@@ -1,0 +1,18 @@
+#lang racket/base
+;; issue 85: 8-bit palette PNG files of many widths through read-bitmap; meant for page heap that guards the start of each block
+(require racket/draw racket/class file/gunzip file/gzip racket/port)
+(define (crc bs) (define c (for/fold ([c #xFFFFFFFF]) ([b bs]) (for/fold ([c (bitwise-xor c b)]) ([_ 8]) (if (odd? c) (bitwise-xor #xEDB88320 (arithmetic-shift c -1)) (arithmetic-shift c -1))))) (bitwise-xor c #xFFFFFFFF))
+(define (i32 n) (integer->integer-bytes n 4 #f #t))
+(define (chunk t d) (bytes-append (i32 (bytes-length d)) t d (i32 (crc (bytes-append t d)))))
+(define (adler bs) (define-values (a b) (for/fold ([a 1] [b 0]) ([x bs]) (define a2 (modulo (+ a x) 65521)) (values a2 (modulo (+ b a2) 65521)))) (+ (* b 65536) a))
+(define (z bs) (define o (open-output-bytes)) (deflate (open-input-bytes bs) o) (bytes-append #"\x78\x9c" (get-output-bytes o) (i32 (adler bs))))
+(define (png w h alpha?) (define rows (apply bytes-append (for/list ([y h]) (bytes-append #"\0" (apply bytes (for/list ([x w]) (modulo (* 7 (+ x y)) 256)))))))
+  (bytes-append #"\x89PNG\r\n\x1a\n" (chunk #"IHDR" (bytes-append (i32 w) (i32 h) (bytes 8 3 0 0 0))) (chunk #"PLTE" (apply bytes (for*/list ([i 256] [k 3]) (modulo (* i (add1 k)) 256))))
+    (if alpha? (chunk #"tRNS" (make-bytes 256 200)) #"") (chunk #"IDAT" (z rows)) (chunk #"IEND" #"")))
+(define bad 0)
+(for* ([alpha? '(#f #t)] [w (append (for/list ([i 70]) (add1 i)) '(100 127 255 1000 4001))])
+  (eprintf (if (= w 1) "~a: ~a" " ~a~a") (if (= w 1) (if alpha? "with tRNS" "plain") "") w)
+  (define bm (read-bitmap (open-input-bytes (png w 3 alpha?)) (if alpha? 'png/alpha 'png)))
+  (define px (make-bytes (* w 3 4))) (send bm get-argb-pixels 0 0 w 3 px)
+  (unless alpha? (for* ([y 3] [x w]) (define i (modulo (* 7 (+ x y)) 256)) (define at (* 4 (+ x (* y w)))) (unless (equal? (subbytes px (+ at 1) (+ at 4)) (bytes i (modulo (* 2 i) 256) (modulo (* 3 i) 256))) (set! bad (add1 bad))))))
+(eprintf "\nall read, ~a wrong pixels\n" bad)

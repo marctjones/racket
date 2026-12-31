@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2022, windows-11-arm, ubuntu-24.04]
-        group: [more]
+        os: [windows-2022, windows-11-arm]
+        group: [png]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -43,6 +43,12 @@ jobs:
           New-Item -Force $k | Out-Null
           New-ItemProperty $k -Name GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
           New-ItemProperty $k -Name PageHeapFlags -PropertyType DWord -Value 3 | Out-Null
+          # the same, but guarding the start of each block instead of its end
+          Copy-Item C:\Racket\Racket.exe C:\Racket\racket-pb.exe
+          $k = $k -replace 'racket-ph', 'racket-pb'
+          New-Item -Force $k | Out-Null
+          New-ItemProperty $k -Name GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
+          New-ItemProperty $k -Name PageHeapFlags -PropertyType DWord -Value 0x13 | Out-Null
           'C:\Racket' >> $env:GITHUB_PATH
       - name: Python's time zones (Windows)
         if: runner.os == 'Windows'

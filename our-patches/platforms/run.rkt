@@ -51,6 +51,7 @@
              (if win? (list (list "132" 230 (r "win/132-overflow.rkt") #f)) '())
              (list (list "regexps against python" 200 (r "repros/rx.rkt") (list python "-c" "import sys;sys.stdout.write(open('repros/regex-cases.jsonl').read())"))
                    (list "tz" 100 (r "probe/tz.rkt") #f) (list "leaks" 240 (r "probe/leaks.rkt") #f)))]
+    [("png") (for/list ([exe (if win? '("C:\\Racket\\racket-ph.exe" "C:\\Racket\\racket-pb.exe") (list racket))] [n '("guard after" "guard before")]) (list (format "palette-png, ~a" n) 200 (list exe "more/palette-png.rkt") #f))]
     [("gui") (for/list ([f (ls "gui" #rx"[.]rkt$")]) (list f 280 (r (string-append "gui/" f)) #f))]
     [("time") (append (for/list ([f (ls "issues" #rx"^(6[3-9]|7[0-7]|14[1-4])a[.]rkt$")]) (list (format "issue ~a" f) 120 (r (string-append "issues/" f)) #f))
                       (for/list ([f (ls "time" #rx"[.]rkt$")]) (list f 240 (r (string-append "time/" f)) #f)))]))
