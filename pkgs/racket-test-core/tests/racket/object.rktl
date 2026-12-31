@@ -487,6 +487,18 @@
 (err/rt-test (class color-fish% (augride eat) (define eat (lambda (f) 'x))) exn:fail:object?)
 
 ;; Can't use inner without a `final' here or in superclass
+;; call a method through `rename-inner`
+(let ()
+  (define a% (class object% (super-new)
+               (define/pubment (m x #:by [y 0]) (list 'a (inner 'none m x #:by y)))))
+  (define b% (class a% (super-new)
+               (rename-inner [in-m m])
+               (define/augment (m x #:by [y 0]) (list 'b (in-m (lambda () 'none) x #:by y)))))
+  (define c% (class b% (super-new)
+               (define/augment (m x #:by [y 0]) (list 'c x y))))
+  (test '(a (b none)) (lambda () (send (new b%) m 1)))
+  (test '(a (b (c 1 2))) (lambda () (send (new c%) m 1 #:by 2))))
+
 (syntax-test #'(class object% (define/public (f x) x) (rename-inner [inner-f f])))
 (syntax-test #'(class object% (define/public (f x) (inner (void) f x))))
 (err/rt-test (class object% (rename-inner [inner-f f])) exn:fail:object?)

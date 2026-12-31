@@ -260,8 +260,10 @@
                the-binder (syntax id)
                (datum->syntax 
                 (quote-syntax here)
-                (make-method-apply (list (find the-finder rename-temp stx) target #'default)
-                                   target (syntax args))
+                `(let ([i (,(find the-finder rename-temp stx) ,target)])
+                   (if i
+                       ,(make-method-apply 'i target (syntax args))
+                       ,#'default))
                 stx))))]
           [(id (lambda largs default) . args)
            (raise-syntax-error 
