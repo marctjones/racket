@@ -15,6 +15,10 @@ They come from work on Racket for iOS and Android.
 `our-patches/tests/run.sh` tests them after a build, and `our-patches/tests/pbchunk.sh` tests pbchunk from start to finish (it builds a
 Chez Scheme for portable bytecode first, about a minute).
 
+## Explanations
+
+- [changes/strip-externals.md](changes/strip-externals.md): why `strip-fasl-file` failed on compiled code with outside values, the fix, what else was possible, and timings.
+
 ## More tests
 
 - `our-patches/tests/random.rkt` compares lists, hash tables, numbers, the compiler, fasl, JSON, UTF-8, regular expressions, sets, ports, files and more
