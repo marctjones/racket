@@ -1,0 +1,19 @@
+name: Try on Windows
+on:
+  push:
+    branches: [claude/project-thread-v6hxk8]
+    paths: ['our-patches/probe-listen.py', '.github/workflows/our-try.yml']
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        sparse-checkout: our-patches
+    - run: python our-patches/probe-listen.py
