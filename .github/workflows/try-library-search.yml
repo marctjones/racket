@@ -1,4 +1,4 @@
-# Ours, not Racket's. Tests patch/450-system-library-search on Windows and macOS, against the released Racket 9.4.
+# Ours, not Racket's. Runs when pushed. Tests patch/450-system-library-search on Windows and macOS, against the released Racket 9.4.
 name: Try the library search
 on:
   push:
