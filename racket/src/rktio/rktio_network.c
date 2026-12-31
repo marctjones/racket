@@ -94,6 +94,10 @@ typedef int rktio_sockopt_len_t;
 #define RKTIO_SOCKS(s) 0
 
 typedef struct SOCKADDR_IN rktio_unspec_address;
+# ifndef SIO_UDP_CONNRESET
+#  define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+# endif
+
 # define REGISTER_SOCKET(s) winsock_remember(s)
 # define UNREGISTER_SOCKET(s) winsock_forget(s)
 
@@ -1875,6 +1879,16 @@ rktio_fd_t *rktio_udp_open(rktio_t *rktio, rktio_addrinfo_t *addr, int family)
 
   if (s == INVALID_SOCKET)
     return NULL;
+
+#ifdef RKTIO_SYSTEM_WINDOWS
+  {
+    /* When a packet is sent to a port that no one uses, don't make the
+       next receive fail; it may be for a packet from someone else */
+    BOOL report = FALSE;
+    DWORD got;
+    WSAIoctl(s, SIO_UDP_CONNRESET, &report, sizeof(report), NULL, 0, &got, NULL, NULL);
+  }
+#endif
 
   return rktio_system_fd(rktio, s, RKTIO_OPEN_SOCKET | RKTIO_OPEN_UDP | RKTIO_OPEN_INIT);
 }

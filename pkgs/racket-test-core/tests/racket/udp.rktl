@@ -402,4 +402,25 @@
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; Sending to a client that is gone doesn't affect the next receive
+
+(let ([server (udp-open-socket)]
+      [client (udp-open-socket)]
+      [other (udp-open-socket)]
+      [buffer (make-bytes 10)])
+  (define (port-of u)
+    (define-values (host port peer-host peer-port) (udp-addresses u #t))
+    port)
+  (udp-bind! server "127.0.0.1" 0)
+  (udp-bind! client "127.0.0.1" 0)
+  (define gone (port-of client))
+  (udp-close client)
+  (udp-send-to server "127.0.0.1" gone #"answer")
+  (sync (system-idle-evt))
+  (udp-send-to other "127.0.0.1" (port-of server) #"next")
+  (define-values (n host port) (udp-receive! server buffer))
+  (test #"next" subbytes buffer 0 n)
+  (udp-close server)
+  (udp-close other))
+
 (report-errs)
