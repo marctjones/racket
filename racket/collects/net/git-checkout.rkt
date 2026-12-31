@@ -10,6 +10,7 @@
          net/base64
          net/url
          net/head
+         net/no-code-download
          net/http-client
          (only-in net/url-connect current-https-protocol))
 
@@ -54,6 +55,7 @@
                       #:strict-links? [strict-links? #f]
                       #:username [username (current-git-username)]
                       #:password [password (current-git-password)])
+  (check-code-download-allowed! 'git-checkout)
   (let retry-loop ([given-depth given-depth] [try-limit-depth (and given-depth 8)] [try-search-only-ref initial-search-ref])
     (define tmp-dir (or given-tmp-dir
                         (make-temporary-file "git~a" 'directory)))

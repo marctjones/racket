@@ -2,6 +2,7 @@
 (require net/url
          net/url-connect
          net/head
+         net/no-code-download
          racket/format
          "print.rkt"
          "config.rkt"
@@ -20,6 +21,7 @@
 ;; are reliably cleaned up (and cannt be allocated and returned
 ;; by `thunk`, except by using a different custodian).
 (define (call-with-network-retries thunk)
+  (check-code-download-allowed! 'pkg-network)
   (define retry-count (get-network-retries))
   (let loop ([retries 0] [pause-time NETWORK-INITIAL-PAUSE])
     (define (maybe-retry exn)
@@ -59,6 +61,7 @@
                             #:get-etag? [get-etag? #f] ; if #t, then `handler` receives an etag argument
                             #:if-none-match-etag [none-match-etag #f]
                             #:if-none-match-handler [none-match-handler (lambda () #f)])
+  (check-code-download-allowed! who)
   ((if auto-retry?
        call-with-network-retries
        (lambda (f) (f)))

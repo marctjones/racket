@@ -187,6 +187,7 @@ See the scribble documentation on the planet/resolver module.
                      orig-paramz)]))
 
 (require racket/tcp
+         net/no-code-download
          racket/port
          racket/match
          racket/path
@@ -666,6 +667,7 @@ See the scribble documentation on the planet/resolver module.
     (planet-terse-log 'download (pkg-spec->string pkg))
     (planet-log msg))
   
+  (check-code-download-allowed! 'planet-download)
   (define-values (ip op) (tcp-connect (PLANET-SERVER-NAME) (PLANET-SERVER-PORT)))
 
   (define (close-ports) (close-input-port ip) (close-output-port op))
