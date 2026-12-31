@@ -48,6 +48,23 @@
 
 (test #f udp? 5)
 
+;; An empty message is sent once
+(let ()
+  (define r (udp-open-socket))
+  (udp-bind! r "127.0.0.1" 0)
+  (define-values (host port other-host other-port) (udp-addresses r #t))
+  (define s (udp-open-socket))
+  (define t (thread (lambda () (udp-send-to s "127.0.0.1" port #""))))
+  (test t sync/timeout 1 t)
+  (kill-thread t)
+  (test #t udp-send-to* s "127.0.0.1" port #"")
+  (sleep 0.05)
+  (test 2 values (let loop ([n 0])
+                      (define-values (len host port) (udp-receive!* r (make-bytes 1)))
+                      (if len (loop (add1 n)) n)))
+  (udp-close s)
+  (udp-close r))
+
 (for ([inside (in-list (list (lambda (thunk) (thunk))
                              (lambda (thunk)
                                (thread-wait (thread thunk)))

@@ -165,7 +165,7 @@
              (handle-error
               (lambda ()
                 (raise-network-error who r "send failed")))]
-            [(eqv? r 0)
+            [(and (eqv? r 0) (start . < . end)) ; an empty message is sent when `r` is 0
              (cond
                [(not wait?) #f]
                [else
