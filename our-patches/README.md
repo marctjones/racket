@@ -11,29 +11,42 @@ This branch starts at Racket 9.4 (`v9.4`). It holds patches that we keep for our
 
 ## Building
 
-`make base JOBS=4` builds a minimal Racket in `racket/`. `racket/bin/racket` runs it.
+`make base JOBS=4` builds a minimal Racket in `racket/`, in about 6 minutes on a cloud machine with 4 processors. `racket/bin/racket` runs it.
 
-## First: sockets that are not Racket's own
+What is under `racket/src/io` (and `thread`, `expander`, `regexp`, `schemify`) reaches Racket through generated files in `racket/src/cs/schemified`, which are
+committed with the change. Once per checkout, for the compiler and the tests:
 
-Seen in 9.4 (Windows) and 9.3 (Linux). The source of the first two was the same on Racket's `master` on 2026-12-30.
+    racket/bin/raco pkg config --set catalogs https://download.racket-lang.org/releases/9.4/catalog/
+    racket/bin/raco pkg install --auto --no-docs -j 4 --link pkgs/base pkgs/racket-lib pkgs/compiler-lib pkgs/zo-lib \
+      pkgs/racket-test-core pkgs/at-exp-lib pkgs/ffi2-lib pkgs/net-lib pkgs/sandbox-lib pkgs/racket-index
 
-1. `unsafe-socket->port` crashes. `racket/src/io/unsafe/port.rkt` hands the system's number to `open-input-output-tcp`, which wants rktio's own structure.
-   `unsafe-file-descriptor->port`, just above it, calls `rktio_system_fd` first. A socket needs that with `RKTIO_OPEN_SOCKET`.
-2. `unsafe-poll-ctx-fd-wakeup` (`racket/src/io/unsafe/schedule.rkt`) leaves out `RKTIO_OPEN_SOCKET`. On Windows the socket is then waited for as a file, and a
-   program that waits with `unsafe-fd->evt` looks again without sleeping. `unsafe-fd->evt` in `racket/collects/ffi/unsafe/port.rkt` knows
-   whether it has a socket, but has no way to say so.
-3. `unsafe-socket->semaphore` gave no answer within 15 seconds on Windows. Not looked into.
+After each change, with `racket/bin` first in `PATH`: `../build/bin/zuo . schemified` in `racket/src/cs` (4 minutes the first time, then 1), and
+`make base JOBS=4` again (1 minute). Without a change the generated files come out exactly as they are in 9.4.
 
-After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.scm` has to be made again; Racket's build notes say how.
+A test: `racket -f portlib.rktl` in `pkgs/racket-test-core/tests/racket`. Racket that crashed inside may ignore `timeout`; use `timeout -s KILL`.
+
+## Patches made
+
+| Patch | Tried |
+| --- | --- |
+| `unsafe-socket->port` crashed or hung, since it handed the system's number on as rktio's own structure | Linux: the new test hangs without the patch and passes with it. Not on Windows |
+| `unsafe-poll-ctx-fd-wakeup`, and so `unsafe-fd->evt`, took a socket for a file on Windows and polled without sleeping | Linux, where it changes nothing: the tests of ports pass. Not on Windows, the system it is for |
+
+`unsafe-fd->evt` with `#f` for its argument `socket?` is still wrong on Windows: it hands a file's handle to the same function.
+
+## First
+
+- Try both patches on Windows. The fork needs a workflow for that, started by hand and never on a push.
+- `unsafe-socket->semaphore` gave no answer within 15 seconds on Windows. Not looked into.
 
 ## Then
 
-4. Unix domain sockets on Windows (10 version 1803 and later) for the library `racket/unix-socket`. It lives in a repository of its own, not in this one.
+1. Unix domain sockets on Windows (10 version 1803 and later) for the library `racket/unix-socket`. It lives in a repository of its own, not in this one.
    `windows-sockets-trial/winsock.rkt` is a layer that worked on Windows Server 2025 without any change to Racket, and `windows-results.txt` is what
-   the trial printed. With 1 and 2 corrected most of it should no longer be needed.
-5. Named pipes on Windows, as server and client. Racket's ports use blocking reads and writes in a system thread, and a pipe that is
+   the trial printed. With the two patches above most of it should no longer be needed.
+2. Named pipes on Windows, as server and client. Racket's ports use blocking reads and writes in a system thread, and a pipe that is
    used both ways needs overlapped ones. One attempt with `open-input-output-file` on a pipe hung, and the cause was not found.
-6. To find out: a call to the socket of a program that had just been killed was accepted once on Windows (`stale.rkt`, corrected and not run since).
+3. To find out: a call to the socket of a program that had just been killed was accepted once on Windows (`stale.rkt`, corrected and not run since).
 
 ## Other faults, seen in 9.4
 
