@@ -2118,7 +2118,7 @@
     (for/fold ([names null] [override-names null] [methods null] [overrides null] [public-ht #f] [override-ht #f] [defaults (hash)]
                             #:result (values names override-names methods overrides defaults))
               ([intf (in-list interfaces)])
-      (for/fold ([names names] [override-names override-names] [methods null] [overrides overrides] [public-ht public-ht] [override-ht override-ht] [defaults defaults])
+      (for/fold ([names names] [override-names override-names] [methods methods] [overrides overrides] [public-ht public-ht] [override-ht override-ht] [defaults defaults])
                 ([(var def) (in-hash (interface-defaults intf))])
         (let ([public-ht (or public-ht (for/hasheq ([name (in-list new-public-names)])
                                          (values name #t)))]
@@ -2142,7 +2142,7 @@
                         "method name" (as-write var)
                         #:intf-name (interface-name intf))]
             [(not (eq? def (hash-ref defaults var (lambda () def))))
-             (obj-error 'class* "method has conflicting default implementations in among superinterfaces"
+             (obj-error 'class* "method has conflicting default implementations among superinterfaces"
                         "method name" (as-write var)
                         #:intf-name (interface-name intf))]
             [(and super
@@ -2154,6 +2154,9 @@
                 (obj-error 'class* "method implmentation in both superclass and superinterface"
                            "method name" (as-write var)
                            #:intf-name (interface-name intf))])]
+            [(hash-ref defaults var #f)
+             ;; already added: the interfaces share the one that has this implementation
+             (values names override-names methods overrides public-ht override-ht defaults)]
             [else
              (values (cons var names) override-names (cons def methods) overrides public-ht override-ht (hash-set defaults var def))])))))
   
@@ -3036,6 +3039,7 @@ An example
                                                          (kernel-form-identifier-list)))
                               (define def-ctx (syntax-local-make-definition-context))
                               (define localized-map (make-bound-identifier-mapping))
+                              (define interface-name (syntax-e #'name))
                               (define lookup-localize (lambda (id)
                                                         (bound-identifier-mapping-get
                                                          localized-map
@@ -3045,7 +3049,7 @@ An example
                                          [def (in-list (syntax->list #'(def ...)))])
                                 (proc-shape name def #t
                                             the-obj the-finder
-                                            bad (syntax-e #'name) expand-stop-names
+                                            bad interface-name expand-stop-names
                                             def-ctx lookup-localize)))])
                (class-syntax-protect
                 (quasisyntax/loc stx
@@ -3206,7 +3210,7 @@ An example
                             ;; if the implementation is `eq?`, it must be from the
                             ;; same superinterface
                             (not (eq? old-def def)))
-                   (obj-error 'interface "method has conflicting default implementations in among superinterfaces"
+                   (obj-error 'interface "method has conflicting default implementations among superinterfaces"
                               "method name" (as-write var)
                               #:intf-name name))
                  (hash-set all-defaults var def)]))))

@@ -2556,6 +2556,21 @@
                exn:fail:contract?
                #rx"broke its own contract")
 
+  ;; more than one interface, with a default in one or more of them
+  (let ()
+    (define a<%> (interface () [a #:public (lambda () 'a)]))
+    (define b<%> (interface () [b #:public (lambda () 'b)]))
+    (define o<%> (interface () o))
+    (define a1<%> (interface (a<%>) o))
+    (define a2<%> (interface (a<%>) p))
+    (define oa (new (class* object% (a<%> b<%> o<%>) (super-new) (define/public (o) 'o))))
+    (test '(a b o) (lambda () (list (send oa a) (send oa b) (send oa o))))
+    (define ob (new (class* object% (a1<%> a2<%>) (super-new)
+                      (define/public (o) 'o)
+                      (define/public (p) 'p))))
+    (test 'a (lambda () (send ob a)))
+    (err/rt-test (send ob a 1) exn:fail:contract:arity? #rx"a method in a<%>"))
+
   ;; ok to have default implementations from same original interface
   (test #t interface? (interface (i<%> i2<%>)))
   (test #t interface? (interface (i2<%> (interface (i<%>)))))
