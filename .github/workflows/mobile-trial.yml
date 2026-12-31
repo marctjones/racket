@@ -26,7 +26,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build
         run: |
-          mkdir racket/src/build && cd racket/src/build
+          make fetch-pb | tail -2
+          mkdir -p racket/src/build && cd racket/src/build
           ../configure --host=aarch64-apple-darwin --enable-ios=${{ matrix.sdk }} --enable-racket=auto --enable-libffi ${{ matrix.flags }} > conf.log 2>&1 || { tail -40 conf.log; exit 1; }
           (time make -j3) > make.log 2>&1 || { tail -60 make.log; exit 1; }
           make install > inst.log 2>&1 || { tail -60 inst.log; exit 1; }
