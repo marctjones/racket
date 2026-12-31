@@ -78,7 +78,9 @@
           [else (raise-argument-error 'regexp-replace-quote
                                       "(or/c string? bytes?)" s)]))
 
-  (define no-empty-edge-table (make-hash))
+  ;; Maps a pattern to a table from `n` to the regexp made for it.
+  ;; An entry goes away when its pattern is no longer used elsewhere.
+  (define no-empty-edge-table (make-weak-hash))
   (define (no-empty-edge-matches rx n)
     (define (tweaker rx n)
       (if (bytes? rx)
@@ -107,9 +109,11 @@
                    'regexp-tweaker
                    "(or/c regexp? byte-regexp? string? bytes?)"
                    rx)]))
-    (let ([key (cons n rx)])
-      (or (hash-ref no-empty-edge-table key #f)
-          (let ([rx* (run-tweak)]) (hash-set! no-empty-edge-table key rx*) rx*))))
+    (let ([made (hash-ref no-empty-edge-table rx #hasheqv())])
+      (or (hash-ref made n #f)
+          (let ([rx* (run-tweak)])
+            (hash-set! no-empty-edge-table rx (hash-set made n rx*))
+            rx*))))
 
   (define (regexp-try-match pattern input-port [start-k 0] [end-k #f] [out #f]
                             [prefix #""])
