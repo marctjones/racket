@@ -2015,6 +2015,36 @@
            (printf "b = ~a, a = ~s\n" x (eval '(let () (import (testfile-sff-4)) a)))))))
 )
 
+(mat strip-fasl-file-externals
+  ;; `compile-to-port` writes two entries, and only the second one declares
+  ;; external values
+  (let ()
+    (define (strip-and-load n)
+      (define externals (map box (iota n)))
+      (define saved (getenv "PBCHUNK_EXTERNALS"))
+      (call-with-port (open-file-output-port "testfile-sfe.so" (file-options replace))
+        (lambda (op)
+          (compile-to-port
+            (list `(lambda (x)
+                     (let ([shared '(one "two")])
+                       (list shared x ,@(map (lambda (b) `',b) externals) shared))))
+            op #f #f #f (machine-type) #f
+            (lambda (v) (and (memq v externals) #t))
+            'omit-rtds)))
+      (dynamic-wind
+        (lambda () (putenv "PBCHUNK_EXTERNALS" (number->string n)))
+        (lambda () (strip-fasl-file "testfile-sfe.so" "testfile-sfe-stripped.so" (fasl-strip-options inspector-source)))
+        (lambda () (putenv "PBCHUNK_EXTERNALS" (or saved "0"))))
+      (let ([r ((call-with-port (open-file-input-port "testfile-sfe-stripped.so")
+                  (lambda (ip) (load-compiled-from-port ip (list->vector externals))))
+                7)])
+        (and (equal? (car r) '(one "two"))
+             (eqv? (cadr r) 7)
+             (eq? (car r) (list-ref r (+ n 2)))
+             (andmap eq? externals (list-head (cddr r) n)))))
+    (andmap strip-and-load '(1 2 40)))
+)
+
 (mat $fasl-file-equal?
   (let ([fn (find-source "fatfib.ss")])
     (parameterize ([generate-inspector-information #t])
