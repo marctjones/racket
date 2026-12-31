@@ -1,0 +1,11 @@
+#lang racket/base
+(define str (make-string 200000 #\a))
+(define (work)
+  (for/fold ([h (hash)]) ([m (in-list (regexp-match-positions* #rx"a+" str))] [i 2000]) (hash-set h m i))
+  (for/fold ([h (hash)]) ([i 3000]) (hash-set h (format "~a" i) i)))
+(for ([i 300])
+  (define c (make-custodian))
+  (parameterize ([current-custodian c]) (thread #:pool 'own work))
+  (sleep (* 0.0005 (random 6)))
+  (custodian-shutdown-all c)
+  (when (zero? (modulo i 50)) (eprintf "~a " i)))

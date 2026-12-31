@@ -1,0 +1,58 @@
+# Ours, not Racket's. Runs our fuzzers, reproduction scripts and measurements with the official Racket 9.4
+# on macOS and Windows, with Linux beside them to compare. It runs when this branch is pushed.
+name: Look for platform bugs
+on:
+  push:
+    branches: [claude/project-thread-9v608o]
+concurrency:
+  group: platform-bugs
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  BASE: https://download.racket-lang.org/releases/9.4/installers
+  PYTHONIOENCODING: utf-8
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, windows-11-arm, ubuntu-24.04]
+        group: [fuzz, issues, probe, win, time, heap]
+        exclude:
+          - {os: macos-15, group: win}
+          - {os: ubuntu-24.04, group: win}
+          - {os: ubuntu-24.04, group: fuzz}
+          - {os: ubuntu-24.04, group: heap}
+          - {os: ubuntu-24.04, group: issues}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: our-patches
+      - name: Install Racket
+        shell: bash
+        run: |
+          case "${{ matrix.os }}" in
+            macos-15) curl -sSfLo r.dmg $BASE/racket-9.4-aarch64-macosx-cs.dmg
+              hdiutil attach -quiet -mountpoint /tmp/rkt r.dmg; cp -R "/tmp/rkt/Racket v9.4" "$HOME/racket"; echo "$HOME/racket/bin" >> $GITHUB_PATH;;
+            ubuntu*) curl -sSfLo r.sh $BASE/racket-9.4-x86_64-linux-cs.sh; sh r.sh --in-place --dest "$HOME/racket" > /dev/null; echo "$HOME/racket/bin" >> $GITHUB_PATH;;
+            windows-2022) curl -sSfLo r.exe $BASE/racket-9.4-x86_64-win32-cs.exe;;
+            windows-11-arm) curl -sSfLo r.exe $BASE/racket-9.4-arm64-win32-cs.exe;;
+          esac
+      - name: Install Racket (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait .\r.exe -ArgumentList '/S','/D=C:\Racket'
+          Copy-Item C:\Racket\Racket.exe C:\Racket\racket-ph.exe
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\racket-ph.exe'
+          New-Item -Force $k | Out-Null
+          New-ItemProperty $k -Name GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
+          New-ItemProperty $k -Name PageHeapFlags -PropertyType DWord -Value 3 | Out-Null
+          'C:\Racket' >> $env:GITHUB_PATH
+      - name: Run ${{ matrix.group }}
+        shell: bash
+        run: racket our-patches/platforms/run.rkt ${{ matrix.group }}

@@ -1,0 +1,10 @@
+#lang racket/base
+(define (mem) (for ([_ 3]) (collect-garbage)) (current-memory-use))
+(define n 0)
+(define (try label f)
+  (for ([round 3])
+    (define m (mem))
+    (for ([_ 10000]) (set! n (add1 n)) (f (regexp (format "~a|" n))))
+    (printf "~a: ~a bytes kept per call\n" label (quotient (- (mem) m) 10000))))
+(try "regexp-split" (lambda (rx) (regexp-split rx "abc")))
+(try "regexp-match*" (lambda (rx) (regexp-match* rx "abc")))

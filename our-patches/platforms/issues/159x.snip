@@ -1,0 +1,2 @@
+(regexp-replace* #rx"(?<=bb)b*?b" "bbbbb" "-")   ; gives "bb--b", should give "bb---"
+(regexp-replace* #rx#"(?<=bb)b*?b" #"bbbbb" #"-") ; gives #"bb--b", should give #"bb---"

@@ -1,0 +1,12 @@
+#lang racket/base
+(require racket/string)
+(define (mem) (for ([_ 3]) (collect-garbage)) (current-memory-use))
+(define n 0)
+(define (try label f)
+  (for ([round 3])
+    (define m (mem))
+    (for ([_ 10000]) (set! n (add1 n)) (f (format "sep~a" n)))
+    (printf "~a: ~a bytes kept per call\n" label (quotient (- (mem) m) 10000))))
+(try "string-split" (lambda (s) (string-split "abc" s)))
+(try "string-trim" (lambda (s) (string-trim "abc" s)))
+(try "string-replace, immutable" (lambda (s) (string-replace "abc" (string->immutable-string s) "x")))

@@ -1,0 +1,4 @@
+(define/contract h (hash/c number? symbol?)
+  (make-hasheqv (list (cons (* 1.0 (string->number "2.5")) 'v))))
+(hash-ref h (string->number "2.5") 'missing)              ; 'v
+(hash-ref (hash-copy h) (string->number "2.5") 'missing)  ; 'missing

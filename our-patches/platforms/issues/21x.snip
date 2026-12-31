@@ -1,0 +1,4 @@
+(regexp-replace* "(?<=(?<=a)b)c|b" "abc" "X")   ; "aXc", should be "aXX"
+(regexp-match-positions* "(?<=(?<=a)b)c|b" "abc") ; '((1 . 2)), should have (2 . 3) too
+(regexp-replace* #px"(?<=^b)c|b" "abc" "X")     ; "aXX", should be "aXc"
+(regexp-replace* #px"(?<=\\bb)c|b" "abc" "X")   ; "aXX", should be "aXc"

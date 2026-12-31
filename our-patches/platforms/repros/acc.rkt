@@ -1,0 +1,16 @@
+#lang racket/base
+(require racket/tcp)
+(define l (tcp-listen 0 50 #t "127.0.0.1"))
+(define-values (h p h2 p2) (tcp-addresses l #t))
+(define-values (ci co) (tcp-connect "127.0.0.1" p))
+;; use up all file descriptors
+(define hog (let loop ([a '()]) (define f (with-handlers ([exn:fail? (λ (e) #f)]) (open-input-file "/dev/null"))) (if f (loop (cons f a)) a)))
+(eprintf "hogged ~a\n" (length hog))
+(define r (with-handlers ([exn:fail? (λ (e) (eprintf "accept error: ~a\n" (car (regexp-match #rx"^[^\n]*" (exn-message e)))) 'err)]) (tcp-accept l)))
+(eprintf "after accept\n")
+(for-each close-input-port hog)
+(define t (thread (λ () (eprintf "another thread ran\n"))))
+(sleep 0.1)
+(eprintf "slept\n")
+(define-values (i o) (tcp-accept l))
+(eprintf "second accept ok\n")

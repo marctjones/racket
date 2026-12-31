@@ -1,0 +1,3 @@
+(split-path (bytes->path #"C:\\a\\*\\*.txt" (quote windows)))  ; the base
+(define-values (base name dir?) (split-path (bytes->path #"C:\\a\\*\\" (quote windows))))
+(path->bytes name) ; #"\\\\?\\REL\\\\*"

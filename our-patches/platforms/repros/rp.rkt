@@ -1,0 +1,45 @@
+#lang racket/base
+;; print/read round trips, limited ports, xml
+(require racket/port racket/list xml racket/set racket/flonum net/url)
+(define-namespace-anchor anc) (define ns (namespace-anchor->namespace anc))
+(define cs (append (string->list "abcXYZ019+-.#|\\\"';,`@%()[]{}eEdf/i_ \t\n") '(#\u3bb #\u0 #\u7f #\uA0 #\u85 #\u2028 #\u301 #\uFEFF #\U1F600 #\uE000 #\u130 #\uDF #\u1C5)))
+(define (pick l) (list-ref l (random (length l))))
+(define (rstr) (build-string (random 6) (lambda (_) (pick cs))))
+(define shown (make-hash))
+(define (report k . xs) (hash-update! shown k add1 0) (when (<= (hash-ref shown k) 4) (printf "~s: ~s\n" k xs)))
+(define (rnd d)
+  (case (random (if (zero? d) 9 15))
+    [(0) (string->symbol (rstr))] [(1) (rstr)] [(2) (pick cs)] [(3) (string->keyword (rstr))]
+    [(4) (string->bytes/utf-8 (rstr))] [(5) (floating-point-bytes->real (apply bytes (build-list 8 (lambda (_) (random 256)))))]
+    [(6) (/ (- (random 100) 50) (add1 (random 9)))] [(7) (make-rectangular (random 9) (/ (add1 (random 9)) 3.0))] [(8) (pick (list #t #f '() (void)))]
+    [(9) (cons (rnd (sub1 d)) (rnd (sub1 d)))] [(10) (vector->immutable-vector (build-vector (random 3) (lambda (_) (rnd (sub1 d)))))]
+    [(11) (box-immutable (rnd (sub1 d)))] [(12) (hash (rnd (sub1 d)) (rnd (sub1 d)))] [(13) (list 'quote (rnd (sub1 d)))] [(14) (list (pick '(quote unquote quasiquote syntax unsyntax-splicing unquote-splicing)) (rnd (sub1 d)))]))
+(define (has-void? v) (let/ec k (let loop ([v v]) (cond [(void? v) (k #t)] [(pair? v) (loop (car v)) (loop (cdr v))] [(vector? v) (for-each loop (vector->list v))] [(box? v) (loop (unbox v))] [(hash? v) (hash-for-each v (lambda (a b) (loop a) (loop b)))])) #f))
+(define t0 (current-inexact-milliseconds))
+(define count 0)
+(let loop () (when (< (- (current-inexact-milliseconds) t0) 25000)
+  (set! count (add1 count))
+  (define v (rnd 2))
+  (unless (has-void? v)
+   (for ([cs? '(#t #f)])
+    (parameterize ([read-case-sensitive cs?])
+     (define s (let ([o (open-output-string)]) (write v o) (get-output-string o)))
+     (define r (with-handlers ([exn:fail? exn-message]) (read (open-input-string s))))
+     (unless (equal? r v) (report (list 'write cs?) v s r))))
+   (define s (let ([o (open-output-string)]) (print v o) (get-output-string o)))
+   (define r (with-handlers ([exn:fail? exn-message]) (parameterize ([current-namespace ns]) (eval (read (open-input-string s))))))
+   (unless (equal? r v) (report 'print v s r)))
+  ;; xml
+  (define txt (list->string (filter (lambda (c) (or (memv c '(#\tab #\newline)) (char>=? c #\space))) (string->list (rstr)))))
+  (define x `(a ((b ,txt)) ,@(if (equal? txt "") '() (list txt))))
+  (define xs (xexpr->string x))
+  (define xr (with-handlers ([exn:fail? exn-message]) (string->xexpr xs)))
+  (define (joinx x) (if (list? x) (list (car x) (cadr x) (apply string-append (map (lambda (e) (cond [(string? e) e] [(symbol? e) (format "&~a;" e)] [(integer? e) (string (integer->char e))] [else (format "~s" e)])) (cddr x)))) x))
+  (unless (equal? (joinx x) (joinx xr)) (report 'xml x xs xr))
+  ;; url
+  (define u (url "http" #f "h" #f #t (list (path/param (rstr) (list (rstr)))) (list (cons (string->symbol (rstr)) (rstr))) (rstr)))
+  (define us (with-handlers ([exn:fail? exn-message]) (url->string u)))
+  (define ur (with-handlers ([exn:fail? exn-message]) (string->url us)))
+  (unless (equal? ur u) (report 'url u us ur))
+  (loop)))
+(printf "~a runs ~s\n" count shown)

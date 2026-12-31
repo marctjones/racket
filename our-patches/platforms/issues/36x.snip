@@ -1,0 +1,6 @@
+(define (w b) (bytes->path b 'windows))
+(simplify-path (w #".\\c:") #f)                   ; c: (a drive, no longer relative)
+(simplify-path (w #"x\\.\\c:") #f)                ; error: drive cannot be added to a base path
+(simplify-path (w #"\\\\.\\b\\\\?\\RED\\") #f)      ; bytes-append: contract violation, given: 'same
+(build-path/convention-type 'windows (w #"..\\aux\\") (w #"\\\\?\\REL\\\\a?"))
+                                                  ; bytes-append: contract violation, given: 'up

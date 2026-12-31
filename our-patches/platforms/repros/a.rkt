@@ -1,0 +1,38 @@
+#lang racket/base
+(require racket/treelist racket/date racket/math racket/sequence racket/list racket/string)
+(define-syntax-rule (T e) (begin (printf "~s\n   => " 'e) (with-handlers ([void (λ (x) (printf "EXN ~a\n" (if (exn? x) (exn-message x) x)))]) (call-with-values (λ () e) (λ vs (for ([v vs]) (printf "~s " v)) (newline))))))
+;; treelist equality
+(define S (vector->treelist (build-vector 1024 values)))
+(define a (treelist-append S (treelist-take S 992)))
+(define b (treelist-append (treelist-take S 992) S))
+(T (list (treelist-length a) (treelist-length b)))
+(T (equal? (treelist->list a) (treelist->list b)))
+(T (equal? a b))
+(define big (vector->treelist (build-vector 4096 values)))
+(for* ([k '(32 64 512 992 1024 1056 2048)])
+  (define a (treelist-append big (treelist-take big k)))
+  (define b (treelist-append (treelist-take big k) big))
+  (printf "~a ~a ~a\n" k (equal? (treelist->list a) (treelist->list b)) (equal? a b)))
+;; date
+(define (mk y m d off) (make-date* 0 0 0 d m y 0 0 #f off 0 "X"))
+(T (date->julian/scaliger (mk 2000 1 1 0)))
+(T (date->julian/scaliger (mk 1899 1 1 0))) ; 2414656
+(T (date->julian/scaliger (mk 1800 1 1 0))) ; 2378497
+(T (date->julian/scaliger (mk 1858 11 17 0))) ; 2400001 (JD at noon)
+(T (parameterize ([date-display-format 'rfc2822]) (date->string (mk 2000 1 1 -17100) #t)))
+(T (parameterize ([date-display-format 'rfc2822]) (date->string (mk 2000 1 1 17100) #t)))
+(T (parameterize ([date-display-format 'iso-8601]) (date->string (mk 800 1 1 17100) #t)))
+(T (tanh 100.0+1.0i)) (T (tanh 100.0-1.0i)) (T (sinh 710.0)) (T (cosh 710.0)) (T (sinh 1e-9)) 
+(T (sinh 1.0+0.0i))(T (tanh 0.5+1/2i)) (T (tanh +inf.0+1.0i)) (T (tanh 1/2+1i))
+(T (sequence-ref (sequence-tail (in-vector (vector 1)) 5) 0))
+(T (let ([s (in-combinations '(1 2 3) 2)]) (list (sequence->list s) (sequence->list s))))
+(T (let ([s (in-permutations '(1 2 3))]) (list (length (sequence->list s)) (length (sequence->list s)))))
+(T (list-set '(1) 3 2))
+(for ([i 3000]) (define e (- (random 40) 20)) (define q (* (expt 10 e) (+ 1 (random 99)) )) 
+  (define m (order-of-magnitude q)) (unless (and (<= (expt 10 m) q) (< q (expt 10 (add1 m)))) (printf "oom ~a\n" q)))
+;; string-find fuzz
+(define (rs n k) (build-string n (λ (_) (string-ref "abc" (random k)))))
+(define (naive s t) (for/first ([i (in-range 0 (+ 1 (- (string-length s) (string-length t))))] #:when (string=? t (substring s i (+ i (string-length t))))) i))
+(for ([i 300000]) (define k (+ 1 (random 3))) (define s (rs (random 60) k)) (define t (rs (random 20) k))
+  (define-values (x y) (values (and (<= (string-length t) (string-length s)) (naive s t)) (string-find s t)))
+  (unless (equal? x y) (printf "FIND ~s ~s ~s ~s\n" s t x y)))

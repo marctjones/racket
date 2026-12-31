@@ -1,0 +1,28 @@
+#lang racket/base
+(require "../p.rkt" racket/tcp racket/udp racket/port racket/list)
+(define-syntax-rule (L e) (T* 'e (let ([ch (make-channel)]) (thread (lambda () (channel-put ch (with-handlers ([void (lambda (x) (list 'EXN (if (exn? x) (exn-message x) x) (and (exn:fail:network:errno? x) (exn:fail:network:errno-errno x))))]) (define t (current-inexact-milliseconds)) (define v e) (list v (round (- (current-inexact-milliseconds) t)) 'ms))))) (or (sync/timeout 25 ch) 'HANG))))
+(define (port l) (define-values (a b c d) (tcp-addresses l #t)) b)
+(define l (tcp-listen 0 5 #f "127.0.0.1")) (define p (port l))
+(L (begin (tcp-close (tcp-listen p 5 #f "127.0.0.1")) 'second-listener-allowed)) (L (begin (tcp-close (tcp-listen p 5 #t "127.0.0.1")) 'second-listener-allowed-with-reuse))
+(define lr (tcp-listen 0 5 #t "127.0.0.1")) (L (begin (tcp-close (tcp-listen (port lr) 5 #t "127.0.0.1")) 'second-listener-allowed-when-both-reuse))
+(define lany (tcp-listen 0 5 #t)) (L (begin (tcp-close (tcp-listen (port lany) 5 #t)) 'second-listener-allowed-when-both-reuse-any-address)) (L (begin (tcp-close (tcp-listen (port lany) 5 #t "127.0.0.1")) 'second-listener-on-one-address-of-any))
+(define free (let ([x (tcp-listen 0 5 #f "127.0.0.1")]) (begin0 (port x) (tcp-close x))))
+(L (tcp-connect "127.0.0.1" free)) (L (tcp-connect "localhost" free)) (L (tcp-connect "no-such-host.invalid" 80)) (L (tcp-connect "" 80)) (L (tcp-connect "127.0.0.1" 1 "127.0.0.1" 99))
+(L (let-values ([(i o) (tcp-connect "localhost" (port lany))]) (define-values (a b c d) (tcp-addresses i #t)) (list a c))) (L (let-values ([(i o) (tcp-connect "::1" (port lany))]) (define-values (a b c d) (tcp-addresses i #t)) (list a c)))
+;; ends of a connection
+(define (conn) (define-values (i o) (tcp-connect "127.0.0.1" p)) (define-values (i2 o2) (tcp-accept l)) (values i o i2 o2))
+(L (let-values ([(i o i2 o2) (conn)]) (close-output-port o) (define r (read-byte i2)) (write-string "back" o2) (close-output-port o2) (list r (port->string i))))
+(L (let-values ([(i o i2 o2) (conn)]) (tcp-abandon-port o) (tcp-abandon-port i) (sleep 0.1) (list (read-byte i2) (with-handlers ([exn:fail? exn-message]) (for ([_ 50]) (write-bytes (make-bytes 100000) o2) (flush-output o2) (sleep 0.01)) 'no-error))))
+(L (let-values ([(i o i2 o2) (conn)]) (write-bytes (make-bytes 1000) o) (flush-output o) (close-input-port i2) (close-output-port o2) (sleep 0.2) (with-handlers ([exn:fail? exn-message]) (port->bytes i))))
+(L (let-values ([(i o i2 o2) (conn)]) (define n 30000000) (define b (apply bytes (for/list ([i 4096]) (modulo (* i 7) 256)))) (define t (thread (lambda () (for ([_ (quotient n 4096)]) (write-bytes b o)) (close-output-port o)))) (define got (port->bytes i2)) (list (bytes-length got) (for/and ([k (in-range 0 (bytes-length got) 4096)]) (equal? (subbytes got k (+ k 4096)) b)))))
+(L (let ([xs (for/list ([_ 300]) (call-with-values conn list))]) (for ([x xs]) (write-byte 7 (cadr x)) (flush-output (cadr x))) (begin0 (for/sum ([x xs]) (read-byte (caddr x))) (for ([x xs]) (close-input-port (car x)) (close-output-port (cadr x)) (close-input-port (caddr x)) (close-output-port (cadddr x))))))
+(L (begin (tcp-abandon-port 5)))
+;; udp
+(define (us) (define u (udp-open-socket)) (udp-bind! u "127.0.0.1" 0) u) (define (up u) (define-values (a b c d) (udp-addresses u #t)) b)
+(L (let ([a (us)] [b (us)]) (for/list ([n '(0 1 1472 8000 9216 9217 65507)]) (with-handlers ([exn:fail? exn-message]) (udp-send-to a "127.0.0.1" (up b) (make-bytes n 5)) (define buf (make-bytes 70000)) (define r (sync/timeout 1 (udp-receive!-evt b buf))) (list n (and r (car r)))))))
+(L (let ([a (us)] [b (us)]) (udp-send-to a "127.0.0.1" (up b) (make-bytes 100 5)) (define-values (n h p) (udp-receive! b (make-bytes 10))) n))
+;; send to a closed port, then receive: Windows reports the earlier failure here
+(L (let ([a (us)] [b (us)]) (define dead (up b)) (udp-close b) (for ([_ 3]) (udp-send-to a "127.0.0.1" dead #"x")) (sleep 0.2) (define r (sync/timeout 1 (udp-receive!-evt a (make-bytes 10)))) (define c (us)) (udp-send-to c "127.0.0.1" (up a) #"real") (list r (sync/timeout 1 (udp-receive!-evt a (make-bytes 10))))))
+(L (let ([a (us)] [b (us)]) (define dead (up b)) (udp-close b) (udp-connect! a "127.0.0.1" dead) (for/list ([_ 4]) (sleep 0.05) (with-handlers ([exn:fail? exn-message]) (udp-send a #"x")))))
+(L (let ([u (udp-open-socket "239.1.2.3" 9999)]) (udp-bind! u #f 0 #t) (udp-multicast-join-group! u "239.1.2.3" #f) (list (udp-multicast-loopback? u) (udp-multicast-ttl u) (udp-multicast-interface u))))
+(L (let ([u (udp-open-socket "::1" 9)]) (udp-bind! u "::1" 0) (define-values (a b c d) (udp-addresses u #t)) a))

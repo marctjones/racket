@@ -1,0 +1,20 @@
+#lang racket/base
+;; 135: directory-list of a drive's root against `dir`
+(require racket/system racket/port racket/string racket/list racket/file)
+(define (dir p) (filter (lambda (s) (not (string=? s ""))) (string-split (with-output-to-string (lambda () (system (format "chcp 65001 >nul & dir /a /b ~a" p)))) #rx"\r?\n")))
+(define (check r)
+  (define want (dir r)) (define missing (make-hash)) (define errs (make-hash))
+  (for ([i 2000])
+    (define keep (for/list ([k (random 5)]) (directory-exists? r)))
+    (define got (with-handlers ([exn:fail? (lambda (x) (hash-update! errs (exn-message x) add1 0) #f)]) (map path->string (directory-list r))))
+    (when got (hash-update! missing (remove* got want) add1 0)))
+  (printf "~a holds ~s\n  missing from directory-list, 2000 calls: ~s\n  errors: ~s\n" r want missing errs))
+(check "C:\\") (when (directory-exists? "D:\\") (check "D:\\"))
+;; new small drives: one empty, one with a file whose name comes first
+(define script (make-temporary-file "dp~a.txt")) (define vhd (path->string (build-path (find-system-path 'temp-dir) "t132.vhdx")))
+(display-to-file #:exists 'truncate (format "create vdisk file=\"~a\" maximum=64 type=expandable\r\nselect vdisk file=\"~a\"\r\nattach vdisk\r\ncreate partition primary\r\nformat fs=fat32 quick\r\nassign letter=X\r\n" vhd vhd) script)
+(void (system (format "diskpart /s \"~a\" >nul" script)))
+(printf "X: made: ~a\n" (directory-exists? "X:\\"))
+(when (directory-exists? "X:\\")
+  (void (system "attrib -h -s \"X:\\System Volume Information\" 2>nul & rmdir /s /q \"X:\\System Volume Information\" 2>nul"))
+  (check "X:\\") (display-to-file "x" "X:\\only.txt") (check "X:\\") (display-to-file "x" "X:\\second.txt") (check "X:\\"))

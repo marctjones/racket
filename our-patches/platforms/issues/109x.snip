@@ -1,0 +1,2 @@
+(define o (open-output-file "fifo" #:exists 'append))  ; no reader: allowed
+(open-output-file "new" #:exists 'error)

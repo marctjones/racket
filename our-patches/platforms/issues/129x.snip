@@ -1,0 +1,2 @@
+(with-handlers ([void (lambda (x) 'caught)])
+  (read (open-input-string "#40000000000(1)")))

@@ -1,0 +1,10 @@
+#lang racket/base
+(require file/gunzip racket/port racket/file file/unzip)
+(define b (file->bytes "trunc.gz"))
+(define o (open-output-bytes))
+(printf "~s\n" (with-handlers ([exn:fail? exn-message]) (gunzip-through-ports (open-input-bytes b) o)))
+(define r (get-output-bytes o))
+(printf "~a bytes, all 255 after ~a? ~a\n" (bytes-length r) 2100 (for/and ([x (subbytes r 2100)]) (= x 255)))
+(define g (file->bytes "ok.gz"))
+(for ([n '(12 15 20 24)]) (define o (open-output-bytes))
+ (printf "~a: ~s ~s\n" n (with-handlers ([exn:fail? exn-message]) (gunzip-through-ports (open-input-bytes (subbytes g 0 n)) o)) (get-output-bytes o)))

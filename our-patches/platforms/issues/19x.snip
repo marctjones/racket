@@ -1,0 +1,8 @@
+(regexp-match-positions #px#"^(?:(?(?=a)ab|c))*([^abc])" #"cab")
+; '((0 . 0) (-1 . 0)), should be #f
+(regexp-match #px#"^(?:(?(?=a)ab|c))*([^abc])" #"cab")
+; subbytes: contract violation, given: -1
+(regexp-match-positions #px"(?:(?(?=a)ab|c))*cab" "ccabab")
+; #f, should be '((0 . 4)), as "(?:ab|c)*cab" gives
+(regexp-match-positions #px"(?>.)*a" "baλλλλ")
+; #f, should be '((0 . 2))

@@ -1,0 +1,16 @@
+#lang racket/base
+;; evaluate each form of a snippet taken from an issue
+(define f (vector-ref (current-command-line-arguments) 0))
+(define ns (make-base-namespace))
+(parameterize ([current-namespace ns])
+  (for ([m '(racket racket/date racket/math json)]) (namespace-require m)))
+(define in (open-input-file f)) (read-accept-compiled #f)
+(let loop ()
+  (define e (with-handlers ([exn:fail:read? (lambda (x) eof)]) (read in)))
+  (unless (eof-object? e)
+    (printf "~s\n   => " e) (flush-output)
+    (with-handlers ([void (lambda (x) (printf "EXN ~a" (if (exn? x) (exn-message x) x)))])
+      (parameterize ([current-namespace ns])
+        (call-with-values (lambda () (eval e)) (lambda vs (for ([v vs]) (define s (format "~s " v)) (display (if (> (string-length s) 500) (substring s 0 500) s)))))))
+    (newline) (flush-output)
+    (loop)))

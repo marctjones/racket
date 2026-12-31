@@ -1,0 +1,2 @@
+(with-handlers ([exn:fail? exn-message])
+  (copy-file "src" "dst" #t))

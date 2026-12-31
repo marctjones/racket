@@ -1,0 +1,3 @@
+(require racket/date)
+(parameterize ([date-display-format 'rfc2822])
+  (date->string (make-date 0 0 12 1 1 2020 0 0 #f -17100) #t)) ; "... -0415"

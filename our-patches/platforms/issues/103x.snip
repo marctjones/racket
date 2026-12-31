@@ -1,0 +1,4 @@
+(memcpy d src 2 5)          ; source offset 2, count 5: copies 2 bytes, not 5
+(memcpy b 0 a 3 2 _scheme)  ; copies elements 0 and 1 of a, not 3 and 4
+(memcpy b 3 a 0 2 _scheme)  ; copies elements 3 and 4 of a, not 0 and 1
+(memmove a 1 a 0 5 _scheme) ; changes nothing

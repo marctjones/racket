@@ -1,0 +1,13 @@
+#lang racket/base
+(require racket/place)
+(define-syntax-rule (t e) (begin (write 'e) (display "\n   => ") (with-handlers ([exn? (lambda (x) (printf "EXN ~s" (exn-message x)))]) (write e)) (newline)))
+(t (format "~x" 'a)) (t (format "~x ~x" 'a 10)) (t (format "~c ~c" 1 #\a)) (t (format "~c ~x" 1 2))
+(define (dag n) (for/fold ([x '()]) ([i n]) (cons x x)))
+(define-values (a b) (place-channel))
+(for ([n '(16 18 20 22)])
+  (define d (dag n))
+  (define t0 (current-inexact-milliseconds))
+  (place-message-allowed? d)
+  (define t1 (current-inexact-milliseconds))
+  (place-channel-put a d)
+  (printf "depth ~a (~a pairs): allowed? ~a ms, put ~a ms\n" n n (round (- t1 t0)) (round (- (current-inexact-milliseconds) t1))))

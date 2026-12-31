@@ -1,0 +1,30 @@
+#lang racket/base
+;; What this process holds from the operating system: memory and open handles (Windows) or descriptors.
+(require ffi/unsafe)
+(provide os native-memory open-handles win-lib mem T T* python gc)
+(define os (let ([t (system-type 'os)]) (if (eq? t 'unix) 'linux t)))
+(define win? (eq? os 'windows))
+(define (win-lib n) (and win? (ffi-lib n)))
+(define k32 (win-lib "kernel32"))
+(define self (if win? ((get-ffi-obj "GetCurrentProcess" k32 (_fun -> _intptr))) 0))
+(define hcount (and win? (get-ffi-obj "GetProcessHandleCount" k32 (_fun _intptr (n : (_ptr o _uint32)) -> _bool -> n))))
+(define minfo (and win? (get-ffi-obj "K32GetProcessMemoryInfo" k32 (_fun _intptr _pointer _uint32 -> _bool))))
+(define rusage (and (eq? os 'macosx) (get-ffi-obj "proc_pid_rusage" #f (_fun _int _int _pointer -> _int))))
+(define getpid (and (eq? os 'macosx) (get-ffi-obj "getpid" #f (_fun -> _int))))
+(define buf (malloc 512 'raw))
+(define (native-memory)
+  (case os
+    [(windows) (ptr-set! buf _uint32 80) (minfo self buf 80) (ptr-ref buf _size 9)]
+    [(macosx) (rusage (getpid) 0 buf) (ptr-ref buf _uint64 9)]
+    [else (define l (call-with-input-file "/proc/self/statm" read-line))
+          (* 4096 (- (string->number (cadr (regexp-match #rx"^[0-9]+ ([0-9]+)" l))) (string->number (cadr (regexp-match #rx"^[0-9]+ [0-9]+ ([0-9]+)" l)))))]))
+(define (open-handles)
+  (case os [(windows) (hcount self)] [else (length (directory-list (if (eq? os 'macosx) "/dev/fd" "/proc/self/fd")))]))
+(define (gc) (for ([_ 3]) (collect-garbage)))
+(define (mem) (gc) (current-memory-use))
+(define python (or (find-executable-path (if win? "python.exe" "python3")) (find-executable-path "python")))
+(define-syntax-rule (T e) (T* 'e e))
+(define-syntax-rule (T* label e) (begin (write label) (display "\n   => ")
+  (with-handlers ([void (lambda (x) (if (exn? x) (printf "EXN ~s" (exn-message x)) (printf "RAISED ~s" x)))])
+    (call-with-values (lambda () e) (lambda vs (for ([v vs]) (write v) (display " ")))))
+  (newline) (flush-output)))

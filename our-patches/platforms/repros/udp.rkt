@@ -1,0 +1,11 @@
+#lang racket/base
+(require racket/udp)
+(define u (udp-open-socket)) (define r (udp-open-socket)) (udp-bind! r "127.0.0.1" 0)
+(define-values (h p a b) (udp-addresses r #t))
+(udp-connect! u "127.0.0.1" p)
+(eprintf "send*: ~a\n" (udp-send* u #"hi"))
+(eprintf "sleeping\n")
+(sleep 0.1)
+(eprintf "slept\n")
+(eprintf "evt: ~a\n" (sync/timeout 3 (udp-send-evt u #"hi")))
+(define n (udp-send* u #"yo")) (eprintf "send* ~a\n" n)

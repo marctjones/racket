@@ -1,0 +1,10 @@
+#lang racket/base
+(require racket/udp)
+(define u (udp-open-socket)) 
+(eprintf "~a\n" (with-handlers ([exn:fail? exn-message]) (sync/timeout 1 (udp-receive!-evt u (make-bytes 10)))))
+(sleep 0.05) (eprintf "slept\n")
+(define v (udp-open-socket)) (udp-connect! v "127.0.0.1" 9)
+(eprintf "~a\n" (with-handlers ([exn:fail? exn-message]) (sync/timeout 1 (udp-send-to-evt v "127.0.0.1" 9 #"abc"))))
+(sleep 0.05) (eprintf "slept\n")
+(eprintf "~a\n" (with-handlers ([exn:fail? exn-message]) (sync/timeout 1 (udp-send-evt u #"abc"))))
+(sleep 0.05) (eprintf "slept\n")

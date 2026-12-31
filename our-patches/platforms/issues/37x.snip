@@ -1,0 +1,4 @@
+(require racket/list)
+(define s (in-permutations '(1 2)))
+(length (for/list ([x s]) x)) ; 2
+(length (for/list ([x s]) x)) ; 0

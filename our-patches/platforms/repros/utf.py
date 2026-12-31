@@ -1,0 +1,9 @@
+import random,json
+random.seed(3)
+P=[0x41,0x7f,0x80,0xbf,0xc0,0xc1,0xc2,0xdf,0xe0,0xa0,0x9f,0xed,0xef,0xf0,0x90,0x8f,0xf4,0xf5,0xff]
+for _ in range(60000):
+    b=bytes(random.choice(P) if random.random()<.8 else random.randrange(256) for _ in range(random.randint(0,9)))
+    if random.random()<.5: b=''.join(chr(random.choice([0x41,0x7ff,0x800,0xd7ff,0xe000,0xffff,0x10000,0x10ffff])) for _ in range(3)).encode()+b
+    try: r=b.decode(); r=[ord(c) for c in r]
+    except UnicodeDecodeError: r=None
+    print(json.dumps([list(b),r]))

@@ -1,0 +1,11 @@
+#lang racket/base
+(require ffi/unsafe ffi/unsafe/port racket/port)
+(define k (ffi-lib "kernel32"))
+(define create (get-ffi-obj "CreateFileW" k (_fun _string/utf-16 _uint32 _uint32 _pointer _uint32 _uint32 _pointer -> _intptr)))
+(define alloc (get-ffi-obj "AllocConsole" k (_fun -> _bool)))
+(define h (let ([h (create "CONOUT$" #xC0000000 3 #f 3 0 #f)]) (if (= h -1) (begin (printf "AllocConsole ~a\n" (alloc)) (create "CONOUT$" #xC0000000 3 #f 3 0 #f)) h)))
+(printf "handle ~a\n" h)
+(define o (unsafe-file-descriptor->port h 'con '(write)))
+(printf "terminal? ~a\n" (terminal-port? o))
+(define (try b) (define c (bytes-copy b)) (define r (with-handlers ([exn:fail? exn-message]) (write-bytes-avail c o))) (printf "wrote ~s, result ~a, bytes afterwards ~s~a\n" b r c (if (equal? b c) "" "   CHANGED")))
+(for ([b (list #"plain" #"\300\200" #"\300\200abc" #"\340\200\200" #"\355\240\200" #"\360\200\200\200" #"\364\220\200\200" #"\377\377\377\377" #"\303x" #"a\300\200\300\200")]) (try b))

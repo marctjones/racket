@@ -1,0 +1,2 @@
+(copy-file "a" "a" #t)   ; "a" held 14 bytes, and is now empty
+(copy-file "l" "a" #t)   ; "l" is a symbolic link to "a": the same result

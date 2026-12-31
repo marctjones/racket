@@ -1,0 +1,4 @@
+(define a (make-placeholder #f))
+(define b (make-placeholder a))
+(placeholder-set! a b)
+(make-reader-graph a)   ; loops forever

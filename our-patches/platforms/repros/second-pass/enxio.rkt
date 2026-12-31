@@ -1,0 +1,18 @@
+#lang racket/base
+(require racket/system)
+(define-syntax-rule (t e) (begin (write 'e) (display "\n   => ") (with-handlers ([exn? (lambda (x) (printf "EXN ~s" (exn-message x)))]) (write e)) (newline)))
+(define (nfds) (length (directory-list "/proc/self/fd")))
+(system* "/usr/bin/mkfifo" "enx/f")
+(define (put f mode) (define o (open-output-file f #:exists mode)) (write-bytes #"data" o) (close-output-port o) (file->b f))
+(define (file->b f) (call-with-input-file f (lambda (i) (read-bytes 100 i))))
+(t (put "enx/a0" 'error))
+(define n0 (nfds))
+;; a FIFO with no reader
+(define o (open-output-file "enx/f" #:exists 'append))
+(t (put "enx/a1" 'error))
+(t (put "enx/a2" 'error))
+(t (put "enx/a3" 'truncate))
+(for ([i 20]) (with-handlers ([void void]) (put (format "enx/b~a" i) 'truncate)))
+(printf "descriptors before ~a, after ~a\n" n0 (nfds))
+(close-output-port o)
+(t (put "enx/a4" 'error))
