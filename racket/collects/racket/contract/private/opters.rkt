@@ -1,5 +1,6 @@
 #lang racket/base
 (require "misc.rkt"
+         "list.rkt"
          "opt.rkt"
          "guts.rkt"
          "blame.rkt"
@@ -244,7 +245,7 @@
                                     [that that])
                         (syntax (comparison this that))))))
              #:chaperone #t
-             #:name #`'(#,name m))))))))
+             #:name #`(list '#,name m))))))))
 
 (define (raise-opt-single-comparison-opter-error blame val comparison m predicate?)
   (raise-blame-error
@@ -327,6 +328,15 @@
       #'real?
       '(and/c real? negative?))]))
 
+;; A pair or list contract is flat when the contracts inside it are, but an optres
+;; without a flat predicate can still be for a flat contract. So use the code of the
+;; opters below only when everything inside is known to be flat, or when there is a call to
+;; a `define-opt/c` function that is being defined: making its contract here wouldn't end.
+;; Otherwise the opter returns #f, and the contract is made without opt/c.
+(define-for-syntax (unroll? stx . optres)
+  (or (andmap optres-flat optres)
+      (contains-unfinished-call? stx)))
+
 (define/opter (cons/c opt/i opt/info stx)
   (define (opt/cons-ctc hdp tlp)
     (define optres-hd (opt/i (opt/info-add-blame-context 
@@ -341,44 +351,56 @@
                              tlp))
     (with-syntax ((check (with-syntax ((val (opt/info-val opt/info)))
                            (syntax (pair? val)))))
-      (build-optres
-       #:exp
-       (with-syntax ((val (opt/info-val opt/info))
-                     (ctc (opt/info-contract opt/info))
-                     (blame (opt/info-blame opt/info))
-                     (next-hdp (optres-exp optres-hd))
-                     (next-tlp (optres-exp optres-tl)))
-         (syntax (if check
-                     (cons (let ((val (car val))) next-hdp)
-                           (let ((val (cdr val))) next-tlp))
-                     (raise-not-cons-blame-error
-                      blame val))))
-       #:lifts
-       (append (optres-lifts optres-hd) (optres-lifts optres-tl))
-       #:superlifts
-       (append (optres-superlifts optres-hd) (optres-superlifts optres-tl))
-       #:partials
-       (append (optres-partials optres-hd) (optres-partials optres-tl))
-       #:flat
-       (if (and (optres-flat optres-hd) (optres-flat optres-tl))
+      (if (unroll? stx optres-hd optres-tl)
+          (build-optres
+           #:exp
            (with-syntax ((val (opt/info-val opt/info))
-                         (flat-hdp (optres-flat optres-hd))
-                         (flat-tlp (optres-flat optres-tl)))
-             (syntax (and check
-                          (let ((val (car val))) flat-hdp)
-                          (let ((val (cdr val))) flat-tlp))))
-           #f)
-       #:opt #f
-       #:stronger-ribs
-       (append (optres-stronger-ribs optres-hd) (optres-stronger-ribs optres-tl))
-       #:chaperone
-       (combine-two-chaperone?s (optres-chaperone optres-hd) (optres-chaperone optres-tl))
-       #:name #`(list 'cons/c #,(optres-name optres-hd) #,(optres-name optres-tl)))))
+                         (ctc (opt/info-contract opt/info))
+                         (blame (opt/info-blame opt/info))
+                         (checked
+                          (with-syntax ((val (opt/info-val opt/info))
+                                        (next-hdp (optres-exp optres-hd))
+                                        (next-tlp (optres-exp optres-tl)))
+                            (if (and (optres-flat optres-hd) (optres-flat optres-tl))
+                                ;; a flat contract returns the same pair
+                                (syntax (begin
+                                          (let ((val (car val))) next-hdp)
+                                          (let ((val (cdr val))) next-tlp)
+                                          val))
+                                (syntax (cons (let ((val (car val))) next-hdp)
+                                              (let ((val (cdr val))) next-tlp)))))))
+             (syntax (if check
+                         checked
+                         (raise-not-cons-blame-error
+                          blame val))))
+           #:lifts
+           (append (optres-lifts optres-hd) (optres-lifts optres-tl))
+           #:superlifts
+           (append (optres-superlifts optres-hd) (optres-superlifts optres-tl))
+           #:partials
+           (append (optres-partials optres-hd) (optres-partials optres-tl))
+           #:flat
+           (if (and (optres-flat optres-hd) (optres-flat optres-tl))
+               (with-syntax ((val (opt/info-val opt/info))
+                             (flat-hdp (optres-flat optres-hd))
+                             (flat-tlp (optres-flat optres-tl)))
+                 (syntax (and check
+                              (let ((val (car val))) flat-hdp)
+                              (let ((val (cdr val))) flat-tlp))))
+               #f)
+           #:opt #f
+           #:stronger-ribs
+           (append (optres-stronger-ribs optres-hd) (optres-stronger-ribs optres-tl))
+           #:chaperone
+           (combine-two-chaperone?s (optres-chaperone optres-hd) (optres-chaperone optres-tl))
+           #:name #`(list 'cons/c #,(optres-name optres-hd) #,(optres-name optres-tl)))
+          #f)))
   
   (syntax-case stx (cons/c)
-    [(_ hdp tlp) (opt/cons-ctc #'hdp #'tlp)]))
+    [(_ hdp tlp) (opt/cons-ctc #'hdp #'tlp)]
+    [_ #f]))
 
-(define-for-syntax (opt/listof-ctc content non-empty? opt/i opt/info)
+(define-for-syntax (opt/listof-ctc stx content non-empty? opt/i opt/info)
   (define optres-ele (opt/i 
                       (opt/info-add-blame-context 
                        opt/info
@@ -391,57 +413,59 @@
                              #'(list? val)))]
                 [val (opt/info-val opt/info)])
     
-    (build-optres
-     #:exp
-     (with-syntax ([blame (opt/info-blame opt/info)]
-                   [next (optres-exp optres-ele)])
-       (with-syntax ([(non-empty-check ...) (if non-empty?
-                                                (list #'(pair? val))
-                                                (list))])
-         #`(if check
-               (for/list ([val (in-list val)])
-                 next)
-               (raise-blame-error
-                blame
-                val
-                #,(if non-empty?
-                      #''(expected "a non-empty list")
-                      #''(expected "a list"))))))
-     #:lifts (optres-lifts optres-ele)
-     #:superlifts (optres-superlifts optres-ele)
-     #:partials (optres-partials optres-ele)
-     #:flat
-     (if (optres-flat optres-ele)
-         (with-syntax ((val (opt/info-val opt/info))
-                       (flat (optres-flat optres-ele)))
-           #`(and check
-                  #,@(if non-empty? (list #'(pair? val)) '())
-                  (let loop ([lst val])
-                    (cond
-                      [(null? lst) #t]
-                      [else 
-                       (let ([val (car lst)])
-                         (and flat
-                              (loop (cdr lst))))]))))
-         #f)
-     #:opt #f
-     #:stronger-ribs (optres-stronger-ribs optres-ele)
-     #:chaperone (optres-chaperone optres-ele)
-     #:name #`(list '#,(if non-empty?
-                           'non-empty-listof
-                           'listof)
-                    #,(optres-name optres-ele)))))
+    (if (unroll? stx optres-ele)
+        (build-optres
+         #:exp
+         (with-syntax ([blame (opt/info-blame opt/info)]
+                       [next (optres-exp optres-ele)])
+           #`(if check
+                 #,(if (optres-flat optres-ele)
+                       ;; a flat contract returns the same list
+                       #'(begin
+                           (for ([val (in-list val)])
+                             next)
+                           val)
+                       #'(for/list ([val (in-list val)])
+                           next))
+                 (raise-listof-blame-error blame val #,(not non-empty?) #f)))
+         #:lifts (optres-lifts optres-ele)
+         #:superlifts (optres-superlifts optres-ele)
+         #:partials (optres-partials optres-ele)
+         #:flat
+         (if (optres-flat optres-ele)
+             (with-syntax ((val (opt/info-val opt/info))
+                           (flat (optres-flat optres-ele)))
+               #`(and check
+                      #,@(if non-empty? (list #'(pair? val)) '())
+                      (let loop ([lst val])
+                        (cond
+                          [(null? lst) #t]
+                          [else 
+                           (let ([val (car lst)])
+                             (and flat
+                                  (loop (cdr lst))))]))))
+             #f)
+         #:opt #f
+         #:stronger-ribs (optres-stronger-ribs optres-ele)
+         #:chaperone (optres-chaperone optres-ele)
+         #:name #`(list '#,(if non-empty?
+                               'non-empty-listof
+                               'listof)
+                        #,(optres-name optres-ele)))
+        #f)))
 
 (define (blame-add-element-context blame)
   (blame-add-context blame "an element of"))
 
 (define/opter (listof opt/i opt/info stx)
   (syntax-case stx ()
-    [(_ content) (opt/listof-ctc #'content #f opt/i opt/info)]))
+    [(_ content) (opt/listof-ctc stx #'content #f opt/i opt/info)]
+    [_ #f]))
 
 (define/opter (non-empty-listof opt/i opt/info stx)
   (syntax-case stx ()
-    [(_ content) (opt/listof-ctc #'content #t opt/i opt/info)]))
+    [(_ content) (opt/listof-ctc stx #'content #t opt/i opt/info)]
+    [_ #f]))
 
 
 (define-for-syntax (predicate/c-optres opt/info has-name-predicate/c?)
@@ -461,7 +485,7 @@
                                   [(rng-arg)
                                    (if (boolean? rng-arg)
                                        rng-arg
-                                       (raise-opt/pred-error blame val 'boolean?))]
+                                       (raise-opt/pred-error blame rng-arg 'boolean?))]
                                   [args 
                                    (bad-number-of-results blame val 1 args)])
                                 dom-arg)]

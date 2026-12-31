@@ -16,7 +16,8 @@
          (for-syntax
           opt/pred
           define-opt/recursive-fn?
-          define-opt/recursive-fn-neg-blame?-id))
+          define-opt/recursive-fn-neg-blame?-id
+          contains-unfinished-call?))
 
 (define-syntax (define/opter orig-stx)
   (syntax-case orig-stx ()
@@ -116,6 +117,29 @@
   (define-struct define-opt/recursive-fn (transformer internal-fn neg-blame?-id)
     #:property prop:procedure 0))
 
+;; contains-unfinished-call? : syntax -> boolean
+;; is there a call to a `define-opt/c` function whose body is being expanded?
+(define-for-syntax (contains-unfinished-call? stx)
+  (let loop ([s stx])
+    (cond
+      [(pair? s) (or (loop (car s)) (loop (cdr s)))]
+      [(identifier? s)
+       (define f (syntax-local-value s (λ () #f)))
+       (and (define-opt/recursive-fn? f)
+            (let ([bx (syntax-local-value (define-opt/recursive-fn-neg-blame?-id f) (λ () #f))])
+              (and (box? bx)
+                   (eq? 'unknown (unbox bx))
+                   ;; the box starts again when a module is loaded, but that one is finished
+                   (not (imported? s)))))]
+      [(syntax? s) (loop (syntax-e s))]
+      [else #f])))
+
+(define-for-syntax (imported? id)
+  (define b (identifier-binding id))
+  (and (pair? b)
+       (let-values ([(name base) (module-path-index-split (car b))])
+         (and (or name base) #t))))
+
 ;; opt/i : id opt/info syntax ->
 ;;         syntax syntax-list syntax-list (union syntax #f) (union syntax #f)
 ;;  if call-opt/unknown is #f, then this may just return #f instead of an optres
@@ -124,10 +148,15 @@
   (syntax-case stx ()
     [(ctc arg ...)
      (and (identifier? #'ctc) (opter #'ctc))
-     ((opter #'ctc) opt/i opt/info stx)]
+     (or ((opter #'ctc) opt/i opt/info stx)
+         ;; the opter can't handle this use
+         (and call-opt/unknown?
+              (opt/unknown opt/i opt/info stx)))]
     [argless-ctc
      (and (identifier? #'argless-ctc) (opter #'argless-ctc))
-     ((opter #'argless-ctc) opt/i opt/info stx)]
+     (or ((opter #'argless-ctc) opt/i opt/info stx)
+         (and call-opt/unknown?
+              (opt/unknown opt/i opt/info stx)))]
     [predicate?
      (and (identifier? #'predicate?) (known-good-contract? #'predicate?))
      (opt/pred opt/info #'predicate?)]
@@ -155,7 +184,8 @@
           (and (box? bx)
                (cond
                  [(eq? 'unknown (unbox bx)) (list #'f)]
-                 [else (unbox bx)])))))]
+                 [else (unbox bx)])))
+        #:name #''(f arg ...)))]
     [konst
      (coerecable-constant? #'konst)
      (opt-constant-contract (syntax->datum #'konst) opt/info)]
@@ -213,8 +243,9 @@
   (raise-blame-error
    blame
    val
-   '(expected: "~a")
-   pred-name))
+   '(expected: "~a" given: "~e")
+   pred-name
+   val))
 
 
 
@@ -337,7 +368,7 @@
                       (λ (blame)
                         (λ (val) 
                           (f2 ctc blame val args ...))))
-                    (λ () e)
+                    #,(optres-name an-optres)
                     (λ (this that) #f)
                     (vector)
                     (begin-lifted (box #f))

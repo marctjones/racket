@@ -291,3 +291,39 @@
 
             (define binomial-heap/sco (binomial-trees/asc/sco -inf.0))
             1)))
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/contract)])
+  (contract-eval '(define-opt/c (ints/c) (or/c null? (cons/c integer? (ints/c)))))
+  (contract-eval '(define-opt/c (int-tree/c) (or/c integer? (listof (int-tree/c)))))
+  (test/spec-passed/result
+   'define-opt/c-cons/c.1
+   '(contract (ints/c) '(1 2 3) 'pos 'neg)
+   '(1 2 3))
+  (test/pos-blame
+   'define-opt/c-cons/c.2
+   '(contract (ints/c) '(1 2 c) 'pos 'neg))
+  (test/spec-passed/result
+   'define-opt/c-listof.1
+   '(contract (int-tree/c) '(1 (2 (3)) ()) 'pos 'neg)
+   '(1 (2 (3)) ()))
+  (test/pos-blame
+   'define-opt/c-listof.2
+   '(contract (int-tree/c) '(1 (2 (x)) ()) 'pos 'neg))
+  (test/spec-passed/result
+   'define-opt/c-name
+   '(contract-name (int-tree/c))
+   '(or/c integer? (listof (int-tree/c))))
+  (test/spec-passed/result
+   'opt/c-lists
+   '(let ([l (list 1 2)] [p (cons 1 2)] [mine? (λ (x) (integer? x))])
+      (list (eq? l (contract (opt/c (listof integer?)) l 'pos 'neg))
+            (eq? p (contract (opt/c (cons/c integer? integer?)) p 'pos 'neg))
+            (contract-name (opt/c (non-empty-listof (cons/c integer? string?))))
+            (flat-contract? (opt/c (listof mine?)))
+            (let ([n 10]) (contract-name (opt/c (>=/c n))))))
+   '(#t #t (non-empty-listof (cons/c integer? string?)) #t (>=/c 10)))
+  (contract-error-test
+   'opt/c-listof-message
+   '(contract (opt/c (listof integer?)) '(1 a) 'pos 'neg)
+   (λ (x) (regexp-match? #rx"promised: integer[?]\n *produced: 'a\n *in: an element of" (exn-message x)))))

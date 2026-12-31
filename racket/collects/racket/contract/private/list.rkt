@@ -15,6 +15,7 @@
          blame-add-car-context
          blame-add-cdr-context
          raise-not-cons-blame-error
+         raise-listof-blame-error
          *list/c ellipsis-rest-arg
          (struct-out ellipsis-rest-arg-ctc)
          (struct-out *list-ctc))
