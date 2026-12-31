@@ -4,7 +4,7 @@ name: Racket for Android, as a download
 on:
   push:
     branches: [claude/project-thread-mz2gc0]
-    paths: ['.github/workflows/android-release.yml', 'our-patches/android/**']
+    paths: ['.github/workflows/android-release.yml', 'our-patches/android/**', 'our-patches/mobile-trial/embed.*']
 permissions:
   contents: read
 concurrency:

@@ -65,9 +65,11 @@ static void *racket(void *a) {
   return NULL;
 }
 
+static void last_lines(void) { fflush(stdout); usleep(500000); }           /* the log's thread gets to read them, also when Racket ends the program */
+
 int main(int argc, char **argv) {
   pthread_t rt, lt; pthread_attr_t at; int out[2];
-  dir = argv[1]; t0 = now();
+  dir = argv[1]; t0 = now(); atexit(last_lines);
   pipe(wake); pipe(out);
   dup2(out[1], 1); dup2(out[1], 2); setvbuf(stdout, NULL, _IOLBF, 0);
   pthread_create(&lt, NULL, to_log, (void *)(intptr_t)out[0]);
