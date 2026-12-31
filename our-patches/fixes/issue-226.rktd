@@ -1,4 +1,5 @@
 #hash((name . "Parallel threads that use the same input port can freeze Racket")
       (before . plain)
+      (by-chance . #t)
       (tests . (("tests/port-lock-freeze.rkt")))
       (timings . (("fixes/bench-port-lock.rkt"))))

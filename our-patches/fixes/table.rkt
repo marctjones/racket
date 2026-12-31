@@ -58,6 +58,7 @@
   (string-join
    (append
     (cond
+      [(hash-ref fix 'left-out? #f) '("left out, not in `all-patches`")]
       [(null? tests) '()]
       [(null? ran) '()]
       [(= (length ran) (length (having 'fixed))) '("fails before, passes after")]
@@ -71,6 +72,8 @@
   (define all (rows fix))
   (define changed (filter real-change all))
   (cond
+    [(hash-ref fix 'left-out? #f) ""]
+    [(null? (hash-ref fix 'timings)) "not timed"]
     [(findf (lambda (t) (string? (second t))) (hash-ref fix 'timings)) => (lambda (t) (format "**~a**" (second t)))]
     [(null? changed) (format "no change in ~a timings" (length all))]
     [else (format "~a of ~a timings changed: ~a" (length changed) (length all)
@@ -91,7 +94,8 @@
              (define f (find s fix))
              (format " ~a |" (if f (string-join (filter non-empty-string? (list (test-cell f) (timing-cell f))) ". Speed: ") "no result"))))))
 (printf "\n## Every timing\n\nMedians. \"Same build\" is the difference between two sets of runs of the build before. Bold: larger than the noise.\n")
-(for ([fix (remove-duplicates all-fixes #:key (lambda (f) (list (hash-ref f 'before) (map first (hash-ref f 'timings)))))])
+(for ([fix (remove-duplicates all-fixes #:key (lambda (f) (list (hash-ref f 'before) (map first (hash-ref f 'timings)))))]
+      #:unless (null? (hash-ref fix 'timings)))
   (printf "\n### ~a\n\n| Timing | System | Before | After | Change | Same build |\n|---|---|---|---|---|---|\n"
           (string-join (map first (hash-ref fix 'timings)) ", "))
   (define names (remove-duplicates (append* (for*/list ([s systems] [f (in-value (find s fix))] #:when f) (map first (rows f))))))
