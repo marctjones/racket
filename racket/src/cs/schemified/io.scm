@@ -39650,7 +39650,9 @@
                                       who59_0
                                       r_0
                                       "send failed")))
-                                  (if (eqv? r_0 0)
+                                  (if (if (eqv? r_0 0)
+                                        (< start63_0 end64_0)
+                                        #f)
                                     (if (not wait?53_0)
                                       #f
                                       (begin
