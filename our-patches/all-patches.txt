@@ -36,4 +36,15 @@ patch/156-write-cluster-escape
 patch/158-strip-externals
 patch/159-regexp-replace-lookbehind
 patch/226-port-lock-freeze
+patch/227-exclusive-listener
+patch/209-invalid-memory
+patch/213-certificate-memory
+patch/133-date-dst
+patch/134-handle-leaks
+patch/135-directory-list
+patch/136-timer-rate
+patch/137-console-bytes
+patch/138-exit-code-259
+patch/139-small-windows-faults
+patch/211-empty-environment
 patch/ci-9.4-machines
