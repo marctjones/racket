@@ -651,8 +651,10 @@
            [else
             (procedure-closure-contents-eq? (invariant-dep-proc this-inv)
                                             (invariant-dep-proc that-inv))]))
-       (for/and ([this-subcontract (in-list (base-struct/dc-subcontracts this))]
-                 [that-subcontract (in-list (base-struct/dc-subcontracts that))])
+       ;; every field that `that` checks has to be checked by `this`
+       (for/and ([that-subcontract (in-list (base-struct/dc-subcontracts that))]
+                 #:unless (invariant? that-subcontract))
+         (define this-subcontract (find-same-field that-subcontract this))
          (cond
            [(and (indep? this-subcontract)
                  (indep? that-subcontract))
@@ -686,8 +688,11 @@
             (procedure-closure-contents-eq? (invariant-dep-proc this-inv)
                                             (invariant-dep-proc that-inv))]
            [else #f]))
-       (for/and ([this-subcontract (in-list (base-struct/dc-subcontracts this))]
-                 [that-subcontract (in-list (base-struct/dc-subcontracts that))])
+       (= (length (base-struct/dc-subcontracts this))
+          (length (base-struct/dc-subcontracts that)))
+       (for/and ([that-subcontract (in-list (base-struct/dc-subcontracts that))]
+                 #:unless (invariant? that-subcontract))
+         (define this-subcontract (find-same-field that-subcontract this))
          (cond
            [(and (indep? this-subcontract)
                  (indep? that-subcontract))
@@ -711,6 +716,14 @@
                   (dep-dep-proc this-subcontract)
                   (dep-dep-proc that-subcontract)))]
            [else #f]))))
+
+;; find-same-field : subcontract? base-struct/dc? -> (or/c subcontract? #f)
+(define (find-same-field subcontract ctc)
+  (define ref (subcontract-ref subcontract))
+  (for/or ([other (in-list (base-struct/dc-subcontracts ctc))])
+    (and (subcontract? other)
+         (equal? (subcontract-ref other) ref)
+         other)))
 
 (define (get-invariant sc)
   (for/or ([sub (base-struct/dc-subcontracts sc)]

@@ -990,4 +990,13 @@
         (imp-ctc-struct))))
 
   (ctest #f contract-equivalent&check? imp-ctc imp-ctc)
+  (contract-eval '(struct struct/dc-fields (a b)))
+  (ctest #f contract-equivalent&check?
+         (struct/dc struct/dc-fields [a integer?]) (struct/dc struct/dc-fields [b integer?]))
+  (ctest #f contract-equivalent&check?
+         (struct/dc struct/dc-fields [a integer?])
+         (struct/dc struct/dc-fields [a integer?] [b string?]))
+  (ctest #t contract-equivalent&check?
+         (struct/dc struct/dc-fields [a integer?] [b string?])
+         (struct/dc struct/dc-fields [b string?] [a integer?]))
   (ctest #f contract-equivalent&check? imp-struct-ctc imp-struct-ctc))

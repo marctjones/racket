@@ -36,6 +36,20 @@
 
   (ctest #t trust/not-stronger? (integer-in 0 4) (integer-in 0 4))
   (ctest #t trust/not-stronger? (integer-in 1 3) (integer-in 0 4))
+
+  (contract-eval '(struct struct/dc-fields (a b)))
+  (ctest #f trust/not-stronger?
+         (struct/dc struct/dc-fields [a integer?]) (struct/dc struct/dc-fields [b integer?]))
+  (ctest #f trust/not-stronger?
+         (struct/dc struct/dc-fields [a integer?])
+         (struct/dc struct/dc-fields [a integer?] [b string?]))
+  (ctest #t trust/not-stronger?
+         (struct/dc struct/dc-fields [a integer?] [b string?])
+         (struct/dc struct/dc-fields [a integer?]))
+  (ctest #t trust/not-stronger?
+         (struct/dc struct/dc-fields [a integer?] [b string?])
+         (struct/dc struct/dc-fields [b string?] [a integer?]))
+
   (ctest #f trust/not-stronger? (integer-in 0 4) (integer-in 1 3))
   (ctest #f trust/not-stronger? (integer-in 0 4) (integer-in 1 #f))
   (ctest #f trust/not-stronger? (integer-in 0 4) (integer-in #f 3))
