@@ -41078,14 +41078,24 @@
           mode_0))
        (unsafe-start-atomic)
        (begin0
-         (let ((temp14_0 (string->symbol (1/bytes->string/utf-8 name_0))))
-           (let ((temp15_0 (not (memq 'no-close mode_0))))
-             (let ((temp14_1 temp14_0))
-               (open-input-output-tcp.1
-                temp15_0
-                unsafe-undefined
-                system-fd_0
-                temp14_1))))
+         (let ((temp13_0
+                (begin
+                  (start-rktio)
+                  (begin0
+                    (|#%app|
+                     rktio_system_fd
+                     (unsafe-place-local-ref cell.1)
+                     system-fd_0
+                     24707)
+                    (end-rktio)))))
+           (let ((temp14_0 (string->symbol (1/bytes->string/utf-8 name_0))))
+             (let ((temp15_0 (not (memq 'no-close mode_0))))
+               (let ((temp14_1 temp14_0) (temp13_1 temp13_0))
+                 (open-input-output-tcp.1
+                  temp15_0
+                  unsafe-undefined
+                  temp13_1
+                  temp14_1)))))
          (unsafe-end-atomic))))))
 (define 1/unsafe-port->file-descriptor
   (|#%name|
