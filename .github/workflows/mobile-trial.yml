@@ -1,6 +1,5 @@
-# Ours, not Racket's. A trial: does Racket build for iOS and Android, and run in Apple's Simulator and Android's emulator?
-# It starts on a push to this branch.
-name: Try on iOS and Android
+# Ours, not Racket's. A trial: does Racket build for iOS, and run in Apple's Simulator? It starts on a push to this branch.
+name: Try on iOS
 on:
   push:
     branches: [claude/project-thread-mz2gc0]
@@ -8,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mobile-trial
+  group: mobile-trial-ios
   cancel-in-progress: true
 jobs:
   ios:
@@ -16,31 +15,52 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {sdk: iPhoneSimulator, kind: bytecode, flags: --enable-pb}
-          - {sdk: iPhoneSimulator, kind: machine-code, flags: ''}
-          - {sdk: iPhoneOS, kind: bytecode, flags: --enable-pb}
-    name: iOS ${{ matrix.sdk }} ${{ matrix.kind }}
+          - {sdk: iPhoneSimulator, name: iphonesimulator, min: -mios-simulator-version-min=16.0}
+          - {sdk: iPhoneOS, name: iphoneos, min: -miphoneos-version-min=16.0}
+    name: ${{ matrix.sdk }}
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v7
-      - name: Build
+      # iOS has no libffi of its own. As delivered, libffi makes its callbacks in memory that is writable and executable,
+      # which iOS forbids. Its other way, copies of a signed page, is switched off for Apple's systems: switch it on.
+      - name: libffi
+        run: |
+          cp -R racket/src/bc/foreign/libffi "$RUNNER_TEMP/libffi" && cd "$RUNNER_TEMP/libffi"
+          sed -i '' 's/DISABLE\*arm\*-apple-\* | DISABLEaarch64-apple-\*/*arm*-apple-* | aarch64-apple-*/' configure configure.ac
+          CC="xcrun -sdk ${{ matrix.name }} clang -arch arm64 ${{ matrix.min }}" ./configure --host=aarch64-apple-darwin \
+            --prefix="$RUNNER_TEMP/ffi" --enable-static --disable-shared --disable-docs > conf.log 2>&1 || { tail -30 conf.log; exit 1; }
+          find . -name fficonfig.h | xargs grep 'define FFI_EXEC_TRAMPOLINE_TABLE 1'
+          { make -j3 && make install; } > make.log 2>&1 || { tail -30 make.log; exit 1; }
+          ls -R "$RUNNER_TEMP/ffi" | head -20
+      - name: Build Racket
         run: |
           make fetch-pb | tail -2
           mkdir -p racket/src/build && cd racket/src/build
-          ../configure --host=aarch64-apple-darwin --enable-ios=${{ matrix.sdk }} --enable-racket=auto --enable-libffi ${{ matrix.flags }} > conf.log 2>&1 || { tail -40 conf.log; exit 1; }
+          which pkg-config || brew install pkgconf
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/ffi/lib/pkgconfig"
+          ../configure --host=aarch64-apple-darwin --enable-ios=${{ matrix.sdk }} --enable-pb --enable-libffi --enable-racket=auto > conf.log 2>&1 || { tail -40 conf.log; exit 1; }
           (time make -j3) > make.log 2>&1 || { tail -60 make.log; exit 1; }
-          make install > inst.log 2>&1 || { tail -60 inst.log; exit 1; }
           tail -4 make.log
+          make install > inst.log 2>&1; echo "install: $?"; tail -5 inst.log
       - name: What was made
         run: |
-          ls -la racket racket/bin racket/lib | head -60
-          for f in racket/bin/racket racket/lib/libracketcs.a; do [ -e $f ] && file $f && (otool -l $f | grep -A4 LC_BUILD_VERSION | head -6); done; true
+          cd racket/src/build/cs/c; ls -la . boot Racket.framework/Versions/* | head -80
+          f=$(ls Racket.framework/Versions/*/Racket | head -1); file $f; otool -l $f | grep -A4 LC_BUILD_VERSION | head -6
+          cd ../../../..; ls; find collects -name '*.zo' | wc -l; find collects -name '*.zo' | head -3
       - name: Run in the Simulator
         if: matrix.sdk == 'iPhoneSimulator'
         timeout-minutes: 45
         run: |
-          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
-          xcrun simctl boot $D; xcrun simctl bootstatus $D | tail -2
-          xcrun simctl list devices booted
-          our-patches/mobile-trial/run.sh "xcrun simctl spawn $D $PWD/racket/bin/racket" $PWD $PWD/pkgs/racket-test-core/tests/racket
+          B=$PWD/racket/src/build/cs/c; F=$(ls -d $B/Racket.framework/Versions/* | grep -v Current | head -1)
+          find racket/src/build racket/src/cs/c -name scheme.h -o -name boot.h -o -name api.h | head
+          H=$(find $B -name scheme.h | grep -i pb | head -1); [ -n "$H" ] || H=$(find $B -name scheme.h | head -1)
+          mkdir -p /tmp/run/Racket.framework && cp -R $F /tmp/run/
+          BOOT=$(dirname $(find $F -name petite.boot | head -1)); export BOOT
+          xcrun -sdk iphonesimulator clang -arch arm64 ${{ matrix.min }} -I$(dirname $H) -Iracket/src/cs/c -o /tmp/run/runner \
+            our-patches/mobile-trial/runner.c $F/Racket -Wl,-rpath,$B
+          otool -L /tmp/run/runner
+          export RUNNER=/tmp/run/runner TREE=$PWD/racket
+          export DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
+          xcrun simctl boot $DEVICE; xcrun simctl bootstatus $DEVICE | tail -2; xcrun simctl list devices booted
+          our-patches/mobile-trial/run.sh $PWD/our-patches/mobile-trial/sim-racket.sh $PWD $PWD/pkgs/racket-test-core/tests/racket

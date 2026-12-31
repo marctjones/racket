@@ -30,7 +30,7 @@ jobs:
           export PATH=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
           mkdir -p racket/src/build && cd racket/src/build
           C=${{ matrix.cpu }}-linux-android
-          ../configure --host=$C --enable-racket=auto CC=${C}30-clang CC_FOR_BUILD=gcc AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip LDFLAGS="-Wl,-z,max-page-size=16384" > conf.log 2>&1 || { tail -40 conf.log; exit 1; }
+          ../configure --host=$C --enable-racket=auto --disable-iconv --disable-curses CC=${C}30-clang CC_FOR_BUILD=gcc AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip LDFLAGS="-Wl,-z,max-page-size=16384" > conf.log 2>&1 || { tail -40 conf.log; exit 1; }
           (time make -j4) > make.log 2>&1 || { tail -60 make.log; exit 1; }
           make install > inst.log 2>&1 || { tail -60 inst.log; exit 1; }
           tail -4 make.log; file ../../bin/racket
