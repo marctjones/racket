@@ -15,7 +15,7 @@
      ((unsafe-car (string->number "100000")) #rx"invalid memory reference")
      (((get-ffi-obj 'strlen crt (_fun _intptr -> _size)) 8) #rx"invalid memory reference")
      ;; in a callback from C
-     (((get-ffi-obj 'qsort crt (_fun _pointer _size _size (_fun _pointer _pointer -> _int) -> _void))
+     (((get-ffi-obj 'qsort crt (_fun #:callback-exns? #t _pointer _size _size (_fun _pointer _pointer -> _int) -> _void))
        (malloc 100 'raw) 10 4 (lambda (a b) (ptr-ref (cast 8 _intptr _pointer) _int)))
       #rx"invalid memory reference")
      ;; many, with collections between them

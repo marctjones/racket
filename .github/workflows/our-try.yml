@@ -5,14 +5,14 @@ on:
     branches: [claude/project-thread-v6hxk8]
     paths: ['our-patches/try/**', '.github/workflows/our-try.yml']
 concurrency:
-  group: our-try-2
+  group: our-try-3
   cancel-in-progress: true
 permissions:
   contents: read
 env:
-  ISSUES: 133 134 135 136 137 138 139 211
+  ISSUES: 5 132 133 134 135 136 137 138 139 209 211 213 227
   BENCHES: windows-calls
-  CORE: file date subprocess portlib
+  CORE: zz209 file date subprocess thread port sync portlib
 jobs:
   try:
     strategy:
@@ -51,7 +51,7 @@ jobs:
       run: |
         exe() { [ -e $1/racket/racket.exe ] && echo $PWD/$1/racket/racket.exe || echo $PWD/$1/racket/bin/racket; }
         for i in $ISSUES; do for d in before after; do
-          echo "== issue $i, test, $d"; "$(exe $d)" notes/our-patches/tests/issue-$i.rkt || echo "exit code $?"
+          echo "== issue $i, test, $d"; "$(exe $d)" -S $(cygpath -m $PWD)/after/pkgs/unix-socket-lib notes/our-patches/tests/issue-$i.rkt || echo "exit code $?"
         done; done
         for n in 1 2 3; do for i in $BENCHES; do for d in before after; do
           echo "== $i, times, $d, run $n"; "$(exe $d)" notes/our-patches/fixes/bench-$i.rkt || echo "exit code $?"
@@ -67,7 +67,8 @@ jobs:
         "$R" -l- raco pkg config -i --set catalogs $( [ "$RUNNER_OS" = Windows ] && echo file:///$W/rktcat/ || echo $W/rktcat/ ) https://download.racket-lang.org/releases/9.4/catalog/
         "$R" -l- raco pkg install -i --auto --no-docs racket-lib racket-test-core compiler-lib rackunit-lib net-lib
         s=0
-        for t in bad-cert; do "$R" pkgs/racket-test/tests/openssl/$t.rkt || { echo "openssl/$t failed"; s=1; }; done
+        for t in bad-cert cert-memory; do "$R" pkgs/racket-test/tests/openssl/$t.rkt || { echo "openssl/$t failed"; s=1; }; done
+        cp ../notes/our-patches/try/zz209.rktl pkgs/racket-test-core/tests/racket/
         cd pkgs/racket-test-core/tests/racket
         for t in $CORE; do "$R" -l racket -f quiet.rktl -- $t.rktl 2>&1 | tail -40; [ ${PIPESTATUS[0]} = 0 ] || { echo "$t failed"; s=1; }; done
         exit $s

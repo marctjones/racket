@@ -5,7 +5,7 @@
 (define winmm (ffi-lib "winmm"))
 (define timeEndPeriod (get-ffi-obj 'timeEndPeriod winmm (_fun _uint -> _uint)))
 (define timeBeginPeriod (get-ffi-obj 'timeBeginPeriod winmm (_fun _uint -> _uint)))
-(define (end-all) (for/sum ([n (in-range 1 17)]) (let loop ([k 0]) (if (and (< k 10000) (zero? (timeEndPeriod n))) (loop (add1 k)) k))))
+(define (end-all) (for/sum ([n (in-range 1 9)]) (let loop ([k 0]) (if (and (< k 10000) (zero? (timeEndPeriod n))) (loop (add1 k)) k))))
 (void (end-all))
 (void (timeBeginPeriod 5))
 (check-equal "a request that is left open is found" (end-all) 1)

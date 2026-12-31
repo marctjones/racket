@@ -24,7 +24,7 @@
   (void (system (format "diskpart /s \"~a\" >nul" script)))
   (check "a new drive was made" (directory-exists? "X:\\"))
   (void (system "attrib -h -s \"X:\\System Volume Information\" 2>nul & rmdir /s /q \"X:\\System Volume Information\" 2>nul"))
-  (check-equal "an empty drive" (raised (lambda () (directory-list "X:\\"))) '())
+  (check-equal "an empty drive" (raised (lambda () (directory-list "X:\\"))) '(()))
   (display-to-file "x" "X:\\only.txt")
   (check-root "X:\\")
   (with-output-to-file script #:exists 'truncate (lambda () (printf "select vdisk file=\"~a\"\r\ndetach vdisk\r\n" vhd)))

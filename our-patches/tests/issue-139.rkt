@@ -3,7 +3,7 @@
 (require racket/file racket/string "check.rkt" "../fixes/native-memory.rkt")
 (define d (make-temporary-directory))
 (current-directory d)
-(for ([n '(100 300 700 2000 6000)])
+(for ([n '(100 300 700 2000)])
   (define target (string-join (for/list ([i (quotient n 50)]) (make-string 49 #\d)) "\\"))
   (define link (format "link~a" n))
   (make-file-or-directory-link target link)

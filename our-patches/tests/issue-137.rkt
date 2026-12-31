@@ -25,7 +25,7 @@
   (check-equal (format "~s on the screen" (car c)) (on-screen (string-length (cadr c))) (cadr c)))
 (for ([b '(#"\300\200" #"\340\200\200" #"\355\240\200" #"\360\200\200\200")])
   (define bs (bytes-copy b))
-  (write-bytes bs o) (flush-output o)
+  (write-bytes-avail bs o) ; from this very byte string, not through a buffer
   (check-equal (format "~s after writing it" b) bs b))
 ;; one write takes at most 1024 characters, and says how many bytes those were
 (define many (make-bytes 1500 255))
