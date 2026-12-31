@@ -1359,6 +1359,10 @@
 (test 0 arithmetic-shift 1024 -40)
 (test 0 arithmetic-shift 1024 -20000000000000000000)
 (test 0 arithmetic-shift 0 100)
+(test 0 arithmetic-shift 0 (expt 2 40))
+(test 0 arithmetic-shift 0 (expt 10 30))
+(test 0 arithmetic-shift 1 (- (expt 10 30)))
+(test -1 arithmetic-shift -1 (- (expt 10 30)))
 (test 0 arithmetic-shift 0 -100)
 (test 0 arithmetic-shift 17 -32)
 

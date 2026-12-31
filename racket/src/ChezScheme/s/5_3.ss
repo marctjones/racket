@@ -1115,7 +1115,7 @@
          [(fixnum?)
           (let ([max-fx-shift (- (constant fixnum-bits) 1)])
             (if (fx> n max-fx-shift)
-                (integer-ash x n)
+                (if (fx= x 0) 0 (integer-ash x n))
                 (let ([m (fxsll/wraparound x n)])
                   (if (fx= (fxsra m n) x)
                       m
@@ -1126,8 +1126,7 @@
        (unless ($bigpositive? n) ($oops who "~s is not a nonnegative exact integer" n))
        (type-case x
          [(fixnum? bignum?)
-          (let ([k (most-positive-fixnum)])
-            ($sll who ($sll who x k) (- n k)))]
+          (if (eq? x 0) 0 ($oops who "out of memory"))]
          [else (nonexact-integer-error who x)])]
       [else (nonexact-integer-error who n)])))
 
@@ -1145,9 +1144,8 @@
       [(bignum?)
        (unless ($bigpositive? n) ($oops who "~s is not a nonnegative exact integer" n))
        (type-case x
-         [(fixnum? bignum?)
-          (let ([k (most-positive-fixnum)])
-            ($sra who ($sra who x k) (- n k)))]
+         [(fixnum?) (if (fx< x 0) -1 0)]
+         [(bignum?) (if ($bigpositive? x) 0 -1)]
          [else (nonexact-integer-error who x)])]
       [else (nonexact-integer-error who n)])))
 
@@ -2992,7 +2990,7 @@
                       (fxsra x max-fx-shift)
                       (fxsra x (fx- n)))
                   (if (fx> n max-fx-shift)
-                      (integer-ash x n)
+                      (if (fx= x 0) 0 (integer-ash x n))
                       (let ([m (fxsll/wraparound x n)])
                         (if (fx= (fxsra m n) x)
                             m
