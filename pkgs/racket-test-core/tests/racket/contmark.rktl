@@ -1174,5 +1174,25 @@
         (continuation-mark-set->context (exn-continuation-marks exn))))
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Body of a one-argument `call-with-values` receiver is in tail position
+
+(module marks-around-call-with-values racket/base
+  (provide results)
+  (define (get) (list (continuation-mark-set-first #f 'a) (continuation-mark-set-first #f 'b)))
+  (define (f z)
+    (with-continuation-mark 'a 1
+      (call-with-values (lambda () z)
+                        (lambda (y) (with-continuation-mark 'b y (get))))))
+  (define (g z)
+    (with-continuation-mark 'a 1
+      (call-with-values (lambda () z)
+                        (case-lambda
+                          [(y) (with-continuation-mark 'b y (get))]
+                          [(y z) 'two]))))
+  (define results (list (f 2) (g 3))))
+
+(test '((1 2) (1 3)) dynamic-require ''marks-around-call-with-values 'results)
+
+;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (report-errs)

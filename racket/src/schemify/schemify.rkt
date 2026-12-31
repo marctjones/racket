@@ -876,10 +876,10 @@
 		   (match receiver
 		     [`(lambda (,id) ,body)
 		      `(let ([,id  ,(schemify `(,generator) 'fresh)])
-                         ,(schemify body 'fresh))]
+                         ,(schemify body wcm-state))]
 		     [`(case-lambda [(,id) ,body] . ,_)
 		      `(let ([,id  ,(schemify `(,generator) 'fresh)])
-                         ,(schemify body 'fresh))]
+                         ,(schemify body wcm-state))]
 		     [`,_ #f]))] ;; no rhs, just returns match result
               [(and (lambda? generator)
                     (or (lambda? receiver)
