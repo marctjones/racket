@@ -5,7 +5,8 @@
 ;; The exit status is 0 when every test that ran fails before its fix and passes after it.
 ;;
 ;; A difference counts as larger than the noise when it is unlikely to be chance (rank sum test, p < 0.01), at least
-;; 2%, and larger than twice the difference between the two sets of runs of the same build.
+;; 5% (two builds of nearly the same source differ by up to 3% here and there, for no reason in the source), and larger than
+;; twice the difference between the two sets of runs of the same build.
 (require racket/list racket/math racket/string)
 
 (define systems
@@ -44,7 +45,7 @@
   (define-values (before after again) (values (third row) (fourth row) (fifth row)))
   (define d (change after (append before again)))
   (define noise (abs (change again before)))
-  (and (>= (abs d) 0.02) (> (abs d) (* 2 noise)) (< (p-value after (append before again)) 0.01) d))
+  (and (>= (abs d) 0.05) (> (abs d) (* 2 noise)) (< (p-value after (append before again)) 0.01) d))
 
 ;; ---------------------------------------- tables
 
@@ -75,6 +76,7 @@
     [(hash-ref fix 'left-out? #f) ""]
     [(null? (hash-ref fix 'timings)) "not timed"]
     [(findf (lambda (t) (string? (second t))) (hash-ref fix 'timings)) => (lambda (t) (format "**~a**" (second t)))]
+    [(null? all) "**no timings came out**"]
     [(null? changed) (format "no change in ~a timings" (length all))]
     [else (format "~a of ~a timings changed: ~a" (length changed) (length all)
                   (string-join (for/list ([r changed]) (format "~a ~a" (first r) (percent (real-change r)))) ", "))]))
