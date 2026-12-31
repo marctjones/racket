@@ -183,24 +183,25 @@
 ;; The result is the syntax of a function that accepts the method interposition procs
 ;;   and returns a function that accepts a method name and selects the appropriate
 ;;   interposition proc.
-(define-for-syntax (make-object/c-method-proc-stx method-names method-contracts)
+(define-for-syntax (make-object/c-method-proc-stx all-method-names all-method-contracts)
+  ;; a method without a contract gets no interposition proc, so leave it out
+  ;; before the names are matched up with the procs
+  (define-values (method-names method-contracts)
+    (for/lists (names contracts)
+               ([method-name (in-list all-method-names)]
+                [method-stx (in-list all-method-contracts)]
+                #:when method-stx)
+      (values method-name method-stx)))
   (with-syntax ([(all-method-ctc-x ...)
-                 (generate-temporaries
-                  (for/list ([method-stx (in-list method-contracts)]
-                             #:when method-stx)
-                    method-stx))])
+                 (generate-temporaries method-contracts)])
     (with-syntax ([((non-localized-method-name non-localized-ctc-x) ...)
                    (for/list ([ctc-x (in-list (syntax->list #'(all-method-ctc-x ...)))]
                               [method-name (in-list method-names)]
-                              [method-stx (in-list method-contracts)]
-                              #:when method-stx
                               #:when (identifier? method-name))
                      (list method-name ctc-x))]
                   [((localized-method-name localized-ctc-x) ...)
                    (for/list ([ctc-x (in-list (syntax->list #'(all-method-ctc-x ...)))]
                               [method-name (in-list method-names)]
-                              [method-stx (in-list method-contracts)]
-                              #:when method-stx
                               #:unless (identifier? method-name))
                      (list method-name ctc-x))])
       #`(λ (all-method-ctc-x ...)

@@ -160,6 +160,30 @@
                     'neg)
           m 11))
 
+  (parameterize ([current-contract-namespace
+                  (make-basic-contract-namespace 'racket/class 'racket/contract)])
+    (contract-eval
+     '(define bare-method-object
+        (new (class object% (super-new)
+               (define/public (m x) x) (define/public (n x) x) (define/public (z x) x)))))
+    (test/neg-blame
+     'object/c-bare-method-first.1
+     '(send (contract (object/c m [n (->m integer? any)]) bare-method-object 'pos 'neg) n 'x))
+    (test/spec-passed
+     'object/c-bare-method-first.2
+     '(send (contract (object/c m [n (->m integer? any)] [z (->m symbol? any)])
+                      bare-method-object 'pos 'neg)
+            z 'x))
+    (test/neg-blame
+     'object/c-bare-method-first.3
+     '(send (contract (object/c m [n (->m integer? any)] [z (->m symbol? any)])
+                      bare-method-object 'pos 'neg)
+            n 'x))
+    (test/neg-blame
+     'object/c-bare-method-first.4
+     '(send (contract (instanceof/c (class/c m [n (->m integer? any)])) bare-method-object 'pos 'neg)
+            n 'x)))
+
   (test/neg-blame
    'object/c-multiple-methods.3
    '(let ()
