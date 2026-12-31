@@ -508,13 +508,23 @@ struct  rktio_poll_set_t {
   intptr_t wait_event_mask;
   DWORD max_msec; /* 0 => no limit on the time to sleep */
 
+  /* Used only while sleeping, and only in the first of the three sets: */
   HANDLE *wait_array;
-
-  HANDLE *combined_wait_array;
-  intptr_t combined_len;
+  intptr_t wait_direct; /* number of `handles` that are in `wait_array` */
+  HANDLE wait_event; /* stands for all sockets and the rest of `handles` */
+  struct pool_wait_t *pool_waits; /* one for each of the rest */
 };
 
-static void reset_wait_array(rktio_poll_set_t *efd);
+/* MsgWaitForMultipleObjects accepts one handle less than MAXIMUM_WAIT_OBJECTS,
+   and we need two for `wait_event` and the break semaphore: */
+#define MAX_DIRECT_HANDLES (MAXIMUM_WAIT_OBJECTS - 3)
+
+typedef struct pool_wait_t {
+  HANDLE wait; /* registration, or NULL */
+  HANDLE handle;
+  HANDLE event;
+  int repost;
+} pool_wait_t;
 
 static void init_fdset_array(rktio_poll_set_t *fdarray, int count)
 {
@@ -522,14 +532,12 @@ static void init_fdset_array(rktio_poll_set_t *fdarray, int count)
     int i;
     rktio_poll_set_t *fd;
     for (i = 0; i < count; i++) {
-      int reset = 0;
       fd = rktio_get_fdset(fdarray, i);
       fd->added = 0;
       if (fd->alloc > (2 * fd->last_alloc)) {
 	fd->alloc = 0;
         if (fd->sockets) free(fd->sockets);
 	fd->sockets = NULL;
-	reset = 1;
       }
       fd->last_alloc = 0;
       fd->max_msec = 0;
@@ -540,13 +548,10 @@ static void init_fdset_array(rktio_poll_set_t *fdarray, int count)
         if (fd->repost_sema) free(fd->repost_sema);
 	fd->handles = NULL;
 	fd->repost_sema = NULL;
-	reset = 1;
       }
       fd->last_alloc_handles = 0;
       fd->no_sleep = 0;
       fd->wait_event_mask = 0;
-      if (reset)
-	reset_wait_array(fdarray);
     }
   }
 }
@@ -570,22 +575,10 @@ static void free_fdset_arrays(rktio_poll_set_t *fds)
       free(fds[i].handles);
     if (fds[i].repost_sema)
       free(fds[i].repost_sema);
-    if (fds[i].wait_array)
-      free(fds[i].wait_array);
+    if (fds[i].sockets)
+      free(fds[i].sockets);
   }
   free(fds);
-}
-
-static void reset_wait_array(rktio_poll_set_t *efd)
-{
-  /* Allocate an array that may be big enough to hold all events
-     when we eventually call WaitForMultipleObjects. One of the three
-     arrays will be big enough. */
-  int sz = (3 * (efd->alloc + efd->alloc_handles)) + 2;
-  HANDLE *wa;
-  if (efd->wait_array) free(efd->wait_array);
-  wa = calloc(sz, sizeof(HANDLE));
-  efd->wait_array = wa;
 }
 
 rktio_poll_set_t *rktio_get_fdset(rktio_poll_set_t *fdarray, int pos)
@@ -625,7 +618,6 @@ void rktio_fdset(rktio_poll_set_t *fd, intptr_t n)
     if (fd->sockets) free(fd->sockets);
     fd->sockets = naya;
     fd->alloc = na;
-    reset_wait_array(fd);
   }
   fd->sockets[fd->added++] = (SOCKET)n;
 }
@@ -693,7 +685,6 @@ void rktio_poll_set_add_handle(rktio_t *rktio, intptr_t _h, rktio_poll_set_t *fd
     efd->handles = hs;
     efd->repost_sema = rps;
     efd->alloc_handles = new_i;
-    reset_wait_array(efd);
   }
   i = efd->num_handles;
   efd->handles[i] = h;
@@ -749,140 +740,133 @@ static void WSAEventSelect_plus_check(SOCKET s, WSAEVENT e, long mask)
   }
 }
 
-void rktio_collapse_win_fd(rktio_poll_set_t *fds)
+static int has_socket(rktio_poll_set_t *fds, SOCKET s)
+{
+  intptr_t i;
+  for (i = fds->added; i--; ) {
+    if (fds->sockets[i] == s)
+      return 1;
+  }
+  return 0;
+}
+
+static VOID CALLBACK pool_wait_done(PVOID _pw, BOOLEAN timed_out)
+{
+  pool_wait_t *pw = (pool_wait_t *)_pw;
+  if (pw->repost)
+    ReleaseSemaphore(pw->handle, 1, NULL);
+  SetEvent(pw->event);
+}
+
+static int begin_wait(rktio_poll_set_t *fds)
+/* Fills `wait_array` for a sleep, leaving room for the break semaphore. The
+   sleeper doesn't have to know which socket or handle is ready, so a single
+   event can stand for any number of them. The result is 0 if the system
+   refuses to wait for some handle, so that the sleep must be short. */
 {
   rktio_poll_set_t *rfd, *wfd, *efd;
-  HANDLE *wa, e;
-  intptr_t i, p = 0, mask, j;
+  intptr_t i, n;
+  long mask;
   SOCKET s;
+  int complete = 1;
 
   rfd = fds;
   wfd = rktio_get_fdset(fds, 1);
   efd = rktio_get_fdset(fds, 2);
 
-  if (rfd->combined_wait_array) {
-    /* clean up */
-    for (i = rfd->added; i--; ) {
-      if (rfd->sockets[i] != INVALID_SOCKET)
-	WSAEventSelect(rfd->sockets[i], NULL, 0);
-    }
-    for (i = wfd->added; i--; ) {
-      if (wfd->sockets[i] != INVALID_SOCKET)
-	WSAEventSelect(wfd->sockets[i], NULL, 0);
-    }
-    for (i = efd->added; i--; ) {
-      if (efd->sockets[i] != INVALID_SOCKET)
-	WSAEventSelect(efd->sockets[i], NULL, 0);
-    }
-    p = rfd->num_handles;
-    for (i = rfd->combined_len; i-- > p; ) {
-      WSACloseEvent(rfd->combined_wait_array[i]);
-    }
-    rfd->combined_wait_array = NULL;
-  } else {
-    /* merge */
-    if (rfd->alloc < wfd->alloc) {
-      if (wfd->alloc < efd->alloc)
-	wa = efd->wait_array;
-      else
-	wa = wfd->wait_array;
-    } else {
-      if (rfd->alloc < efd->alloc)
-	wa = efd->wait_array;
-      else
-	wa = rfd->wait_array;
-    }
+  n = rfd->num_handles;
+  if (n > MAX_DIRECT_HANDLES)
+    n = MAX_DIRECT_HANDLES;
 
-    rfd->combined_wait_array = wa;
+  rfd->wait_direct = n;
+  rfd->wait_array = malloc((n + 2) * sizeof(HANDLE));
+  rfd->wait_event = NULL;
+  rfd->pool_waits = NULL;
 
-    p = rfd->num_handles;
-    for (i = 0; i < p; i++) {
-      wa[i] = rfd->handles[i];
-    }
-  
-    for (i = rfd->added; i--; ) {
-      s = rfd->sockets[i];
-      if (s != INVALID_SOCKET) {
-	mask = FD_READ | FD_ACCEPT | FD_CLOSE;
-	
-	for (j = wfd->added; j--; ) {
-	  if (wfd->sockets[j] == s) {
-	    mask |= FD_WRITE;
-	    break;
-	  }
-	}
+  for (i = 0; i < n; i++)
+    rfd->wait_array[i] = rfd->handles[i];
 
-	for (j = efd->added; j--; ) {
-	  if (efd->sockets[j] == s) {
-	    mask |= FD_OOB;
-	    break;
-	  }
-	}
-
-	e = WSACreateEvent();
-	wa[p++] = e;
-	WSAEventSelect_plus_check(s, e, mask);
-      }
-    }
-
-    for (i = wfd->added; i--; ) {
-      s = wfd->sockets[i];
-      if (s != INVALID_SOCKET) {
-	mask = FD_WRITE | FD_CONNECT | FD_CLOSE;
-	
-	for (j = rfd->added; j--; ) {
-	  if (rfd->sockets[j] == s) {
-	    mask = 0;
-	    break;
-	  }
-	}
-
-	if (mask) {
-	  for (j = efd->added; j--; ) {
-	    if (efd->sockets[j] == s) {
-	      mask |= FD_OOB;
-	      break;
-	    }
-	  }
-	  
-	  e = WSACreateEvent();
-	  wa[p++] = e;
-	  WSAEventSelect_plus_check(s, e, mask);
-	}
-      }
-    }
-
-    for (i = efd->added; i--; ) {
-      s = efd->sockets[i];
-      if (s != INVALID_SOCKET) {
-	mask = FD_OOB | FD_CLOSE;
-	
-	for (j = rfd->added; j--; ) {
-	  if (rfd->sockets[j] == s) {
-	    mask = 0;
-	    break;
-	  }
-	}
-
-	if (mask) {
-	  for (j = wfd->added; j--; ) {
-	    if (wfd->sockets[j] == s) {
-	      mask = 0;
-	      break;
-	    }
-	  }
-	  
-	  if (mask) {
-	    e = WSACreateEvent();
-	    wa[p++] = e;
-	    WSAEventSelect_plus_check(s, e, mask);
-	  }
-	}
-      }
-    }
-
-    rfd->combined_len = p;
+  if (rfd->added || wfd->added || efd->added || (rfd->num_handles > n)) {
+    rfd->wait_event = CreateEvent(NULL, TRUE, FALSE, NULL);
+    rfd->wait_array[n] = rfd->wait_event;
   }
+
+  for (i = rfd->added; i--; ) {
+    s = rfd->sockets[i];
+    if (s != INVALID_SOCKET) {
+      mask = FD_READ | FD_ACCEPT | FD_CLOSE;
+      if (has_socket(wfd, s))
+	mask |= FD_WRITE | FD_CONNECT;
+      if (has_socket(efd, s))
+	mask |= FD_OOB;
+      WSAEventSelect_plus_check(s, rfd->wait_event, mask);
+    }
+  }
+
+  for (i = wfd->added; i--; ) {
+    s = wfd->sockets[i];
+    if ((s != INVALID_SOCKET) && !has_socket(rfd, s)) {
+      mask = FD_WRITE | FD_CONNECT | FD_CLOSE;
+      if (has_socket(efd, s))
+	mask |= FD_OOB;
+      WSAEventSelect_plus_check(s, rfd->wait_event, mask);
+    }
+  }
+
+  for (i = efd->added; i--; ) {
+    s = efd->sockets[i];
+    if ((s != INVALID_SOCKET) && !has_socket(rfd, s) && !has_socket(wfd, s))
+      WSAEventSelect_plus_check(s, rfd->wait_event, FD_OOB | FD_CLOSE);
+  }
+
+  if (rfd->num_handles > n) {
+    /* The system's thread pool waits for the handles that are too many */
+    rfd->pool_waits = malloc((rfd->num_handles - n) * sizeof(pool_wait_t));
+    for (i = n; i < rfd->num_handles; i++) {
+      pool_wait_t *pw = &rfd->pool_waits[i - n];
+      pw->handle = rfd->handles[i];
+      pw->event = rfd->wait_event;
+      pw->repost = rfd->repost_sema[i];
+      if (!RegisterWaitForSingleObject(&pw->wait, pw->handle, pool_wait_done, pw, INFINITE,
+				       WT_EXECUTEONLYONCE | WT_EXECUTEINWAITTHREAD)) {
+	pw->wait = NULL;
+	complete = 0;
+      }
+    }
+  }
+
+  return complete;
+}
+
+static void end_wait(rktio_poll_set_t *fds)
+{
+  intptr_t i, j;
+
+  if (fds->pool_waits) {
+    for (i = fds->num_handles - fds->wait_direct; i--; ) {
+      /* also waits for a call of pool_wait_done that is under way: */
+      if (fds->pool_waits[i].wait)
+	UnregisterWaitEx(fds->pool_waits[i].wait, INVALID_HANDLE_VALUE);
+    }
+    free(fds->pool_waits);
+    fds->pool_waits = NULL;
+  }
+
+  for (j = 0; j < 3; j++) {
+    rktio_poll_set_t *fd = rktio_get_fdset(fds, j);
+    for (i = fd->added; i--; ) {
+      if (fd->sockets[i] != INVALID_SOCKET)
+	WSAEventSelect(fd->sockets[i], NULL, 0);
+    }
+  }
+
+  if (fds->wait_event) {
+    CloseHandle(fds->wait_event);
+    fds->wait_event = NULL;
+  }
+
+  free(fds->wait_array);
+  fds->wait_array = NULL;
 }
 
 #else
@@ -1442,20 +1426,18 @@ void rktio_sleep(rktio_t *rktio, float nsecs, rktio_poll_set_t *fds, rktio_ltps_
     
     {
       intptr_t result;
-      HANDLE *array, just_two_array[2];
+      HANDLE *array;
       intptr_t count, rcount;
-      int *rps;
+      int *rps, complete;
 
-      rktio_collapse_win_fd(fds); /* merges */
+      complete = begin_wait(fds);
 
-      rcount = fds->num_handles;
-      count = fds->combined_len;
-      array = fds->combined_wait_array;
+      rcount = fds->wait_direct;
+      count = rcount + (fds->wait_event ? 1 : 0);
+      array = fds->wait_array;
       rps = fds->repost_sema;
 
       /* add break semaphore: */
-      if (!count)
-	array = just_two_array;
       array[count++] = rktio->break_semaphore;
 
       /* Extensions may handle events.
@@ -1511,12 +1493,14 @@ void rktio_sleep(rktio_t *rktio, float nsecs, rktio_poll_set_t *fds, rktio_ltps_
 	if (fds->max_msec && (msec > fds->max_msec))
 	  msec = fds->max_msec;
 
+	if (!complete && (msec > 10))
+	  msec = 10; /* look at the handles again soon */
 	prepare_windows_sleep(msec);
 	result = MsgWaitForMultipleObjects(count, array, FALSE, msec, fds->wait_event_mask);
 	finish_windows_sleep(msec);
       }
       clean_up_wait(rktio, result, array, rps, rcount);
-      rktio_collapse_win_fd(fds); /* cleans up */
+      end_wait(fds);
 
       return;
     }
