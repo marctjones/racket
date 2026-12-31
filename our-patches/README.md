@@ -78,7 +78,7 @@ After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.s
 
 ## Other faults, seen in 9.4
 
-- `treelist-drop` gives a wrong result in some cases.
+- `treelist-drop` gives a wrong result in some cases (corrected in `patch/1-treelist-drop`).
 - `set-ivar!` in `ffi/unsafe/objc` with `#f` as a variable's first value: reading it then fails with an invalid memory reference (seen in 9.3 on macOS, not tried in 9.4).
 - Parallel threads can hang when their custodian ends.
 - A hash code table grows, and gives memory back only at a collection.

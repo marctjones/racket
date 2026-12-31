@@ -549,10 +549,7 @@
 ;; ----------------------------------------
 
 ;; Faults that are known and still open: reported, but they don't make the run fail.
-(define known (hash "treelist" "issues 1, 17 and 18: some operations return a broken list"
-                    "mutable-treelist" "issues 1, 17 and 18: it is made of a treelist"
-                    "strings with joining characters" "issue 156"
-                    "symmetric difference of custom sets" "issue 150"
+(define known (hash "symmetric difference of custom sets" "issue 150"
                     "icons of other widths" "issue 151"
                     "symbols without case" "issue 152"))
 (define failures 0)

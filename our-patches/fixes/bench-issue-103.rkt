@@ -1,0 +1,23 @@
+#lang racket/base
+;; Measures what the patch for issue 103 changed: memcpy and memmove. For before-after.rkt.
+(require ffi/unsafe)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define a (make-bytes 65536 1))
+(define b (make-bytes 65536 2))
+(define pa (malloc 8000 'nonatomic))
+(define pb (malloc 8000 'nonatomic))
+(for ([i 1000]) (ptr-set! pa _scheme i i) (ptr-set! pb _scheme i i))
+(measure "memcpy, 16 bytes" 5000000 (memcpy a b 16))
+(measure "memcpy, 64 KB" 100000 (memcpy a b 65536))
+(measure "memcpy with offsets, 16 bytes" 5000000 (memcpy a 8 b 8 16))
+(measure "memmove, 64 KB, overlapping" 100000 (memmove a 8 a 0 65000))
+(measure "memcpy, 1,000 Racket values" 20000 (memcpy pa pb 1000 _scheme))
+(measure "memmove, 900 Racket values, overlapping" 20000 (memmove pa 50 pa 0 900 _scheme))

@@ -1,0 +1,21 @@
+#lang racket/base
+;; Measures what the patch for issue 102 changed: struct types and calls with structs. For before-after.rkt.
+(require ffi/unsafe)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define-cstruct _point ([x _int] [y _double]))
+(define p (make-point 1 2.0))
+(define div (get-ffi-obj "div" #f (_fun _int _int -> (_list-struct _int _int))))
+(measure "make-cstruct-type, 4 fields" 100000 (make-cstruct-type (list _int8 _int16 _int32 _int64)))
+(measure "make-cstruct-type, 4 fields, #:alignment 4" 100000 (make-cstruct-type (list _int8 _int16 _int32 _int64) #f 4))
+(measure "make a struct" 500000 (make-point 1 2.0))
+(measure "read a field" 5000000 (point-y p))
+(measure "call that returns a struct" 100000 (div 7 2))
+(measure "make a C function type with a struct" 20 (get-ffi-obj "div" #f (_fun _int _int -> (_list-struct _int _int))))
