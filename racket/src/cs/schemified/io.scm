@@ -2815,6 +2815,7 @@
 (define RKTIO_OPEN_REPLACE_PERMS 32768)
 (define RKTIO_OPEN_POLL_ONLY 262144)
 (define RKTIO_OPEN_TRACK_TERMINAL_OUTPUT 65536)
+(define RKTIO_OPEN_OVERLAPPED 131072)
 (define RKTIO_STDIN 0)
 (define RKTIO_STDOUT 1)
 (define RKTIO_STDERR 2)
@@ -41069,7 +41070,7 @@
            (void)
            (raise-argument-error
             'unsafe-file-descriptor->port
-            "(listof (or/c 'read 'write 'text 'regular-file))"
+            "(listof (or/c 'read 'write 'text 'regular-file 'overlapped))"
             mode_0))
          (let ((read?_0 (memq 'read mode_0)))
            (let ((write?_0 (memq 'write mode_0)))
@@ -41083,11 +41084,14 @@
                            app_0
                            system-fd_0
                            (let ((app_1 (if (memq 'text mode_0) 4 0)))
-                             (bitwise-ior
-                              (if read?_0 1 0)
-                              (if write?_0 2 0)
-                              app_1
-                              (if (memq 'regular-file mode_0) 512 0)))))))
+                             (let ((app_2
+                                    (if (memq 'regular-file mode_0) 512 0)))
+                               (bitwise-ior
+                                (if read?_0 1 0)
+                                (if write?_0 2 0)
+                                app_1
+                                app_2
+                                (if (memq 'overlapped mode_0) 131072 0))))))))
                    (let ((is-terminal?_0
                           (|#%app|
                            rktio_fd_is_terminal

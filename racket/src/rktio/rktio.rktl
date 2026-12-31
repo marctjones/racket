@@ -18,6 +18,7 @@
 (define-constant RKTIO_OPEN_REPLACE_PERMS (<< 1 15))
 (define-constant RKTIO_OPEN_POLL_ONLY (<< 1 18))
 (define-constant RKTIO_OPEN_TRACK_TERMINAL_OUTPUT (<< 1 16))
+(define-constant RKTIO_OPEN_OVERLAPPED (<< 1 17))
 (define-constant RKTIO_DEFAULT_PERM_BITS 438)
 (define-constant RKTIO_STDIN 0)
 (define-constant RKTIO_STDOUT 1)

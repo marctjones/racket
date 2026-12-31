@@ -19,7 +19,7 @@
 
 (define/who (unsafe-file-descriptor->port system-fd name mode)
   (check who exact-integer? system-fd)
-  (check who list? #:contract "(listof (or/c 'read 'write 'text 'regular-file))" mode)
+  (check who list? #:contract "(listof (or/c 'read 'write 'text 'regular-file 'overlapped))" mode)
   (define read? (memq 'read mode))
   (define write? (memq 'write mode))
   (define refcount (box (if (and read? write?) 2 1)))
@@ -29,7 +29,8 @@
                                (if read? RKTIO_OPEN_READ 0)
                                (if write? RKTIO_OPEN_WRITE 0)
                                (if (memq 'text mode) RKTIO_OPEN_TEXT 0)
-                               (if (memq 'regular-file mode) RKTIO_OPEN_REGFILE 0))))
+                               (if (memq 'regular-file mode) RKTIO_OPEN_REGFILE 0)
+                               (if (memq 'overlapped mode) RKTIO_OPEN_OVERLAPPED 0))))
   (define is-terminal? (rktio_fd_is_terminal rktio fd))
   (end-rktio)
   (define i (and read?
