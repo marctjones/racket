@@ -136,6 +136,9 @@
        (kill-future-schedulers)
        (host:mutex-acquire lock)
        (set-place-result! new-place result)
+       ;; The handle becomes invalid when the place is destroyed, and its
+       ;; file descriptor can be reused:
+       (set-place-wakeup-handle! new-place #f)
        (host:mutex-release lock)
        (for ([pl (in-hash-keys done-waiting)])
          (wakeup-waiting pl))
@@ -168,7 +171,10 @@
     (or (box-cas! canary #f #t)
         (box-cas! canary #t #t)
         (loop)))
-  (sandman-wakeup (place-wakeup-handle p)))
+  ;; A place that has ended has no wakeup handle
+  (define h (place-wakeup-handle p))
+  (when h
+    (sandman-wakeup h)))
 
 ;; called with place's lock held or for the current place
 (define (place-wait-activity p)

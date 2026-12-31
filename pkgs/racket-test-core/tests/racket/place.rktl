@@ -223,5 +223,23 @@
   (delete-file fn))
 
 ;; ----------------------------------------
+;; A break sent to a finished place must not write to a file descriptor
+
+(let ()
+  (define dir (make-temporary-file "place-break~a" 'directory))
+  (define mod (build-path dir "m.rkt"))
+  (call-with-output-file mod
+    (lambda (o) (write '(module m racket/base (provide main) (define (main ch) (void))) o)))
+  (define places (for/list ([i 6]) (dynamic-place mod 'main)))
+  (for ([p (in-list places)]) (test 0 place-wait p))
+  (define files (for/list ([i 40]) (build-path dir (format "~a" i))))
+  (define outs (for/list ([f (in-list files)]) (open-output-file f)))
+  (for ([p (in-list places)]) (place-break p))
+  (for ([o (in-list outs)]) (close-output-port o))
+  (test 0 apply + (map file-size files))
+  (for ([f (in-list (cons mod files))]) (delete-file f))
+  (delete-directory dir))
+
+;; ----------------------------------------
 
 (report-errs)
