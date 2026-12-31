@@ -489,6 +489,22 @@
   (test "x_1_x x" string-normalize-spaces "x_1_x_2_x" str) ;verify that the new str is used
 )
 
+;; whitespace or separators inside a string don't make trimming slow
+(let ([spaces (string-append "a" (make-string 30000 #\space) "b")]
+      [commas (string-append "a" (make-string 30000 #\,) "b")]
+      [start (current-process-milliseconds)])
+  (test spaces string-trim spaces)
+  (test commas string-trim commas ",")
+  (test commas string-trim commas "," #:repeat? #t)
+  (test #t < (- (current-process-milliseconds) start) 1000))
+(test "\va\u00A0" string-trim " \t\n\f\r\va\u00A0\r\f\n\t ")
+(test "" string-trim "aaa" "aa")
+(test "" string-trim "aaa" "aa" #:repeat? #t)
+(test "a" string-trim "aaa" "aa" #:right? #f)
+(test "abc" string-trim "abc" "")
+(err/rt-test (string-trim 1) exn:fail:contract? #rx"string-trim: contract violation.*string[?]")
+(err/rt-test (string-trim "a" 1) exn:fail:contract? #rx"or/c string[?] regexp[?]")
+
 ;; ---------- string-split ----------
 (let ()
   (for ([s (in-list '("x y z" " x y z "  "\nx y z" "  \t x\r\r\ry \n\f\n   z\n"))])
