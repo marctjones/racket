@@ -2720,6 +2720,10 @@
 (for ([i (in-range 1000)])
   (test #t zero? (make-rectangular 0.0e0 (string->number "0.0f0"))))
 
+(test #f string->number "#e7@1e4008")
+(test #f string->number "#e33e400@1")
+(test 2 string->number "#e2@0")
+(err/rt-test (read (open-input-string "#e33e400@1")) exn:fail:read?)
 (test #f string->number "88" 7)
 (test #f string->number "")
 (test #f string->number " 1")
