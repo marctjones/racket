@@ -1,0 +1,55 @@
+name: Our fixes, before and after
+
+# Runs the scripts in our-patches/fixes with the released Racket 9.4, where they must fail, and with this branch, where they must pass.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'our-patches/fixes/*.rkt'
+      - '.github/workflows/our-fixes.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: our-fixes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v7
+    - name: Racket 9.4 as released
+      shell: bash
+      run: |
+        mkdir ../before
+        curl -sSfL https://download.racket-lang.org/installers/9.4/racket-minimal-9.4-x86_64-win32-cs.tgz | tar xz -C ../before
+        find ../before -iname racket.exe
+    - name: Before
+      shell: bash
+      run: our-patches/fixes/run.sh "$(find ../before -iname racket.exe | head -1)" fail
+    - name: Build
+      shell: cmd
+      run: |
+        call racket\src\worksp\msvcprep.bat x86_amd64
+        nmake cs-base RACKETCS_SUFFIX=
+    - name: After
+      shell: bash
+      run: our-patches/fixes/run.sh racket/racket.exe pass
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v7
+    - name: Racket 9.4 as released
+      run: |
+        mkdir ../before
+        curl -sSfL https://download.racket-lang.org/installers/9.4/racket-minimal-9.4-aarch64-macosx-cs.tgz | tar xz -C ../before
+    - name: Before
+      run: our-patches/fixes/run.sh "$(find ../before -name racket -type f -perm +111 | head -1)" fail
+    - name: Build
+      run: make base JOBS=4
+    - name: After
+      run: our-patches/fixes/run.sh racket/bin/racket pass
