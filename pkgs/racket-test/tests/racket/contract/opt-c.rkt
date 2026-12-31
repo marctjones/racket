@@ -3,6 +3,25 @@
 
 (parameterize ([current-contract-namespace
                 (make-basic-contract-namespace 'racket/contract)])
+  (test/spec-passed/result
+   'opt-predicate/c.1
+   '(let ()
+      (eval '(module opt-predicate/c racket/base
+               (require racket/contract)
+               (provide (all-defined-out))
+               (define c1 (opt/c (-> any/c boolean?)))
+               (define c2 (opt/c (or/c predicate/c integer?)))))
+      (eval '(require 'opt-predicate/c))
+      (eval '(list (flat-contract? c1) (flat-contract? c2)
+                   ((contract c1 even? 'pos 'neg) 2)
+                   (contract c2 5 'pos 'neg))))
+   '(#f #f #t 5))
+  (test/pos-blame
+   'opt-predicate/c.2
+   '((contract (opt/c (or/c predicate/c #f)) (λ (x) 5) 'pos 'neg) 1)))
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/contract)])
 
   (contract-eval '(define-contract-struct couple (hd tl)))
   

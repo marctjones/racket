@@ -480,7 +480,8 @@
    #:lifts null
    #:superlifts null
    #:partials null
-   #:flat #'(or (struct-predicate-procedure? val) (and (procedure? val) (procedure-arity-includes? val 1)))
+   ;; not flat: the result of each call is checked
+   #:flat #f
    #:opt #f
    #:stronger-ribs null
    #:chaperone #t
