@@ -131,7 +131,7 @@
        #:set (λ (tl i val state) (values val (treelist-set state i #f)))
        #:insert (λ (tl i val state) (values val (treelist-insert state i #f)))
        #:append (λ (tl1 tl2 state) (values tl2 (treelist-append state (make-treelist (treelist-length tl2) #f))))
-       #:prepend (λ (tl1 tl2 state) (values tl1 (treelist-append (make-treelist (treelist-length tl2) #f) state)))
+       #:prepend (λ (tl1 tl2 state) (values tl1 (treelist-append (make-treelist (treelist-length tl1) #f) state)))
        #:delete (λ (tl i state) (treelist-delete state i))
        #:take (λ (tl n state) (treelist-take state n))
        #:drop (λ (tl n state) (treelist-drop state n))

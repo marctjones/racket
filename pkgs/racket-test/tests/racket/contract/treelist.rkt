@@ -195,6 +195,30 @@
             (treelist-ref t 1)
             (treelist-ref t 2)))
    (list "abc" "def" "ghi"))
+  ;; the two lists have different lengths
+  (test/spec-passed/result
+   'treelist/c-add.prepend-longer
+   '(treelist-ref
+     (treelist-append
+      (treelist "abc" "def" "ghi")
+      (contract
+       (treelist/c number? #:lazy? #t #:flat? #f)
+       (treelist 1)
+       'pos
+       'neg))
+     3)
+   1)
+  (test/pos-blame
+   'treelist/c-add.prepend-shorter
+   '(treelist-ref
+     (treelist-append
+      (treelist "abc")
+      (contract
+       (treelist/c number? #:lazy? #t #:flat? #f)
+       (treelist "not a number" 2 3)
+       'pos
+       'neg))
+     1))
   (test/spec-passed/result
    'treelist/c-add.delete
    '(let ([t
