@@ -1,0 +1,26 @@
+# Ours, not Racket's. Asks Windows how its library search behaves, for issue 450.
+name: Ask Windows about its library search
+on:
+  push:
+    branches: [claude/project-thread-zybbod]
+    paths: [".github/workflows/ask-windows.yml", "our-patches/library-trial/**"]
+permissions:
+  contents: read
+jobs:
+  ask:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - shell: cmd
+        run: |
+          call racket\src\worksp\msvcprep.bat amd64
+          mkdir t && cd t && mkdir here apart
+          echo __declspec(dllexport) int dep(void){return 1;}> dep.c
+          echo __declspec(dllimport) int dep(void); __declspec(dllexport) int user(void){return dep();}> user.c
+          echo #include ^<windows.h^>> plain.c
+          echo #include ^<stdio.h^>>> plain.c
+          echo int main(){wchar_t b[600]; DWORD n=GetDllDirectoryW(600,b); printf("loads dep.dll: %%d, directory length %%d\n", LoadLibraryW(L"dep.dll")!=0, (int)n); return 0;}>> plain.c
+          cl /nologo /LD dep.c && cl /nologo /LD user.c dep.lib && cl /nologo plain.c
+          move dep.dll here && move user.dll apart
+          python ..\our-patches\library-trial\ask.py
