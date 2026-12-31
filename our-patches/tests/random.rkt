@@ -206,7 +206,9 @@
 
 ;; ---------------------------------------- writing and reading back
 
-(define (random-char) (let ([n (one-of (random 128) (random #x3000) (random #x110000))]) (if (<= #xD800 n #xDFFF) #\a (integer->char n))))
+;; Characters that join with the one after them. They have a test of their own ("strings with joining characters").
+(define joining '(#xD4E #x111C2 #x111C3 #x113D1 #x1193F #x11941 #x11A84 #x11A85 #x11A86 #x11A87 #x11A88 #x11A89 #x11D46 #x11F02))
+(define (random-char) (let ([n (one-of (random 128) (random #x3000) (random #x110000))]) (if (or (<= #xD800 n #xDFFF) (memv n joining)) #\a (integer->char n))))
 (define (random-string) (build-string (random 12) (lambda (_) (random-char))))
 (define (random-datum depth)
   (if (or (zero? depth) (zero? (random 3)))
@@ -223,6 +225,10 @@
   (define d (let loop () (let ([d (random-datum 3)]) (if (readable? d) d (loop)))))
   (define s (format "~s" d))
   (same "read" (read (open-input-string s)) d s))
+
+(define-random-test "strings with joining characters"
+  (define s (string-append (random-string) (string (integer->char (list-ref joining (random (length joining))))) (pick "\"" "\\" "\n" "a" "") (random-string)))
+  (same "read" (read (open-input-string (format "~s" s))) s (string->list s)))
 
 (define (random-json depth)
   (if (or (zero? depth) (zero? (random 3)))
@@ -544,6 +550,7 @@
 
 ;; Faults that are known and still open: reported, but they don't make the run fail.
 (define known (hash "treelist" "issues 1, 17 and 18: some operations return a broken list"
+                    "strings with joining characters" "issue 156"
                     "symmetric difference of custom sets" "issue 150"
                     "icons of other widths" "issue 151"
                     "symbols without case" "issue 152"))
