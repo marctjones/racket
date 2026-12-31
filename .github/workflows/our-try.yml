@@ -5,14 +5,14 @@ on:
     branches: [claude/project-thread-v6hxk8]
     paths: ['our-patches/try/**', '.github/workflows/our-try.yml']
 concurrency:
-  group: our-try-4
+  group: our-try-5
   cancel-in-progress: true
 permissions:
   contents: read
 env:
-  ISSUES: 48 228 229 230 132
+  ISSUES: 48 230 long
   BENCHES: windows-calls-2
-  CORE: filelib udp sync subprocess
+  CORE: filelib file path udp sync subprocess
 jobs:
   try:
     strategy:

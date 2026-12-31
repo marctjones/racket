@@ -1,0 +1,11 @@
+#lang racket/base
+(require racket/file)
+(printf "~a\n" (find-system-path (quote temp-dir)))
+(define d (make-temporary-directory))
+(define long (let loop ([p d]) (if (> (bytes-length (path->bytes p)) 280) p (loop (build-path p (make-string 40 #\d))))))
+(make-directory* long)
+(let loop ([p d]) (printf "~a ~a ~a ~s\n" (bytes-length (path->bytes p)) (directory-exists? p) (file-or-directory-type p) (directory-list p))
+  (for ([q (directory-list p #:build? #t)]) (loop q)))
+(let loop ([p (string->path (string-append "\\\\?\\" (path->string (path->complete-path d))))]) (printf "~a ~a ~a ~s\n" (bytes-length (path->bytes p)) (directory-exists? p) (file-or-directory-type p) (directory-list p))
+  (for ([q (directory-list p #:build? #t)]) (loop q)))
+(delete-directory/files d)
