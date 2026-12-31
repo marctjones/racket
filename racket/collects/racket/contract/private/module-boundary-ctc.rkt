@@ -49,7 +49,9 @@
   (define (contract-neg-party-property stx)
     (syntax-property stx neg-party-key))
 
-  (define global-saved-id-table (make-hasheq))
+  ;; Tables that are keyed by a lift context must not keep the context, because
+  ;; there is a new one for every namespace, module, or `dynamic-require`
+  (define global-saved-id-table (make-ephemeron-hasheq))
 
   (struct provide/contract-arrow-transformer provide/contract-info
     (saved-ho-id-table
@@ -170,7 +172,7 @@
 
   (define (make-provide/contract-transformer rename-id cid id eid pos [pid #f] [blame #f])
     (if pid
-        (provide/contract-transformer rename-id cid id (make-hasheq) pid blame)
+        (provide/contract-transformer rename-id cid id (make-ephemeron-hasheq) pid blame)
         (begin
           ;; TODO: this needs to change!
           ;; syntax/parse uses this
@@ -186,7 +188,7 @@
   (define (make-provide/contract-arrow-transformer rename-id contract-id id pai enpfn val)
     (provide/contract-arrow-transformer rename-id
                                         contract-id id
-                                        (make-hasheq)
+                                        (make-ephemeron-hasheq)
                                         pai enpfn val)))
 
 

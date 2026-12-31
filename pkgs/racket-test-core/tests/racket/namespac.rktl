@@ -514,5 +514,34 @@
       (dynamic-require ''check-module-path-index-inside-and-outside 'get))
 
 ;; ----------------------------------------
+;; Requiring a module again and again doesn't keep memory
+
+(module exports-with-a-contract racket/base
+  (require racket/contract/base)
+  (provide (contract-out [contracted-add1 (-> integer? integer?)]))
+  (define (contracted-add1 x) (add1 x)))
+
+(let ()
+  (define (check-growth n thunk)
+    (define (used) (collect-garbage) (collect-garbage) (current-memory-use))
+    (for ([i (in-range n)]) (thunk))
+    (define before (used))
+    (for ([i (in-range n)]) (thunk))
+    (test #t < (- (used) before) (* 100 n)))
+  (test 2 (dynamic-require ''exports-with-a-contract 'contracted-add1) 1)
+  (check-growth 1000 (lambda () (dynamic-require ''exports-with-a-contract 'contracted-add1)))
+  (define ns (make-base-namespace))
+  (parameterize ([current-namespace ns])
+    (check-growth 2000 (lambda () (namespace-require 'racket/list)))
+    ;; a repeated import still shadows
+    (eval '(module defines-first racket/base (provide first) (define first 'mine)))
+    (namespace-require ''defines-first)
+    (test 'mine eval 'first)
+    (namespace-require 'racket/list)
+    (test 1 eval '(first '(1 2)))
+    (namespace-require ''defines-first)
+    (test 'mine eval 'first)))
+
+;; ----------------------------------------
 
 (report-errs)

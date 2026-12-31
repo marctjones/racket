@@ -87,7 +87,8 @@
 (struct bulk-binding-class (get-symbols     ; bulk-binding list-of-shift -> sym -> binding-info
                             create          ; bulk-binding -> binding-info sym -> binding
                             modname         ; bulk-binding list-of-shift -> resolved-module-path
-                            report-shifts)) ; bulk-binding list-of-shift report-callback -> any
+                            report-shifts   ; bulk-binding list-of-shift report-callback -> any
+                            same?))         ; bulk-binding bulk-binding -> boolean
 (define (bulk-binding-symbols b s extra-shifts)
   ;; Providing the identifier `s` supports its shifts
   ((bulk-binding-class-get-symbols (bulk-binding-ref b))
@@ -106,6 +107,10 @@
 
 (define (bulk-binding-report-shifts b bulk-shifts report-shifts)
   ((bulk-binding-class-report-shifts (bulk-binding-ref b)) b bulk-shifts report-shifts))
+
+(define (bulk-binding-same? a b)
+  (or (eq? a b)
+      ((bulk-binding-class-same? (bulk-binding-ref a)) a b)))
 
 ;; ----------------------------------------
 
@@ -166,9 +171,27 @@
     (table-with-bulk-bindings new-syms
                               new-syms/serialize
                               (cons (bulk-binding-at scopes bulk)
-                                    (table-with-bulk-bindings-bulk-bindings bt)))]
+                                    (remove-same-bulk-binding
+                                     (table-with-bulk-bindings-bulk-bindings bt)
+                                     scopes
+                                     bulk)))]
    [else
     (binding-table-add-bulk (table-with-bulk-bindings bt bt null) scopes bulk)]))
+
+;; If the same bulk binding was added before for the same scopes, such as
+;; by requiring the same module again in a namespace, then the old one is
+;; completely shadowed. There can be at most one, since we always check.
+(define (remove-same-bulk-binding bulk-bindings scopes bulk)
+  (or (let loop ([bbs bulk-bindings])
+        (cond
+          [(null? bbs) #f]
+          [(and (bulk-binding-same? (bulk-binding-at-bulk (car bbs)) bulk)
+                (equal? (bulk-binding-at-scopes (car bbs)) scopes))
+           (cdr bbs)]
+          [else
+           (define rest (loop (cdr bbs)))
+           (and rest (cons (car bbs) rest))]))
+      bulk-bindings))
 
 ;; The bindings of `bulk` at `scopes` should shadow any existing
 ;; mappings in `sym-bindings`, except one for `except` or a like-ambigious-binding
