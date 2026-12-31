@@ -1262,5 +1262,26 @@
     (black-box ht)))
 
 ;; ----------------------------------------
+;; `hash-keys` gives keys in the same order as `hash-values` gives values
+
+(let ()
+  (define (fill! ht) (for ([i 500]) (hash-set! ht (number->string i) i)) ht)
+  (for ([ht (list (for/hash ([i 500]) (values (number->string i) i))
+                  (for/hasheqv ([i 500]) (values i i))
+                  (fill! (make-hash))
+                  (fill! (make-hashalw)))])
+    (test (hash-values ht) map (lambda (k) (hash-ref ht k)) (hash-keys ht)))
+  ;; an interposition on values is not called
+  (define called? #f)
+  (define ht (impersonate-hash (fill! (make-hash))
+                               (lambda (ht k) (values k (lambda (ht k v) (set! called? #t) v)))
+                               (lambda (ht k v) (values k v))
+                               (lambda (ht k) k)
+                               (lambda (ht k) (string-append k "!"))))
+  (test 500 length (hash-keys ht))
+  (test #t andmap (lambda (k) (regexp-match? #rx"!$" k)) (hash-keys ht))
+  (test #f values called?))
+
+;; ----------------------------------------
 
 (report-errs)
