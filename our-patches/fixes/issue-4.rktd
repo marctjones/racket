@@ -1,0 +1,5 @@
+#hash((name . "waiting for a system-level socket uses the whole processor")
+      (before . plain)
+      (tests . (("fixes/issue-4.rkt")))
+      (timings . (("fixes/issue-4.rkt" "speed")))
+      (not-on . #hash((unix . "one kind of descriptor, no fault") (macosx . "one kind of descriptor, no fault"))))

@@ -2,9 +2,9 @@
 # Test for the pbchunk part of the Chez Scheme patch. Linux and macOS, after `make base`:
 #   our-patches/tests/pbchunk.sh [<work folder>]
 # pbchunk needs a Chez Scheme for portable bytecode, so this builds one from this source first (about a
-# minute and a half). With a work folder it is kept, and the next run is quick.
+# minute and a half). RACKET_SOURCE names another checkout to test. With a work folder it is kept, and the next run is quick.
 set -eu
-HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd); ROOT=${RACKET_SOURCE:-$(cd "$HERE/../.." && pwd)}
 CHEZ=$ROOT/racket/src/ChezScheme; CC=${CC:-cc}; M=tpb64l
 if [ $# -gt 0 ]; then mkdir -p "$1"; W=$(cd "$1" && pwd); else W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; fi
 
