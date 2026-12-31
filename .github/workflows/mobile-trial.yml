@@ -33,7 +33,11 @@ jobs:
           find . -name fficonfig.h | xargs grep 'define FFI_EXEC_TRAMPOLINE_TABLE 1'
           { make -j3 && make install; } > make.log 2>&1 || { tail -30 make.log; exit 1; }
           ls -R "$RUNNER_TEMP/ffi" | head -20
+      - uses: actions/cache/restore@v4
+        id: built
+        with: {path: racket, key: 'ios-${{ matrix.sdk }}-9.4-1'}
       - name: Build Racket
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           make fetch-pb | tail -2
           mkdir -p racket/src/build && cd racket/src/build
@@ -43,6 +47,9 @@ jobs:
           (time make -j3) > make.log 2>&1 || { tail -60 make.log; exit 1; }
           tail -4 make.log
           make install > inst.log 2>&1; echo "install: $?"; tail -5 inst.log
+      - uses: actions/cache/save@v4
+        if: steps.built.outputs.cache-hit != 'true'
+        with: {path: racket, key: 'ios-${{ matrix.sdk }}-9.4-1'}
       - name: What was made
         run: |
           cd racket/src/build/cs/c; ls -la . boot Racket.framework/Versions/* | head -80
@@ -59,7 +66,8 @@ jobs:
           BOOT=$(dirname $(find $F -name petite.boot | head -1)); export BOOT
           xcrun -sdk iphonesimulator clang -arch arm64 ${{ matrix.min }} -I$(dirname $H) -Iracket/src/cs/c -o /tmp/run/runner \
             our-patches/mobile-trial/runner.c $F/Racket -Wl,-rpath,$B
-          otool -L /tmp/run/runner
+          # the library's own name is a relative path, which the Simulator's loader doesn't find
+          install_name_tool -change $(otool -D $F/Racket | tail -1) $F/Racket /tmp/run/runner; codesign -f -s - /tmp/run/runner; otool -L /tmp/run/runner
           export RUNNER=/tmp/run/runner TREE=$PWD/racket
           export DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
           xcrun simctl boot $DEVICE; xcrun simctl bootstatus $DEVICE | tail -2; xcrun simctl list devices booted
