@@ -17,9 +17,9 @@ An example is `our-patches/mobile-trial/embed.c` in the repository.
 ## Compile your modules on x86_64 Linux
 
 Use Racket CS 9.4. For x86_64 Android, `raco make` makes the right files, since Android uses the same machine code as Linux.
-For arm64, keep the host's own files apart, so that the two don't mix (`HOSTZO` is an empty folder of yours):
+For arm64, keep the host's own files apart, so that the two don't mix (`HOSTZO` is an empty folder of yours, as a full path):
 
-    racket -MCR HOSTZO: --cross-compiler tarm64le cross -l- raco make program.rkt
+    racket -MCR HOSTZO: --cross-compiler tarm64le cross -l racket/base -l compiler/cm -e '(managed-compile-zo "program.rkt")'
 
 ## Know before you start
 

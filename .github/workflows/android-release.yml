@@ -28,7 +28,7 @@ jobs:
           B=racket/src/build/cs/c; K=racket-9.4-android-${{ matrix.cpu }}; mkdir -p $K/{lib,include,boot,licenses}
           cp racket/lib/libracketcs.a $K/lib/; cp racket/include/{chezscheme,racketcs,racketcsboot}.h $K/include/
           for f in petite scheme racket; do cp $B/$f-v.boot $K/boot/$f.boot; done
-          cp -R racket/collects racket/etc $K/; cat $K/etc/config.rktd
+          cp -R racket/collects racket/etc $K/
           cp our-patches/android/README.md $K/
           cp LICENSE.txt $K/licenses/; cp racket/src/LICENSE-{MIT,APACHE}.txt $K/licenses/
           for f in LICENSE NOTICE zlib/LICENSE zlib/README lz4/lib/LICENSE; do [ -f racket/src/ChezScheme/$f ] && cp racket/src/ChezScheme/$f $K/licenses/ChezScheme-$(echo $f | tr / -); done; ls $K/licenses
