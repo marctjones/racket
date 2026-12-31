@@ -660,5 +660,24 @@
                             (mutable-treelist-ref copy 0))))
 
 ;; ----------------------------------------
+;; `for/treelist` and `treelist-map` make the same treelists as `list->treelist`
+
+(for ([n (in-list '(0 1 31 32 33 1023 1024 1025 1056 32768 32769))])
+  (define l (for/list ([i (in-range n)]) i))
+  (define tl (for/treelist ([i (in-range n)]) i))
+  (test #t equal? tl (list->treelist l))
+  (test (append l '(x)) treelist->list (treelist-add tl 'x))
+  (test (map add1 l) treelist->list (treelist-map tl add1)))
+;; a continuation that is captured in the body can be used again
+(test '((0 1 2 3 4) (0 1 100 3 4) (0 1 200 3 4))
+      'continuation
+      (let ([k #f] [all '()])
+        (define tl (for/treelist ([i 5]) (if (= i 2) (let/cc c (set! k c) i) i)))
+        (set! all (cons (treelist->list tl) all))
+        (if (< (length all) 3)
+            (k (* 100 (length all)))
+            (reverse all))))
+
+;; ----------------------------------------
 
 (report-errs)
