@@ -70,7 +70,7 @@
        (or (sync/timeout 1 ncprocess)
            (subprocess-kill ncprocess #t))
        ))
-    (when (file-exists? tmp) (delete-file tmp))))
+    (delete-socket-file tmp)))
 
 ;; Test Linux abstract name socket
 (test-case* "unix socket w/ socat, abstract namespace"
@@ -123,8 +123,7 @@
        (check-eq? (sync/timeout 0.1 cin) cin "client sees eof after server WR shutdown")
        (check-eq? (read-byte cin) eof)
        (close-ports cin ain)
-       (when (and (path? sockaddr) (file-exists? sockaddr))
-         (delete-file sockaddr))))))
+       (when (path? sockaddr) (delete-socket-file sockaddr))))))
 
 ;; Test path-based socket
 (combined-test (make-temp-file-name))
@@ -146,7 +145,7 @@
      (check-eq? (sync/timeout 2 l) l)
      (check-exn #rx"listener is closed"
                 (lambda () (unix-socket-accept l)))
-     (when (file-exists? tmp) (delete-file tmp)))))
+     (delete-socket-file tmp))))
 
 (test-case* "unix socket: listener syncs on custodian shutdown"
   (call-in-custodian
@@ -158,7 +157,7 @@
      (check-eq? (sync/timeout 2 l) l)
      (check-exn #rx"listener is closed"
                 (lambda () (unix-socket-accept l)))
-     (when (file-exists? tmp) (delete-file tmp)))))
+     (delete-socket-file tmp))))
 
 (test-case* "unix socket: close disconnected ports okay"
   (call-in-custodian
@@ -170,7 +169,7 @@
      (close-ports ain aout) (sleep 0.1)
      ;; in/out fd is now in disconnected state
      (close-ports in out)
-     (when (file-exists? tmp) (delete-file tmp)))))
+     (delete-socket-file tmp))))
 
 (test-case* "unix socket: custodian shutdown closes ports"
   (call-in-custodian
@@ -188,7 +187,7 @@
      (check-true (port-closed? out))
      (check-eq? (sync/timeout 0.1 ain) ain)
      (check member (read-char ain) (list #\b eof))
-     (when (file-exists? tmp) (delete-file tmp)))))
+     (delete-socket-file tmp))))
 
 (test-case* "accept-evt wakes up"
   (call-in-custodian
@@ -206,7 +205,7 @@
           (close-output-port out))))
      (semaphore-post go-sema)
      (check-pred list? (sync (unix-socket-accept-evt l)))
-     (when (file-exists? tmp) (delete-file tmp)))))
+     (delete-socket-file tmp))))
 
 (test-case* "accept-evt wakes up on custodian shutdown"
   (call-in-custodian
@@ -223,7 +222,8 @@
                  (channel-put chan 'no-exn))))
      (check-equal? (channel-get chan) 'ready)
      (custodian-shutdown-all c2)
-     (check-equal? (channel-get chan) 'exn))))
+     (check-equal? (channel-get chan) 'exn)
+     (delete-socket-file tmp))))
 
 (test-case* "accept-evt in shutdown custodian"
   (call-in-custodian
@@ -235,4 +235,104 @@
      (custodian-shutdown-all c2)
      (thread (lambda () (unix-socket-connect tmp)))
      (check-exn #rx"the custodian has been shut down"
-                (lambda () (sync ae))))))
+                (lambda () (sync ae)))
+     (delete-socket-file tmp))))
+
+;; ============================================================
+;; Load, and what the peer notices
+
+(define (call-with-pair proc)
+  (call-in-custodian
+   (lambda ()
+     (define tmp (make-temp-file-name))
+     (define l (unix-socket-listen tmp))
+     (define-values (cin cout) (unix-socket-connect tmp))
+     (define-values (ain aout) (unix-socket-accept l))
+     (proc cin cout ain aout)
+     (close-ports cin cout ain aout)
+     (unix-socket-close-listener l)
+     (delete-socket-file tmp))))
+
+(test-case* "unix socket: much data in both directions at once"
+  (call-with-pair
+   (lambda (cin cout ain aout)
+     (define size 3000000)
+     (define data (let ([bs (make-bytes size)])
+                    (for ([i (in-range size)]) (bytes-set! bs i (modulo i 251)))
+                    bs))
+     (define (sender out)
+       (thread (lambda () (write-bytes data out) (close-output-port out))))
+     (define (receiver in)
+       (define result #f)
+       (define t (thread (lambda () (set! result (port->bytes in)))))
+       (lambda () (sync/timeout 30 t) (equal? result data)))
+     (define r1 (receiver cin))
+     (define r2 (receiver ain))
+     (sender cout)
+     (sender aout)
+     (check-true (r1))
+     (check-true (r2)))))
+
+(test-case* "unix socket: a peer that doesn't read stops only the writer"
+  (call-with-pair
+   (lambda (cin cout ain aout)
+     (define (check-blocks out)
+       (define w (thread (lambda () (let loop () (write-bytes (make-bytes 65536) out) (loop)))))
+       (define ticks 0)
+       (define t (thread (lambda () (let loop () (sleep 0.01) (set! ticks (add1 ticks)) (loop)))))
+       (sleep 0.5)
+       (check-true (thread-running? w))
+       (check-true (> ticks 5))
+       (kill-thread w)
+       (kill-thread t))
+     (check-blocks cout)
+     (check-blocks aout)
+     ;; closing would wait for the peer
+     (custodian-shutdown-all (current-custodian)))))
+
+(test-case* "unix socket: waiting doesn't use the processor"
+  (call-with-pair
+   (lambda (cin cout ain aout)
+     (define ts (for/list ([in (list cin ain)]) (thread (lambda () (read-byte in)))))
+     (sleep 0.2)
+     (define start (current-process-milliseconds))
+     (sleep 1)
+     (check-true (< (- (current-process-milliseconds) start) 300))
+     (for-each kill-thread ts))))
+
+(test-case* "unix socket: a listener's path in use, and left behind"
+  (call-in-custodian
+   (lambda ()
+     (define tmp (make-temp-file-name))
+     (define l (unix-socket-listen tmp))
+     (check-exn #rx"path exists" (lambda () (unix-socket-listen tmp)))
+     (unix-socket-close-listener l)
+     (check-exn #rx"path exists" (lambda () (unix-socket-listen tmp)))
+     (check-exn #rx"failed to connect" (lambda () (unix-socket-connect tmp)))
+     (delete-socket-file tmp)
+     (define l2 (unix-socket-listen tmp))
+     (unix-socket-close-listener l2)
+     (delete-socket-file tmp))))
+
+(test-case* "unix socket: output is flushed at exit"
+  (call-in-custodian
+   (lambda ()
+     (define tmp (make-temp-file-name))
+     (define l (unix-socket-listen tmp))
+     (define p (make-plumber))
+     (define-values (cin cout)
+       (parameterize ([current-plumber p]) (unix-socket-connect tmp)))
+     (define-values (ain aout) (unix-socket-accept l))
+     (write-bytes #"later" cout)
+     (check-false (sync/timeout 0.1 ain))
+     (plumber-flush-all p)
+     (check-equal? (sync/timeout 5 (read-bytes-evt 5 ain)) #"later")
+     (delete-socket-file tmp))))
+
+(test-case* "unix socket: length of a path"
+  (define max-length (case platform [(linux) 108] [(windows) 107] [else 104]))
+  (define dir (path->bytes (path->directory-path (find-system-path 'temp-dir))))
+  (define (path-of-length n)
+    (bytes->path (bytes-append dir (make-bytes (- n (bytes-length dir)) (char->integer #\x)))))
+  (check-true (unix-socket-path? (path-of-length max-length)))
+  (check-false (unix-socket-path? (path-of-length (add1 max-length)))))

@@ -32,4 +32,5 @@
      (check-false (tcp-accept-ready? l))
      (close-output-port out)
      (tcp-close l)
-     (check-equal? (sync/timeout 5 messages) 'closed))))
+     (check-equal? (sync/timeout 5 messages) 'closed)
+     (delete-socket-file filename))))

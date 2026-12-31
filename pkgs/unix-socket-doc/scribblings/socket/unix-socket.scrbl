@@ -21,9 +21,11 @@ This library provides support for @deftech{unix domain sockets}
 
 A boolean value that indicates whether unix domain sockets are
 available and supported on the current platform. The supported
-platforms are Linux, Mac OS X, and variants of BSD. This library does
-not currently support other Unix variants, and Windows does not have
-unix domain sockets.
+platforms are Linux, Mac OS X, variants of BSD, and Windows 10 version
+1803 or later, where Racket CS is needed. This library does
+not currently support other Unix variants.
+
+@history[#:changed "1.4" @elem{Added support for Windows.}]
 }
 
 @defproc[(unix-socket-connect [socket-path unix-socket-path?])
@@ -46,7 +48,7 @@ filesystem paths and abstract socket names.
 @item{If @racket[v] is a path (@racket[path-string?]), the length of
 @racket[v]'s corresponding absolute path must be less than or equal to
 the platform-specific length (108 bytes on Linux, 104 bytes on BSD and
-Mac OS X). Example: @racket["/tmp/mysocket"].}
+Mac OS X, and 107 bytes in UTF-8 on Windows). Example: @racket["/tmp/mysocket"].}
 
 @item{If @racket[v] is a bytestring (@racket[bytes?]), it represents
 an abstract socket name, supported only on Linux. The first byte of
@@ -73,7 +75,15 @@ incoming connections.
 
 If @racket[socket-path] refers to a filesystem path, binding the
 socket creates a file that must be deleted separately from closing the
-listener.
+listener. The file also stays when a program ends without deleting it, and
+@racket[unix-socket-listen] raises an exception as long as it exists.
+
+Which users can connect depends on the permissions of the file and of its
+directory. On Windows, a new file gets its permissions from the directory.
+
+On Windows, @racket[file-exists?] returns @racket[#f] for the file of a
+socket, and @racket[link-exists?] returns @racket[#t];
+@racket[delete-file] works as for other files.
 }
 
 @defproc[(unix-socket-listener? [v any/c]) boolean?]{
@@ -88,7 +98,7 @@ listener itself.
 }
 
 @defproc[(unix-socket-close-listener [listener unix-socket-listener?]) void?]{
-Closes a unix socket listener.  The socket file must be deleted separately (e.g. using @racket[delete-file].)
+Closes a unix socket listener. The socket file must be deleted separately (e.g. using @racket[delete-file].)
 }
 
 @defproc[(unix-socket-accept [listener unix-socket-listener?])
