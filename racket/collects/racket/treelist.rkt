@@ -102,6 +102,10 @@
 (define (radix index height)
   (bitwise-and (fxrshift index (fx* BITS height)) MASK))
 
+;; index within the child that `radix` selects
+(define (subtree-index index height)
+  (bitwise-and index (fx- (fxlshift 1 (fx* BITS height)) 1)))
+
 ;; a node in the RRB Tree
 ;;
 ;;  - a node is fully dense if it has exactly `m` children where `m` is the branching factor of the overall Tree
@@ -779,7 +783,9 @@ minimum required storage. |#
               [(node-leftwise-dense? node)
                (define branch-index (radix index height))
                (define children (node*-children node))
-               (define new-child (drop (vector*-ref children branch-index) index (fx- height 1)))
+               (define new-child (drop (vector*-ref children branch-index)
+                                       (subtree-index index height)
+                                       (fx- height 1)))
                (define new-children (vector*-drop children branch-index))
                (vector*-set! new-children 0 new-child)
 
