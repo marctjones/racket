@@ -1852,6 +1852,11 @@
 ;; regexp-replace* disallows start matching after the first match:
 (test "baa" regexp-replace* #rx"^a" "aaa" "b")
 
+; text that a lookbehind needs can be before the place where the search continues
+(test "bb---" regexp-replace* #rx"(?<=bb)b*?b" "bbbbb" "-")
+(test #"bb---" regexp-replace* #rx#"(?<=bb)b*?b" #"bbbbb" #"-")
+(test "bbabb" regexp-replace* #rx"(?<=bb)c*?b" "bbabb" "-")
+
 ;; regexp-replace* disallows start matching after the first match:
 (test "bbb" regexp-replace* #rx"(?m:^a\n)" "a\na\na\n" "b")
 (test "bba\n" regexp-replace* #rx"(?m:^a[z\n])" "a\naza\n" "b")

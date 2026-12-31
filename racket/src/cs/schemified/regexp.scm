@@ -6454,7 +6454,12 @@
 (define search-match
   (lambda (rx_0 in_0 pos_0 start-pos_0 end-pos_0 state_0)
     (let ((must-string_0 (rx:regexp-must-string rx_0)))
-      (if (not (check-must-string must-string_0 in_0 pos_0 end-pos_0))
+      (if (not
+           (check-must-string
+            must-string_0
+            in_0
+            (max start-pos_0 (- pos_0 (rx:regexp-max-lookbehind rx_0)))
+            end-pos_0))
         (values #f #f)
         (let ((matcher_0 (rx:regexp-matcher rx_0)))
           (let ((anchored?_0 (rx:regexp-anchored? rx_0)))

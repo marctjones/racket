@@ -14,7 +14,10 @@
 (define (search-match rx in pos start-pos end-pos state)
   (define must-string (rx:regexp-must-string rx))
   (cond
-   [(not (check-must-string must-string in pos end-pos))
+   [(not (check-must-string must-string in
+                            ;; a lookbehind can find it before `pos`
+                            (max start-pos (- pos (rx:regexp-max-lookbehind rx)))
+                            end-pos))
     (values #f #f)]
    [else
     (define matcher (rx:regexp-matcher rx))
