@@ -871,6 +871,39 @@
 
   (define (mutable? ht) (not (immutable? ht)))
 
+  ;; For `in-hash` and variants, which work on any hash table: use the
+  ;; faster iteration for an immutable table. A position from that
+  ;; iteration is never a fixnum (except for an impersonator, where
+  ;; the general functions apply).
+  (begin-encourage-inline
+    (define (any-hash-iterate-first ht)
+      (if (immutable? ht)
+          (unsafe-immutable-hash-iterate-first ht)
+          (hash-iterate-first ht))))
+  (define-syntax-rule (define-any-hash-iterate any-iterate iterate unsafe-iterate)
+    (begin-encourage-inline
+      (define any-iterate
+        (case-lambda
+          [(ht i) (if (fixnum? i)
+                      (iterate ht i)
+                      (unsafe-iterate ht i))]
+          [(ht i bad-v) (if (fixnum? i)
+                            (iterate ht i bad-v)
+                            (unsafe-iterate ht i bad-v))]))))
+  (begin-encourage-inline
+    (define (any-hash-iterate-next ht i)
+      (if (fixnum? i)
+          (hash-iterate-next ht i)
+          (unsafe-immutable-hash-iterate-next ht i))))
+  (define-any-hash-iterate any-hash-iterate-key
+    hash-iterate-key unsafe-immutable-hash-iterate-key)
+  (define-any-hash-iterate any-hash-iterate-value
+    hash-iterate-value unsafe-immutable-hash-iterate-value)
+  (define-any-hash-iterate any-hash-iterate-pair
+    hash-iterate-pair unsafe-immutable-hash-iterate-pair)
+  (define-any-hash-iterate any-hash-iterate-key+value
+    hash-iterate-key+value unsafe-immutable-hash-iterate-key+value)
+
   ;; Each call defines 4 in-HASHTYPE-VALs sequences,
   ;;   where VAL = key, value, pair, key+value (key+value not used in seq name)
   ;;   and HASHTYPE specifies the the set of hash-iterate- fns to use
@@ -898,7 +931,7 @@
                      (format-id #'def "in-~a-~as" #'HASHTYPE #'VAL))]
                 [PREFIX
                  (if (equal? (syntax->datum #'HASHTYPE) 'hash)
-                     (format-id #'def "~a-iterate" #'HASHTYPE)
+                     (format-id #'def "any-~a-iterate" #'HASHTYPE)
                      (format-id #'def "unsafe-~a-iterate" #'HASHTYPE))]
                 [HASHTYPE? #'(lambda (ht) (and (hash? ht) (p? ht) (... ...)))]
                 [ERR-STR

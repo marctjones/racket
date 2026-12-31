@@ -736,6 +736,15 @@
 ;; and then get more as needed, so that an N-step traversals
 ;; is O(N) even if the hash table has more than O(N) entries.
 (define (prepare-iterate! ht i)
+  (let ([vec (locked-iterable-hash-cells ht)])
+    (if (and vec
+             (fixnum? i)
+             (fx< i (#%vector-length vec)))
+        ;; Common case: no lock needed to use a vector that is already there
+        vec
+        (prepare-iterate!/locked ht i))))
+
+(define (prepare-iterate!/locked ht i)
   (lock-acquire (locked-iterable-hash-lock ht))
   (let ([vec (locked-iterable-hash-cells ht)])
     (cond
@@ -758,6 +767,9 @@
           (when (fx= len (hashtable-size (mutable-hash-ht ht)))
             (set-locked-iterable-hash-retry?! ht #f)))
         (let ([vec (cells-merge vec new-vec)])
+          ;; `prepare-iterate!` reads `cells` without the lock, so make
+          ;; sure that the vector's content is visible first
+          (memory-order-release)
           (set-locked-iterable-hash-cells! ht vec)
           (lock-release (locked-iterable-hash-lock ht))
           vec))])))

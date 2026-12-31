@@ -1240,5 +1240,25 @@
     (black-box ht)))
 
 ;; ----------------------------------------
+;; Every kind of iteration goes through a table in the same order
+
+(for* ([n (in-list '(0 1 5 40 1000 20000))]
+       [ht (in-list (list (for/hash ([i (in-range n)]) (values (number->string i) i))
+                          (for/hasheqv ([i (in-range n)]) (values (* i 37) i))
+                          (for/hasheq ([i (in-range n)]) (values (* i 37) i))
+                          (hash-copy (for/hash ([i (in-range n)]) (values (number->string i) i)))))])
+  (define keys (let loop ([i (hash-iterate-first ht)])
+                 (if i
+                     (cons (hash-iterate-key ht i) (loop (hash-iterate-next ht i)))
+                     '())))
+  (test n length keys)
+  (test keys 'in-hash-keys (for/list ([k (in-hash-keys ht)]) k))
+  (test keys 'in-hash (for/list ([(k v) (in-hash ht)]) k))
+  (test keys 'in-hash-pairs (for/list ([p (in-hash-pairs ht)]) (car p)))
+  (test (map (lambda (k) (hash-ref ht k)) keys) 'in-hash-values (for/list ([v (in-hash-values ht)]) v))
+  (when (immutable? ht)
+    (test keys 'in-immutable-hash-keys (for/list ([k (in-immutable-hash-keys ht)]) k))))
+
+;; ----------------------------------------
 
 (report-errs)

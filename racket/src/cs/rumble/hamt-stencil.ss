@@ -578,8 +578,10 @@
 ;; unsafe iteration; position is a stack
 ;; of the form
 ;;   - '()
-;;   - (cons indent (cons node stack))
+;;   - (cons index (cons node stack))
 ;;   - (cons (box assoc-list) stack)
+;; The order is the same as for `bnode-entry-at-position`: the keys
+;; of a node, and then its children.
 
 (define (unsafe-intmap-iterate-first h)
   (and (not (intmap-empty? h))
@@ -588,13 +590,12 @@
 (define (unsafe-node-iterate-first n stack)
   (cond
    [(bnode? n)
-    (let ([mask (#%$stencil-vector-mask n)])
-      (let ([child-count (hamt-mask->child-count mask)]
-            [key-count (hamt-mask->key-count mask)])
-        (let ([stack (cons (fx+ key-count child-count -1) (cons n stack))])
-          (if (fx= key-count 0)
-              (unsafe-node-iterate-first (bnode-child-index-ref n (fx- child-count 1)) stack)
-              stack))))]
+    (let* ([mask (#%$stencil-vector-mask n)]
+           [child-count (hamt-mask->child-count mask)])
+      (if (fx= (hamt-mask->key-count mask) 0)
+          (unsafe-node-iterate-first (bnode-child-index-ref n 0) (cons 0 (cons n stack)))
+          ;; keys are after children in a node
+          (cons child-count (cons n stack))))]
    [(cnode? n)
     (cons (#%box (cnode-content n))
           stack)]))
@@ -612,19 +613,23 @@
           [stack (cdr pos)])
       (cond
        [(fixnum? i)
-        (let ([n (car stack)])
+        (let* ([n (car stack)]
+               [mask (#%$stencil-vector-mask n)]
+               [child-count (hamt-mask->child-count mask)]
+               [next-child (lambda (i)
+                             (if (fx< i child-count)
+                                 (unsafe-node-iterate-first (bnode-child-index-ref n i) (cons i stack))
+                                 ;; Exhausted this node, so return to parent node
+                                 (unsafe-node-iterate-next (cdr stack))))])
           (cond
-           [(fx= 0 i)
-            ;; Exhausted this node, so return to parent node
-            (unsafe-node-iterate-next (cdr stack))]
+           [(fx< i child-count)
+            ;; Finished with a child
+            (next-child (fx+ i 1))]
+           [(fx< (fx+ i 1) (fx+ child-count (hamt-mask->key-count mask)))
+            ;; Move to next key in the current node
+            (cons (fx+ i 1) stack)]
            [else
-            ;; Move to next (lower) index in the current node
-            (let ([i (fx1- i)])
-              (let ([child-count (hamt-mask->child-count (#%$stencil-vector-mask n))]
-                    [stack (cons i stack)])
-                (if (fx< i child-count)
-                    (unsafe-node-iterate-first (bnode-child-index-ref n i) stack)
-                    stack)))]))]
+            (next-child 0)]))]
        [else
         ;; in a cnode
         (let ([new-p (cdr (#%unbox i))])
