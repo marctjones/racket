@@ -652,6 +652,32 @@
   (test #t ptr-equal? #f (ptr-add (ptr-add #f 8) -8))
   )
 
+;; Test source offsets
+(let ([b (make-bytes 8 0)])
+  (memcpy b (bytes 1 2 3 4 5 6 7 8 9) 2 5)
+  (test (bytes 3 4 5 6 7 0 0 0) values b))
+(for* ([copy (in-list (list memcpy memmove))]
+       [to (in-range 8)]
+       [from (in-range 8)]
+       [n (in-range 1 (- 9 (max to from)))])
+  (define (make base)
+    (define p (malloc 8 _scheme 'nonatomic))
+    (for ([i 8]) (ptr-set! p _scheme i (+ base i)))
+    p)
+  (define (content p) (for/list ([i 8]) (ptr-ref p _scheme i)))
+  (define (expected base)
+    (for/list ([i 8])
+      (if (and (i . >= . to) (i . < . (+ to n)))
+          (+ 10 from (- i to))
+          (+ base i))))
+  (define p (make 20))
+  (copy p to (make 10) from n _scheme)
+  (test (expected 20) content p)
+  (when (eq? copy memmove)
+    (define p (make 10))
+    (memmove p to p from n _scheme)
+    (test (expected 10) content p)))
+
 ;; Test cstruct alignment
 (let ()
   (define-cstruct _stuff ([a _int16]
