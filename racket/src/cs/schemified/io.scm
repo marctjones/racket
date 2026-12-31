@@ -37608,7 +37608,11 @@
                                                            (connect-progress-conn
                                                             conn-prog_0)))
                                                       (begin
-                                                        (if conn_0
+                                                        (if (if conn_0
+                                                              (not
+                                                               (vector?
+                                                                conn_0))
+                                                              #f)
                                                           (|#%app|
                                                            rktio_connect_stop
                                                            (unsafe-place-local-ref
