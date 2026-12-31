@@ -1472,6 +1472,30 @@
   (test #"abczz" peek-bytes 5 0 pi))
 
 ;; --------------------------------------------------
+;; Ports for a system-level socket. With `no-close`, the original ports still own the socket.
+
+(let ()
+  (define l (tcp-listen 0 4 #t "127.0.0.1"))
+  (define-values (la lp ra rp) (tcp-addresses l #t))
+  (define-values (ci co) (tcp-connect "127.0.0.1" lp))
+  (define-values (si so) (tcp-accept l))
+  (define-values (i o) (unsafe-socket->port (unsafe-port->socket ci) #"sock" '(no-close)))
+  (test #t input-port? i)
+  (test #t output-port? o)
+  (test 'sock object-name i)
+  (test (unsafe-port->socket ci) unsafe-port->socket i)
+  (test #f sync/timeout 0 i)
+  (write-bytes #"to client\n" so)
+  (flush-output so)
+  (test "to client" read-line i)
+  (write-bytes #"to server\n" o)
+  (flush-output o)
+  (test "to server" read-line si)
+  (for-each close-input-port (list i ci si))
+  (for-each close-output-port (list o co so))
+  (tcp-close l))
+
+;; --------------------------------------------------
 
 (when (memq (system-type) '(unix macosx))
   (define open (get-ffi-obj 'open #f (_fun _path _int -> _int)))
