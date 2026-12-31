@@ -2027,7 +2027,7 @@ rktio_ok_t rktio_copy_file_finish_permissions(rktio_t *rktio, rktio_file_copy_t 
          already used `fstat`, but the mode is forgotten by here), we
          just always set it. */
       err = fchmod(rktio_fd_system_fd(rktio, fc->dest_fd), fc->mode);
-    } while ((err == -1) && (errno != EINTR));
+    } while ((err == -1) && (errno == EINTR));
 
     if (err) {
       get_posix_error();

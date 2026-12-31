@@ -2054,6 +2054,11 @@
 	 (eq? (car x) 'fs-reject)
 	 (equal? (cdr x) who))))
 
+;; A failure to set permissions after a copy is an exception
+(when (file-exists? "/proc/self/comm") ; can be written, but its permissions cannot be set
+  (err/rt-test (copy-file "tmp1" "/proc/self/comm" #t) exn:fail:filesystem?)
+  (test (void) sleep 0.01))
+
 (parameterize ([current-security-guard (make-file-sg '(exists read))])
   (test #t path? (cleanse-path "tmp1"))
   (test #t file-exists? "tmp1")

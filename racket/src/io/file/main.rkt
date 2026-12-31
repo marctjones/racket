@@ -381,7 +381,8 @@
             [(rktio_copy_file_is_done rktio cp)
              (define r (rktio_copy_file_finish_permissions rktio cp))
              (when (rktio-error? r)
-               (end-uninterruptible)
+               ;; `cp` is released by `call-with-resource`
+               (end-rktio)
                (report-error r))
              (rktio_copy_file_stop rktio cp)
              (end-rktio)]
