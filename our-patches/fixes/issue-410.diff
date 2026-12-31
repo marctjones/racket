@@ -1,0 +1,14 @@
+--- a/data-lib/data/splay-tree.rkt
++++ b/data-lib/data/splay-tree.rkt
+@@ -161,9 +161,9 @@
+          (set-node-side! p p-side x)
+          (cond [(eq? p-side gp-side)
+                 ;; zig-zig
+-                (rotate! p p-side adjust?)
+-                (set-node-side! gp gp-side x)
++                (set-node-side! gp gp-side p)
+                 (rotate! gp gp-side adjust?)
++                (rotate! p p-side adjust?)
+                 (values ok? x #f #f)]
+                [else
+                 ;; zig-zag

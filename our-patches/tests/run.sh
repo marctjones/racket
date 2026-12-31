@@ -49,7 +49,9 @@ done
 for t in regexp-needed-text regexp-lookbehind-replace string-trim hash-long-vector hash-long-string hash-keys \
          string-caches regexp-caches print-long-data \
          eq-hash-code-many regexp-long-string hash-empty-out remove-star-long in-hash-speed treelist-build \
-         json-strings string-to-number-digits locale-paths require-leak large-hash-others-run; do
+         json-strings string-to-number-digits locale-paths require-leak large-hash-others-run \
+         parameter-read compiled-code-size json-long-numbers equal-long-lists list-set-compare tilde-a \
+         semaphore-enable-break normalize-plain-text; do
   if have "$t"; then try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/$t.rkt"; fi
 done
 
