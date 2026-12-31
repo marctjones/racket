@@ -23,7 +23,7 @@
 (struct rx:group (rx number) #:transparent #:authentic)
 (struct rx:repeat (rx min max non-greedy?) #:transparent #:authentic)
 (struct rx:maybe (rx non-greedy?) #:transparent #:authentic) ; special case in size validation
-(struct rx:conditional (tst rx1 rx2 n-start num-n needs-backtrack?) #:transparent #:authentic)
+(struct rx:conditional (tst rx1 rx2 n-start num-n) #:transparent #:authentic)
 (struct rx:lookahead (rx match? n-start num-n) #:transparent #:authentic)
 (struct rx:lookbehind (rx match? [lb-min #:mutable] [lb-max #:mutable] ; min & max set by `validate`
                           n-start num-n)
@@ -44,7 +44,9 @@
    [(rx:group? rx) #t] ; to unwind success mappings
    [(rx:repeat? rx) #t]
    [(rx:maybe? rx) #t]
-   [(rx:conditional? rx) (rx:conditional-needs-backtrack? rx)]
+   [(rx:conditional? rx) #t] ; the branches can match different numbers of elements
+   [(rx:lookahead? rx) (positive? (rx:lookahead-num-n rx))]   ; to unwind success mappings
+   [(rx:lookbehind? rx) (positive? (rx:lookbehind-num-n rx))] ; to unwind success mappings
    [(rx:cut? rx) (rx:cut-needs-backtrack? rx)] ; doesn't actually backtrack, but count may vary
    [(rx:unicode-categories? rx) #t]
    [(eq? rx rx:unicode-grapheme) #t]
@@ -155,5 +157,4 @@
   (rx:cut rx n-start num-n (needs-backtrack? rx)))
 
 (define (rx-conditional tst pces1 pces2 n-start num-n)
-  (rx:conditional tst pces1 pces2 n-start num-n (or (needs-backtrack? pces1)
-                                                    (needs-backtrack? pces2))))
+  (rx:conditional tst pces1 pces2 n-start num-n))
