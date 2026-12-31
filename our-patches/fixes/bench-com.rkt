@@ -1,5 +1,5 @@
 #lang racket/base
-;; Measures what the patches for issues 221 to 224 touch. For before-after.rkt. Windows only.
+;; Measures what the patches for issues 221 to 225 and 437 touch. For before-after.rkt. Windows only.
 (require ffi/com)
 (define (median l) (list-ref (sort l <) (quotient (length l) 2)))
 (define-syntax-rule (measure name n e)
@@ -21,4 +21,9 @@
 (measure "pass a number" 300 (pass 1))
 (measure "pass a date" 300 (pass now))
 (measure "pass a vector of 100" 50 (pass (type-describe v '(array 100 int))))
+(measure "get an array of 100" 50 (com-get-property d (list "Item" (box "k"))))
+(define s (make-string 100 #\a))
+(measure "pass a string in a box" 300 (com-invoke d "Exists" (box s)))
+(define fso (com-create-instance "Scripting.FileSystemObject"))
+(measure "a call that ends in an error" 100 (with-handlers ([exn:fail? void]) (com-invoke fso "GetFile" "C:\\no such file")))
 (com-release d)

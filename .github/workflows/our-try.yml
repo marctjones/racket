@@ -5,14 +5,14 @@ on:
     branches: [claude/project-thread-v6hxk8]
     paths: ['our-patches/try/**', '.github/workflows/our-try.yml']
 concurrency:
-  group: our-try-7
+  group: our-try-8
   cancel-in-progress: true
 permissions:
   contents: read
 env:
-  ISSUES: 231 50 210 215
-  BENCHES: files-processes
-  CORE: subprocess filelib file
+  ISSUES: 437 225
+  BENCHES: pipes com
+  CORE: subprocess portlib port
 jobs:
   try:
     strategy:
@@ -67,6 +67,7 @@ jobs:
         "$R" -l- raco pkg config -i --set catalogs $( [ "$RUNNER_OS" = Windows ] && echo file:///$W/rktcat/ || echo $W/rktcat/ ) https://download.racket-lang.org/releases/9.4/catalog/
         "$R" -l- raco pkg install -i --auto --no-docs racket-lib racket-test-core compiler-lib rackunit-lib net-lib
         s=0
+        for t in com com-array com-misc com-index; do [ -e pkgs/racket-test/tests/racket/$t.rkt ] && { "$R" pkgs/racket-test/tests/racket/$t.rkt > com.log 2>&1 || { tail -30 com.log; echo "$t failed"; s=1; }; }; done
         cd pkgs/racket-test-core/tests/racket
         for t in $CORE; do "$R" -l racket -f quiet.rktl -- $t.rktl 2>&1 | tail -40; [ ${PIPESTATUS[0]} = 0 ] || { echo "$t failed"; s=1; }; done
         exit $s

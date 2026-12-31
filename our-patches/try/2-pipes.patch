@@ -1,0 +1,38 @@
+diff --git a/racket/src/rktio/rktio_fd.c b/racket/src/rktio/rktio_fd.c
+index 55abe02b0c..2cda383b59 100644
+--- a/racket/src/rktio/rktio_fd.c
++++ b/racket/src/rktio/rktio_fd.c
+@@ -112,7 +112,9 @@ typedef struct Win_FD_Output_Thread {
+   HANDLE thread;
+ } Win_FD_Output_Thread;
+ 
+-# define RKTIO_FD_BUFFSIZE 4096
++/* A pipe is read in blocks of up to this size, with a change of thread
++   for each block: */
++# define RKTIO_FD_BUFFSIZE 32768
+ 
+ static void init_read_fd(rktio_t *rktio, rktio_fd_t *rfd);
+ static void deinit_read_fd(rktio_fd_t *rfd, int full_close);
+diff --git a/racket/src/rktio/rktio_pipe.c b/racket/src/rktio/rktio_pipe.c
+index 1d924f3ed3..b49440d8e3 100644
+--- a/racket/src/rktio/rktio_pipe.c
++++ b/racket/src/rktio/rktio_pipe.c
+@@ -14,6 +14,9 @@ extern int pipe2(int pipefd[2], int flags);
+ #ifdef RKTIO_SYSTEM_WINDOWS
+ # ifndef USE_CYGWIN_PIPES
+ #  define _EXTRA_PIPE_ARGS , rktio
++/* The default is 4096, which means many changes between the processes
++   at the ends. This is the usual size on Linux. */
++#  define WINDOWS_PIPE_SIZE 65536
+ static int MyPipe(intptr_t *ph, int flags, rktio_t *rktio)
+ {
+   HANDLE r, w;
+@@ -28,7 +31,7 @@ static int MyPipe(intptr_t *ph, int flags, rktio_t *rktio)
+   if (flags & (RKTIO_NO_INHERIT_INPUT | RKTIO_NO_INHERIT_OUTPUT))
+     rktio_cloexec_lock();
+ 
+-  if (CreatePipe(&r, &w, &saAttr, 0)) {
++  if (CreatePipe(&r, &w, &saAttr, WINDOWS_PIPE_SIZE)) {
+     HANDLE a[2], naya;
+     int near_index;
+ 

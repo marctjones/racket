@@ -1,0 +1,560 @@
+diff --git a/pkgs/racket-test/tests/racket/com-array.rkt b/pkgs/racket-test/tests/racket/com-array.rkt
+new file mode 100644
+index 0000000000..8aa378148f
+--- /dev/null
++++ b/pkgs/racket-test/tests/racket/com-array.rkt
+@@ -0,0 +1,31 @@
++#lang racket/base
++(require rackunit
++         ffi/com)
++
++;; Arrays whose size is given as `?`; this object takes its arguments in boxes
++(when (eq? 'windows (system-type))
++  (define d (com-create-instance "Scripting.Dictionary"))
++  (define (through v type)
++    (com-invoke d "RemoveAll")
++    (com-invoke d "Add" (box "k") (box (type-describe v type)))
++    (com-get-property d (list "Item" (box "k"))))
++  (check-equal? (through (vector 1 2 3) '(array 3 int)) (vector 1 2 3))
++  (check-equal? (through (vector 1 2 3) '(array ? int)) (vector 1 2 3))
++  (check-equal? (through (vector 1 "b") '(array ? any)) (vector 1 "b"))
++  (define v2 (vector (vector 1 2 3) (vector 4 5 6)))
++  (for ([type '((array 2 (array 3 int)) (array 2 (array ? int)) (array ? (array ? int)))])
++    (check-equal? (through v2 type) v2))
++  (com-release d))
++
++;; A string in a box is freed once; Windows ends the program when a
++;; long one is freed twice
++(when (eq? 'windows (system-type))
++  (define d (com-create-instance "Scripting.Dictionary"))
++  (for ([i 20])
++    (define b (box (make-string 40000 #\a)))
++    (check-false (com-invoke d "Exists" b))
++    (check-equal? (unbox b) (make-string 40000 #\a)))
++  (define b (box (vector (make-string 40000 #\a) "b")))
++  (com-invoke d "Add" (box 1) b)
++  (check-equal? (com-get-property d (list "Item" (box 1))) (unbox b))
++  (com-release d))
+diff --git a/pkgs/racket-test/tests/racket/com-misc.rkt b/pkgs/racket-test/tests/racket/com-misc.rkt
+new file mode 100644
+index 0000000000..df07fbc602
+--- /dev/null
++++ b/pkgs/racket-test/tests/racket/com-misc.rkt
+@@ -0,0 +1,40 @@
++#lang racket/base
++(require rackunit
++         ffi/com)
++
++(when (eq? 'windows (system-type))
++  (define fso (com-create-instance "Scripting.FileSystemObject"))
++  ;; one required argument, then two optional ones
++  (check-exn #rx"bad argument count" (lambda () (com-invoke fso "CreateTextFile")))
++  ;; the message is from the object, or there is none
++  (check-exn #rx"GetFile" (lambda () (com-invoke fso "GetFile" "C:\\no such file")))
++  (com-release fso)
++
++  (define d (com-create-instance "Scripting.Dictionary"))
++  (check-exn #rx"events" (lambda () (com-events d)))
++  ;; results that are arrays
++  (com-invoke d "Add" (box "a") (box 1))
++  (com-invoke d "Add" (box "b") (box (vector "x" "y")))
++  (for ([i 1000])
++    (check-equal? (com-invoke d "Keys") (vector "a" "b"))
++    (check-equal? (com-invoke d "Items") (vector 1 (vector "x" "y"))))
++  (com-release d)
++
++  ;; An interface that lists only its 4 events; a server without WMI
++  ;; may lack it
++  (define (make-sink)
++    (with-handlers ([exn:fail? (lambda (x) #f)])
++      (com-create-instance "WbemScripting.SWbemSink")))
++  (define sink (make-sink))
++  (when sink
++    (check-equal? (com-events sink) '("OnCompleted" "OnObjectPut" "OnObjectReady" "OnProgress"))
++    (for ([e (com-events sink)])
++      (check-pred pair? (com-event-type sink e)))
++    (com-release sink)
++    ;; needs "myssink.dll", which is in a package
++    (for ([i 20])
++      (define sink (make-sink))
++      (define exec (com-make-event-executor))
++      (com-register-event-callback sink "OnCompleted" void exec)
++      (com-release sink)
++      (com-release sink))))
+diff --git a/racket/collects/ffi/com-registry.rkt b/racket/collects/ffi/com-registry.rkt
+index 704f1d84dd..a4f9deac9d 100644
+--- a/racket/collects/ffi/com-registry.rkt
++++ b/racket/collects/ffi/com-registry.rkt
+@@ -35,8 +35,9 @@
+ (define REG_BINARY 3)
+ (define REG_DWORD 4)
+ 
+-(define-advapi RegOpenKeyExW (_hfun _HKEY _string/utf-16 _DWORD _REGSAM (hkey : (_ptr o _HKEY))
+-                                    -> RegOpenKeyExW hkey))
++(define-advapi RegOpenKeyExW (_wfun _HKEY _string/utf-16 _DWORD _REGSAM (hkey : (_ptr o _HKEY))
++                                    -> (r : _LONG)
++                                    -> (and (= r ERROR_SUCCESS) hkey)))
+ 
+ (define-advapi RegEnumKeyExW (_wfun _HKEY _DWORD _pointer (_ptr io _DWORD) 
+                                     (_pointer = #f) ; reserved; must be NULL
+@@ -67,9 +68,20 @@
+                                        (type : (_ptr o _DWORD))
+                                        _pointer (len : (_ptr io _DWORD))
+                                        -> (r : _LONG)
+-                                       -> (if (= r ERROR_SUCCESS) 
++                                       -> (if (or (= r ERROR_SUCCESS)
++                                                  (= r ERROR_MORE_DATA))
+                                               (values len type)
+                                               (values #f #f))))
++;; result is #f if there's no default value or it's not a string
++(define (query-default-string hkey)
++  (let loop ([size 256])
++    ;; the value may lack a terminator, so keep room for one
++    (define buffer (make-bytes (+ size 2)))
++    (define-values (len type) (RegQueryValueExW hkey "" buffer size))
++    (cond
++     [(not (and type (= type REG_SZ))) #f]
++     [(len . > . size) (loop len)]
++     [else (cast buffer _pointer _string/utf-16)])))
+ (define-advapi RegSetValueExW (_wfun _HKEY _string/utf-16 (_pointer = #f)
+                                      _DWORD _pointer _DWORD
+                                      -> (r : _LONG)
+@@ -95,6 +107,8 @@
+       (define r
+         (let ([hkey (RegOpenKeyExW HKEY_CLASSES_ROOT  "CLSID" 0 
+                                    (bitwise-ior (car wow-flags) KEY_READ))])
++          (unless hkey
++            (error "cannot open the list of COM classes in the registry"))
+           (begin0
+            (let loop ([key-index 0])
+              (define sub (RegEnumKeyExW* hkey key-index))
+@@ -107,12 +121,12 @@
+                (loop (add1 key-index))]
+               [else
+                (define sub-hkey (RegOpenKeyExW hkey sub 0 KEY_READ))
+-               (define buffer (make-bytes 256))
+-               (define-values (len type) (RegQueryValueExW sub-hkey "" buffer (bytes-length buffer)))
++               (define name (and sub-hkey (query-default-string sub-hkey)))
+                (cond
+-                [(and type
+-                      (= type REG_SZ))
+-                 (define name (cast buffer _pointer _string/utf-16))
++                [(not sub-hkey)
++                 ;; Not allowed to look at it, for example. Skip it.
++                 (loop (add1 key-index))]
++                [name
+                  (if (include-name? name)
+                      (let sloop ([sub-key-index 0])
+                        (define subsub (RegEnumKeyExW* sub-hkey sub-key-index))
+diff --git a/racket/collects/ffi/unsafe/com.rkt b/racket/collects/ffi/unsafe/com.rkt
+index 3aab366569..cb1ad126ac 100644
+--- a/racket/collects/ffi/unsafe/com.rkt
++++ b/racket/collects/ffi/unsafe/com.rkt
+@@ -137,7 +137,10 @@
+               (lambda (s)
+                 (and s
+                      (let ([c (string->pointer s)])
+-                       (register-cleanup! (lambda () (SysFreeString c)))
++                       ;; for 'out, reading the string back frees it, and
++                       ;; it may have been replaced by then
++                       (unless (memq 'out mode)
++                         (register-cleanup! (lambda () (SysFreeString c))))
+                        c)))
+               (lambda (p)
+                 (begin0
+@@ -653,6 +656,11 @@
+          (set-com-impl-mref! impl #f)
+          (unregister-custodian-shutdown impl mref)))
+      (release-type-types (com-impl-type-info impl))
++     (when (com-impl-connection-cookie impl)
++       ;; the object may be gone already, such as when its server has ended
++       (with-handlers ([exn:fail? void])
++         (Unadvise (com-impl-connection-point impl) (com-impl-connection-cookie impl)))
++       (set-com-impl-connection-cookie! impl #f))
+      (define (bye! sel st!)
+        (when (sel impl)
+          (Release (sel impl))
+@@ -793,6 +801,8 @@
+             (com-object-clsid obj)))
+ 
+ (define (event-type-info-from-coclass-type-info coclass-type-info)
++  (unless coclass-type-info
++    (error "cannot find the class of the COM object, which describes its events"))
+   (define type-attr (GetTypeAttr coclass-type-info))
+   (for/or ([i (in-range (begin0
+                          (TYPEATTR-cImplTypes type-attr)
+@@ -958,18 +968,22 @@
+    [else (raise-type-error who "com-object or com-type" obj)]))
+ 
+ (define (com-events obj)
+-  (define event-type-info (extract-event-type-info 'com-events obj))
+-  (define type-attr (GetTypeAttr event-type-info))
+-  (begin0
+-   (sort
+-    (for/list ([i (in-range (TYPEATTR-cFuncs type-attr))])
+-      (define func-desc (GetFuncDesc event-type-info i))
+-      (define-values (name count) (GetNames event-type-info (FUNCDESC-memid func-desc)))
+-      (begin0
+-       name
+-       (ReleaseFuncDesc event-type-info func-desc)))
+-    string-ci<?)
+-   (ReleaseTypeAttr event-type-info type-attr)))
++  (call-as-atomic
++   (lambda ()
++     (define event-type-info (extract-event-type-info 'com-events obj))
++     (unless event-type-info
++       (error 'com-events "COM object does not provide events: ~e" obj))
++     (define type-attr (GetTypeAttr event-type-info))
++     (begin0
++      (sort
++       (for/list ([i (in-range (TYPEATTR-cFuncs type-attr))])
++         (define func-desc (GetFuncDesc event-type-info i))
++         (define-values (name count) (GetNames event-type-info (FUNCDESC-memid func-desc)))
++         (begin0
++          name
++          (ReleaseFuncDesc event-type-info func-desc)))
++       string-ci<?)
++      (ReleaseTypeAttr event-type-info type-attr)))))
+ 
+ (struct mx-com-type-desc (memid
+                           type-info
+@@ -983,11 +997,12 @@
+ 
+ (define (type-desc-from-type-info name inv-kind type-info)
+   (define type-attr (GetTypeAttr type-info))
+-  ;; can skip first 7, because those are IDispatch-specific
++  ;; the first 7 are often those of IDispatch, but not for an interface
++  ;; that describes events, for example
+   (define num-funcs (TYPEATTR-cFuncs type-attr))
+   (define found
+     (or
+-     (for/or ([i (in-range 7 num-funcs)])
++     (for/or ([i (in-range num-funcs)])
+        (define func-desc (GetFuncDesc type-info i))
+        (define-values (ti-name name-count) (GetNames type-info (FUNCDESC-memid func-desc)))
+        ;; see if this FUNCDESC is the one we want
+@@ -1235,7 +1250,7 @@
+      [else
+       (string->symbol (format "COM-0x~x" vt))])]))
+ 
+-(define (arg-to-type arg [in-array 0])
++(define (arg-to-type arg)
+   (cond
+    [(type-described? arg)
+     (type-described-description arg)]
+@@ -1246,7 +1261,6 @@
+                                  (if (equal? t (arg-to-type v))
+                                      t
+                                      'any))))]
+-   [(in-array . > . 1) 'any]
+    [(boolean? arg) 'boolean]
+    [(signed-int? arg 32) 'int]
+    [(unsigned-int? arg 32) 'unsigned-int]
+@@ -1282,7 +1296,7 @@
+          PARAMFLAG_FOPT
+          (PARAMDESC-wParamFlags
+           (union-ref
+-           (ELEMDESC-u (elem-desc-ref func-desc (sub1 num-params)))
++           (ELEMDESC-u (elem-desc-ref func-desc i))
+            1)))
+         (add1 count)
+         0)))
+@@ -1404,6 +1418,7 @@
+ ;; Calling COM Methods via IDispatch
+ 
+ (define-oleaut VariantInit (_wfun _VARIANT-pointer -> _void))
++(define-oleaut VariantClear (_wfun _VARIANT-pointer -> _HRESULT))
+ 
+ (define-values (com-omit com-omit?)
+   (let ()
+@@ -1701,22 +1716,32 @@
+   (make-ctype _pointer
+               (lambda (v)
+                 (define base-vt (to-vt base))
+-                (define dims (if (equal? given-dims '(?))
+-                                 (list (vector-length v))
+-                                 given-dims))
++                ;; for `?`, use the size of the vector, or of the first
++                ;; vector at that level
++                (define dims (let loop ([dims given-dims] [v v])
++                               (cond
++                                 [(null? dims) null]
++                                 [else
++                                  (define len (if (vector? v) (vector-length v) 0))
++                                  (cons (if (eq? (car dims) '?) len (car dims))
++                                        (loop (cdr dims) (and (positive? len) (vector-ref v 0))))])))
+                 (define sa (SafeArrayCreate base-vt
+                                             (length dims)
+                                             (for/list ([d (in-list dims)])
+                                               (make-SAFEARRAYBOUND d 0))))
+-                (register-cleanup!
+-                 (lambda () (SafeArrayDestroy sa)))
++                ;; for 'out, reading the array back destroys it
++                (unless (memq 'out mode)
++                  (register-cleanup!
++                   (lambda () (SafeArrayDestroy sa))))
+                 (let loop ([v v] [index null] [dims dims])
+                   (for ([v (in-vector v)]
+                         [i (in-naturals)])
+                     (define idx (cons i index))
+                     (if (null? (cdr dims))
+                         (let ([var (make-a-VARIANT)])
+-                          (scheme-to-variant! var v #f base #:mode mode)
++                          ;; the array gets a copy, so the original is
++                          ;; always ours to clean up
++                          (scheme-to-variant! var v #f base #:mode '(in))
+                           (SafeArrayPutElement sa (reverse idx) 
+                                                (extract-variant-pointer var #f base-vt)))
+                         (loop v idx (cdr dims)))))
+@@ -1727,7 +1752,8 @@
+                                (- (add1 (SafeArrayGetUBound sa (add1 i)))
+                                   (SafeArrayGetLBound sa (add1 i)))))
+                 (define vt (SafeArrayGetVartype sa))
+-                (let loop ([dims dims] [level 1] [index null])
++                (begin0
++                 (let loop ([dims dims] [level 1] [index null])
+                   (define lb (SafeArrayGetLBound sa level))
+                   (for/vector ([i (in-range (car dims))])
+                     (let ([i (+ i lb)])
+@@ -1736,8 +1762,11 @@
+                             (set-VARIANT-vt! var vt)
+                             (SafeArrayGetElement sa (reverse (cons i index)) 
+                                                  (extract-variant-pointer var #t))
+-                            (variant-to-scheme var #:mode mode))
+-                          (loop (cdr dims) (add1 level) (cons i index)))))))))
++                            ;; `var` has a copy, which is ours to free
++                            (variant-to-scheme var #:mode '(out)))
++                          (loop (cdr dims) (add1 level) (cons i index))))))
++                 (when (memq 'out mode)
++                   (SafeArrayDestroy sa))))))
+ 
+ (define (_IUnknown-pointer-or-com-object mode)
+   (make-ctype 
+@@ -1795,12 +1824,10 @@
+     (_box/permanent (to-ctype (cadr type) #t #:mode '(in out)))]
+    [(eq? 'array (car type))
+     (define-values (dims base)
+-      (let loop ([t type] [?-ok? #t])
++      (let loop ([t type])
+         (cond
+-         [(and (pair? t) (eq? 'array (car t)) (or ?-ok? (number? (cadr t))))
+-          (define-values (d b) (if (number? (cadr t))
+-                                   (loop (caddr t) #f)
+-                                   (values null (cadr t))))
++         [(and (pair? t) (eq? 'array (car t)))
++          (define-values (d b) (loop (caddr t)))
+           (values (cons (cadr t) d) b)]
+          [else
+           (values null t)])))
+@@ -1874,18 +1901,28 @@
+                            (list (lambda () (free vars)))
+                            null)))
+   (define commit (box null))
+-  (parameterize ([current-cleanup cleanup]
+-                 [current-commit commit])
+-    (for ([i (in-range count)]
+-          [a (in-sequences (in-list args)
+-                           (in-cycle (list com-omit)))]
+-          [scheme-type (in-list scheme-types)])
+-      (define var (ptr-ref vars _VARIANT (- count i 1))) ; reverse order
+-      (VariantInit var)
+-      (scheme-to-variant! var 
+-                          a 
+-                          (get-elem-desc i)
+-                          scheme-type)))
++  (define ready? #f)
++  (dynamic-wind
++   void
++   (lambda ()
++     (parameterize ([current-cleanup cleanup]
++                    [current-commit commit])
++       (for ([i (in-range count)]
++             [a (in-sequences (in-list args)
++                              (in-cycle (list com-omit)))]
++             [scheme-type (in-list scheme-types)])
++         (define var (ptr-ref vars _VARIANT (- count i 1))) ; reverse order
++         (VariantInit var)
++         (scheme-to-variant! var 
++                             a 
++                             (get-elem-desc i)
++                             scheme-type)))
++     (set! ready? #t))
++   (lambda ()
++     (unless ready?
++       ;; an argument couldn't be converted; a cleanup may rely on the commits
++       (for ([proc (in-list (unbox commit))]) (proc))
++       (for ([proc (in-list (unbox cleanup))]) (proc)))))
+   (define disp-params (cast (malloc _DISPPARAMS 'raw)
+                             _pointer
+                             _DISPPARAMS-pointer))
+@@ -1958,6 +1995,13 @@
+         . ,(cddr t))
+       t))
+ 
++(define (free-exn-info-strings exn-info-ptr)
++  ;; the source, description and help file, which are ours to free
++  (for ([i (in-range 1 4)])
++    (define p (ptr-add exn-info-ptr i _pointer))
++    (SysFreeString (ptr-ref p _pointer))
++    (ptr-set! p _pointer #f)))
++
+ (define (do-com-invoke who obj name args inv-kind)
+   (check-com-obj who obj)
+   (unless (string? name) (raise-type-error who "string" name))
+@@ -2000,51 +2044,64 @@
+                                                         i)
+                                                #:mode '())))))
+               (define exn-info-ptr (malloc 'atomic-interior _EXCEPINFO))
++              (memset exn-info-ptr 0 1 _EXCEPINFO)
++              ;; true from when the call has given a result until the
++              ;; result is converted, which takes it over
++              (define clear-result? #f)
+               (define-values (method-result cleanups)
+                 (if (= inv-kind INVOKE_PROPERTYPUT)
+                     (values #f arg-cleanups)
+                     (let ([r (make-a-VARIANT 'raw)])
+-                      (values r (cons (lambda () (free r))
++                      (values r (cons (lambda ()
++                                        (when clear-result?
++                                          (VariantClear r))
++                                        (free r))
+                                       arg-cleanups)))))
+               (for ([proc (in-list commits)]) (proc))
+-              (define hr
+-                ;; Note that all arguments to `Invoke' should
+-                ;; not be movable by a GC. A call to `Invoke'
+-                ;; may use the Windows message queue, and other
+-                ;; libraries (notably `racket/gui') may have
+-                ;; callbacks triggered via messages.
+-                (Invoke (com-object-get-dispatch obj)
+-                        memid IID_NULL LOCALE_SYSTEM_DEFAULT
+-                        inv-kind method-arguments
+-                        method-result
+-                        exn-info-ptr error-index-ptr))
+-              (cond
+-               [(zero? hr)
+-                (begin0
+-                 (if method-result
+-                     (variant-to-scheme method-result)
+-                     (void))
+-                 (for ([proc (in-list cleanups)]) (proc)))]
+-               [(= hr DISP_E_EXCEPTION)
+-                (for ([proc (in-list cleanups)]) (proc))
+-                (define exn-info (cast exn-info-ptr _pointer _EXCEPINFO-pointer))
+-                (define has-error-code? (positive? (EXCEPINFO-wCode exn-info)))
+-                (define desc (EXCEPINFO-bstrDescription exn-info))
+-                (windows-error
+-                 (if has-error-code?
+-                     (format "COM object exception during ~s, error code 0x~x~a~a"
+-                             name
+-                             (EXCEPINFO-wCode exn-info)
+-                             (if desc "\nDescription: " "")
+-                             (or desc ""))
+-                     (format "COM object exception during ~s~a~a"
+-                             name
+-                             (if desc "\nDescription: " "")
+-                             (or desc "")))
+-                 (EXCEPINFO-scode exn-info))]
+-               [else
+-                (for ([proc (in-list cleanups)]) (proc))
+-                (windows-error (format "~a: failed for ~s" who name) hr)]))]
++              (dynamic-wind
++               void
++               (lambda ()
++                 (define hr
++                   ;; Note that all arguments to `Invoke' should
++                   ;; not be movable by a GC. A call to `Invoke'
++                   ;; may use the Windows message queue, and other
++                   ;; libraries (notably `racket/gui') may have
++                   ;; callbacks triggered via messages.
++                   (Invoke (com-object-get-dispatch obj)
++                           memid IID_NULL LOCALE_SYSTEM_DEFAULT
++                           inv-kind method-arguments
++                           method-result
++                           exn-info-ptr error-index-ptr))
++                 (cond
++                  [(zero? hr)
++                   (if method-result
++                       (begin
++                         (set! clear-result? #t)
++                         (begin0
++                          (variant-to-scheme method-result)
++                          (set! clear-result? #f)))
++                       (void))]
++                  [(= hr DISP_E_EXCEPTION)
++                   (define exn-info (cast exn-info-ptr _pointer _EXCEPINFO-pointer))
++                   (define has-error-code? (positive? (EXCEPINFO-wCode exn-info)))
++                   (define desc (EXCEPINFO-bstrDescription exn-info))
++                   (free-exn-info-strings exn-info-ptr)
++                   (windows-error
++                    (if has-error-code?
++                        (format "COM object exception during ~s, error code 0x~x~a~a"
++                                name
++                                (EXCEPINFO-wCode exn-info)
++                                (if desc "\nDescription: " "")
++                                (or desc ""))
++                        (format "COM object exception during ~s~a~a"
++                                name
++                                (if desc "\nDescription: " "")
++                                (or desc "")))
++                    (EXCEPINFO-scode exn-info))]
++                  [else
++                   (windows-error (format "~a: failed for ~s" who name) hr)]))
++               (lambda ()
++                 (for ([proc (in-list cleanups)]) (proc)))))]
+         [else (error "not yet implemented")])))))
+ 
+ (define (com-invoke obj name . args)
+@@ -2061,9 +2118,13 @@
+   (define-values (target-obj release?)
+     (for/fold ([obj obj] [release? #f]) ([i (in-range (sub1 len))]
+                                          [s (in-list names)])
+-      (define new-obj (com-get-property obj s))
+-      (when release?
+-        (com-release obj))
++      (define new-obj
++        (dynamic-wind
++         void
++         (lambda () (com-get-property obj s))
++         (lambda ()
++           (when release?
++             (com-release obj)))))
+       (unless (com-object? new-obj)
+         (error who "result for ~s not a com-object: ~e" s new-obj))
+       (values new-obj #t)))
+@@ -2087,9 +2148,10 @@
+     (define names (cons name1 more-names))
+     (define len (length names))
+     (define target-obj (follow-chain 'com-get-property obj names len))
+-    (begin0
+-     (com-get-property target-obj (list-ref names (sub1 len)))
+-     (com-release target-obj))]))
++    (dynamic-wind
++     void
++     (lambda () (com-get-property target-obj (list-ref names (sub1 len))))
++     (lambda () (com-release target-obj)))]))
+ 
+ (define (com-get-property* obj name . args)
+   (do-com-invoke 'com-get-property obj name args INVOKE_PROPERTYGET))
+@@ -2115,9 +2177,10 @@
+     (define len (sub1 (length names)))
+     (define val (list-ref names len))
+     (define target-obj (follow-chain 'com-set-property! obj names len))
+-    (begin0
+-     (com-set-property! target-obj (list-ref names (sub1 len)) val)
+-     (com-release target-obj))]))
++    (dynamic-wind
++     void
++     (lambda () (com-set-property! target-obj (list-ref names (sub1 len)) val))
++     (lambda () (com-release target-obj)))]))
+ 
+ ;; ----------------------------------------
+ ;; COM event executor
+@@ -2235,6 +2298,7 @@
+           ;; so don't Release it:
+           (CreateInstance/factory sink-factory #f CLSID_Sink))
+         (define sink (QueryInterface sink-unknown IID_ISink _ISink-pointer))
++        (Release sink-factory)
+         (set_myssink_table sink myssink-table)
+         (define cookie (Advise connection-point sink))
+         (define impl (com-object-impl obj))
