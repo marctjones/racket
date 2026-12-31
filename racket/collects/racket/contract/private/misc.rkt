@@ -285,7 +285,8 @@
              (<= this-x (between/c-s-high that)))]
        [else
         (and (= (between/c-s-high that) +inf.0)
-             (<= (between/c-s-low that) this-x))])]))
+             (<= (between/c-s-low that) this-x))])]
+    [else #f]))
 
 (define (</>-ctc-equivalent this that)
   (define this-x (</>-ctc-x this))
