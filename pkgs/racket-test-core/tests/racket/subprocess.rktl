@@ -3,6 +3,7 @@
 
 (require racket/system
          racket/file
+         (only-in racket/port port->string)
          ffi/unsafe/port)
 
 (Section 'subprocess)
@@ -787,6 +788,29 @@
   (test #"bye\n" read-bytes 1024 e)
   (close-input-port e)
   (subprocess-wait sp))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; On Windows, arguments for a batch file are not taken as commands
+
+(when (eq? 'windows (system-type))
+  (define show.bat (make-temporary-file "rkt~a.bat"))
+  (call-with-output-file show.bat #:exists 'truncate
+    (lambda (o) (write-string "@echo off\r\necho %*\r\n" o)))
+  (define (show . args)
+    (define-values (p o i e) (apply subprocess #f #f 'stdout show.bat args))
+    (close-output-port i)
+    (begin0
+      (port->string o)
+      (close-input-port o)
+      (subprocess-wait p)))
+  (test "a \"b c\" d\r\n" show "a" "b c" "d")
+  (test "c:\\d\\ \"\"\r\n" show "c:\\d\\" "")
+  (test "\"&echo x\"\r\n" show "&echo x")
+  (test "\"\"\"&echo x&rem \"\r\n" show "\"&echo x&rem ")
+  (test "\"%OS%\"\r\n" show "%OS%")
+  (err/rt-test (show "a\necho x") exn:fail?)
+  (err/rt-test (show "a\recho x") exn:fail?)
+  (delete-file show.bat))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Check that `--eval` and similar can set the namespace

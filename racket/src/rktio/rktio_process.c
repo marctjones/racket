@@ -1137,6 +1137,113 @@ static char *cmdline_protect(const char *s)
   return MSC_IZE(strdup)(s);
 }
 
+static int is_batch_file(const char *command)
+{
+  intptr_t len = strlen(command);
+
+  /* Windows ignores these at the end: */
+  while (len && ((command[len-1] == '.') || (command[len-1] == ' ')))
+    len--;
+
+  return ((len > 4)
+          && (!_strnicmp(command + len - 4, ".bat", 4)
+              || !_strnicmp(command + len - 4, ".cmd", 4)));
+}
+
+static char *batch_protect(char *p, const char *s, int always_quote)
+/* Writes `s` to `p` in a way that `cmd.exe` takes as one argument and
+   not as a command, and returns the new end. Needs up to 8 bytes for
+   each byte of `s`, plus 2. */
+{
+  int quote = always_quote || !*s, slashes = 0;
+  const char *t;
+
+  for (t = s; *t; t++) {
+    if (!(((*t >= 'a') && (*t <= 'z')) || ((*t >= 'A') && (*t <= 'Z'))
+          || ((*t >= '0') && (*t <= '9'))
+          || strchr("#$*+-./:?@\\_", *t)
+          || (*(unsigned char *)t >= 128)))
+      quote = 1;
+  }
+
+  if (quote) *(p++) = '"';
+  for (; *s; s++) {
+    if (*s == '\\')
+      slashes++;
+    else {
+      if (*s == '"') {
+        /* double the slashes, and the quote */
+        while (slashes--) *(p++) = '\\';
+        *(p++) = '"';
+      } else if (*s == '%') {
+        /* An empty expansion after the `%` keeps it from starting one */
+        memcpy(p, "%%cd:~,", 7);
+        p += 7;
+      }
+      slashes = 0;
+    }
+    *(p++) = *s;
+  }
+  if (quote) {
+    while (slashes--) *(p++) = '\\';
+    *(p++) = '"';
+  }
+
+  return p;
+}
+
+static char *batch_command_line(const char *command, int argc, const char * const *argv)
+{
+  intptr_t len = 64;
+  char *cmdline, *p;
+  int i;
+
+  len += (8 * strlen(command)) + 3;
+  for (i = 1; i < argc; i++) {
+    len += (8 * strlen(argv[i])) + 3;
+  }
+
+  p = cmdline = malloc(len);
+  strcpy(p, "cmd.exe /e:ON /v:OFF /d /c \"");
+  p += strlen(p);
+  p = batch_protect(p, command, 1);
+  for (i = 1; i < argc; i++) {
+    *(p++) = ' ';
+    p = batch_protect(p, argv[i], 0);
+  }
+  *(p++) = '"';
+  *p = 0;
+
+  return cmdline;
+}
+
+static int has_line_end(int argc, const char * const *argv)
+/* `cmd.exe` stops at the end of a line, and nothing protects it */
+{
+  int i;
+
+  for (i = 1; i < argc; i++) {
+    if (strchr(argv[i], '\n') || strchr(argv[i], '\r'))
+      return 1;
+  }
+
+  return 0;
+}
+
+static char *cmd_exe_path(rktio_t *rktio)
+{
+  wchar_t dir[MAX_PATH + 16];
+  UINT len = GetSystemDirectoryW(dir, MAX_PATH);
+
+  if (!len || (len > MAX_PATH)) {
+    get_windows_error();
+    return NULL;
+  }
+  wcscpy(dir + len, L"\\cmd.exe");
+
+  return NARROW_PATH_copy(dir);
+}
+
 static void copy_handle_to_inherited(HANDLE *dest, intptr_t src)
 {
   DuplicateHandle(GetCurrentProcess(),
@@ -1360,6 +1467,12 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
   int windows_exact_cmdline = (flags & RKTIO_PROCESS_WINDOWS_EXACT_CMDLINE);
   int windows_chain_termination_to_child = (flags & RKTIO_PROCESS_WINDOWS_CHAIN_TERMINATION);
   int i;
+  int is_batch = (!windows_exact_cmdline && is_batch_file(command));
+
+  if (is_batch && has_line_end(argc, (const char * const *)argv)) {
+    set_windows_error(ERROR_BAD_ARGUMENTS);
+    return NULL;
+  }
 #endif
 
   /* avoid compiler warnings: */
@@ -1437,6 +1550,18 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
 
   {
     char **new_argv;
+    char *batch_argv[2], *batch_exe = NULL;
+
+    if (is_batch) {
+      /* `cmd.exe` runs the file, and it has its own syntax */
+      batch_exe = cmd_exe_path(rktio);
+      batch_argv[0] = batch_exe;
+      batch_argv[1] = batch_command_line(command, argc, (const char * const *)argv);
+      if (batch_exe)
+        command = batch_exe;
+      argv = (rktio_const_string_t *)batch_argv;
+      windows_exact_cmdline = 1;
+    }
 
     if (!windows_exact_cmdline) {
       /* protect spaces, etc. in the arguments: */
@@ -1460,6 +1585,11 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
                              windows_chain_termination_to_child,
                              env, current_directory,
                              flags & RKTIO_PROCESS_NO_INHERIT_FDS);
+
+    if (is_batch) {
+      if (batch_exe) free(batch_exe);
+      free(batch_argv[1]);
+    }
 
     if (!windows_exact_cmdline) {
       for (i = 0; i < argc; i++) {

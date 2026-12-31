@@ -60,14 +60,15 @@ that a typical application can parse it back to an array of arguments,
 @margin-note*{For information on the Windows command-line conventions,
 see @microsoft-argument-doc-src or search for ``command line parsing'' at
 @tt{http://msdn.microsoft.com/}.} but beware that an application may
-parse the command line in a different way. In particular, @emph{take
-special care when supplying a @racket[command] that refers to a
-@filepath{.bat} or @filepath{.cmd} file}, because the command-line
-string delivered to the process will be parsed as a @exec{cmd.exe}
-command, which is effectively a different syntax than the convention
-that @racket[subprocess] uses to encode command-line arguments;
-supplying unsanitized @racket[arg]s could enable parsing of arguments
-as commands. To enable more control over the command-line string that
+parse the command line in a different way. When @racket[command]
+refers to a @filepath{.bat} or @filepath{.cmd} file, @exec{cmd.exe}
+runs it, and @racket[subprocess] encodes @racket[arg]s so that
+@exec{cmd.exe} does not take any part of them as a command or a
+variable; the @exnraise[exn:fail] if an @racket[arg] contains a
+newline or return, which cannot be encoded. @emph{Take
+special care with a @filepath{.bat} or @filepath{.cmd} file that uses
+its arguments in further commands}, because @exec{cmd.exe} parses them
+again there. To enable more control over the command-line string that
 is delivered to a process, the first @racket[arg] can be replaced with
 @indexed-racket['exact], which triggers a Windows-specific behavior:
 the sole @racket[arg] is used exactly as the command-line for the
