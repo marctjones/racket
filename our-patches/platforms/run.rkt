@@ -53,10 +53,16 @@
                    (list "tz" 100 (r "probe/tz.rkt") #f) (list "leaks" 240 (r "probe/leaks.rkt") #f)))]
     [("png") (for/list ([exe (if win? '("C:\\Racket\\racket-ph.exe" "C:\\Racket\\racket-pb.exe") (list racket))] [n '("guard after" "guard before")]) (list (format "palette-png, ~a" n) 200 (list exe "more/palette-png.rkt") #f))]
     [("mac") (list (list "start" 100 (r "mac/start.rkt") #f) (list "textfield" 110 (r "mac/textfield.rkt") #f) (list "canvas" 100 (r "mac/canvas.rkt") #f))]
+    [("guiread") ; findings that were made by reading racket-gui
+     (define (one n [exe racket] [label ""]) (list (format "~a~a" label n) 90 (list* exe (if win? "guiread/win.rkt" "guiread/mac.rkt") n) #f))
+     (if win?
+         (append (map one (map list '("297" "298" "299" "300" "301" "302" "303" "304" "307" "308" "310" "310-size" "315" "306-many")))
+                 (list (one '("306-long" "200")) (one '("306-long" "6000")) (one '("306-long" "6000") "C:\\Racket\\racket-ph.exe" "PAGE HEAP ") (one '("310-size") "C:\\Racket\\racket-ph.exe" "PAGE HEAP ")))
+         (map one (map list '("301" "311" "312" "313" "315" "316"))))]
     [("gui") (for/list ([f (ls "gui" #rx"[.]rkt$")]) (list f 280 (r (string-append "gui/" f)) #f))]
     [("time") (append (for/list ([f (ls "issues" #rx"^(6[3-9]|7[0-7]|14[1-4])a[.]rkt$")]) (list (format "issue ~a" f) 120 (r (string-append "issues/" f)) #f))
                       (for/list ([f (ls "time" #rx"[.]rkt$")]) (list f 240 (r (string-append "time/" f)) #f)))]))
-(define at-once (if (equal? group "time") 1 4))
+(define at-once (if (member group '("time" "guiread")) 1 4))
 (define gate (make-semaphore at-once)) (define out-lock (make-semaphore 1))
 (current-directory work)
 (define (go name secs cmd feed)
