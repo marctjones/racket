@@ -617,11 +617,16 @@
                           (rename-file-or-directory tmp-path path #t)
                           void))]
                      [else
-                      (let ([tmp-path2 (make-temporary-file #:base-dir (path-only path))])
-                        (with-handlers ([exn:fail:filesystem? void])
-                          (rename-file-or-directory path tmp-path2 #t))
-                        (rename-file-or-directory tmp-path path #t)
-                        (try-delete-file tmp-path2))])
+                      ;; A direct rename never leaves `path` without a file, but
+                      ;; it can fail while another program has the file open
+                      (unless (with-handlers ([exn:fail:filesystem? (lambda (exn) #f)])
+                                (rename-file-or-directory tmp-path path #t)
+                                #t)
+                        (let ([tmp-path2 (make-temporary-file #:base-dir (path-only path))])
+                          (with-handlers ([exn:fail:filesystem? void])
+                            (rename-file-or-directory path tmp-path2 #t))
+                          (rename-file-or-directory tmp-path path #t)
+                          (try-delete-file tmp-path2)))])
                    (rename-file-or-directory tmp-path path #t)))
              (try-delete-file tmp-path)))))))
 

@@ -254,6 +254,33 @@
   (parameterize ([current-directory addon-dir])
     (try-atomic-output (format "atomic-output-~a" (current-inexact-milliseconds)))))
 
+;; Another program always finds a file, also on Windows, when no one has it open
+(let ([fn (make-temporary-file)])
+  (define-values (sp o i e)
+    (subprocess #f #f #f
+                (let ([p (find-system-path 'exec-file)])
+                  (if (relative-path? p) (find-executable-path p #f) p))
+                "-l" "racket/base" "-e"
+                (format "~s"
+                        `(let ([done (thread (lambda () (read-line)))])
+                           (write 'ready) (newline) (flush-output)
+                           (let loop ([missed 0])
+                             (if (thread-running? done)
+                                 (loop (if (file-exists? ,(path->string fn)) missed (add1 missed)))
+                                 (write missed)))))))
+  (test "ready" read-line o 'any)
+  (for ([j 100])
+    (call-with-atomic-output-file fn (lambda (o tmp-path) (write j o))))
+  (newline i)
+  (close-output-port i)
+  (test 0 read o)
+  (test eof read-line e)
+  (close-input-port o)
+  (close-input-port e)
+  (subprocess-wait sp)
+  (test 99 call-with-input-file fn read)
+  (delete-file fn))
+
 ;; Test atomic output file names match the format <outfile>-<random>-atomic-tmp
 (let ([fn (make-temporary-file)])
   (call-with-atomic-output-file

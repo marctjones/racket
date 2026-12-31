@@ -1580,8 +1580,8 @@ then atomically (except on Windows) moves the temporary file in place of @racket
 The move simply uses @racket[rename-file-or-directory] on Unix
 and Mac OS, and it uses @racket[rename-file-or-directory] on Windows
 if @racket[rename-fail-handler] is provided; otherwise, on Windows,
-the moves uses an extra rename step (see below) on Windows
-to avoid problems due to concurrent readers of @racket[file].
+the move uses an extra rename step (see below) on Windows if a direct
+rename fails, to avoid problems due to concurrent readers of @racket[file].
 
 The @racket[proc] function is called with an output port for the
 temporary file, plus the path of the temporary file. The result of
@@ -1590,14 +1590,16 @@ temporary file, plus the path of the temporary file. The result of
 The @racket[call-with-atomic-output-file] function arranges to delete
 temporary files on exceptions.
 
-Windows prevents programs from deleting or replacing files that are
+Depending on the version of Windows, the filesystem, and how a file was
+opened, Windows can prevent programs from replacing a file that is
 open, but it allows renaming of open files. Therefore, on Windows,
+when the file cannot be replaced directly,
 @racket[call-with-atomic-output-file] by default creates a second
 temporary file @racket[_extra-tmp-file], renames @racket[file] to
 @racket[_extra-tmp-file], renames the temporary file written by
 @racket[proc] to @racket[file], and finally deletes
 @racket[_extra-tmp-file]. Since that process is not atomic, however,
-@racket[rename-file-or-directory] is used if
+only @racket[rename-file-or-directory] is used if
 @racket[rename-fail-handler] is provided, where
 @racket[rename-file-or-directory] has some chance of being atomic,
 since that the source and destination of the moves will be in the same

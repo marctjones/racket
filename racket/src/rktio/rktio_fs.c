@@ -1039,6 +1039,56 @@ int rktio_delete_file(rktio_t *rktio, const char *fn, int enable_write_on_fail)
 #endif
 }
 
+#ifdef RKTIO_SYSTEM_WINDOWS
+/* like FILE_RENAME_INFO, which has `flags` only in newer headers */
+typedef struct {
+  DWORD flags;
+  HANDLE root;
+  DWORD name_len; /* in bytes */
+  wchar_t name[1];
+} rename_info_t;
+
+# define RENAME_INFO_EX_CLASS          22
+# define RENAME_REPLACE_IF_EXISTS      0x1
+# define RENAME_POSIX_SEMANTICS        0x2
+
+/* Replaces a file that some process has open, as long as it was opened
+   to share deletion. Fails on a version of Windows or a filesystem
+   that doesn't support it. */
+static int replace_open_file(const wchar_t *dest_w, const wchar_t *src_w)
+{
+  HANDLE h;
+  rename_info_t *info;
+  DWORD attrs;
+  size_t len;
+  int ok;
+
+  attrs = GetFileAttributesW(dest_w);
+  if ((attrs == INVALID_FILE_ATTRIBUTES) || (attrs & FILE_ATTRIBUTE_DIRECTORY))
+    return 0;
+  attrs = GetFileAttributesW(src_w);
+  if ((attrs == INVALID_FILE_ATTRIBUTES) || (attrs & FILE_ATTRIBUTE_DIRECTORY))
+    return 0;
+
+  h = CreateFileW(src_w, DELETE | SYNCHRONIZE,
+                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                  OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h == INVALID_HANDLE_VALUE)
+    return 0;
+
+  len = wcslen(dest_w) * sizeof(wchar_t);
+  info = calloc(1, sizeof(rename_info_t) + len);
+  info->flags = RENAME_REPLACE_IF_EXISTS | RENAME_POSIX_SEMANTICS;
+  info->name_len = (DWORD)len;
+  memcpy(info->name, dest_w, len);
+  ok = SetFileInformationByHandle(h, RENAME_INFO_EX_CLASS, info, (DWORD)(sizeof(rename_info_t) + len));
+  free(info);
+  CloseHandle(h);
+
+  return ok;
+}
+#endif
+
 int rktio_rename_file(rktio_t *rktio, const char *dest, const char *src, int exists_ok)
 {
 #ifdef RKTIO_SYSTEM_WINDOWS
@@ -1058,6 +1108,14 @@ int rktio_rename_file(rktio_t *rktio, const char *dest, const char *src, int exi
   }
 
   errid = GetLastError();
+
+  if (exists_ok && (errid == ERROR_ACCESS_DENIED)) {
+    if (replace_open_file(dest_w, src_w)) {
+      free(src_w);
+      return 1;
+    }
+    SetLastError(errid);
+  }
 
   if (errid == ERROR_CALL_NOT_IMPLEMENTED) {
     /* Then we have the great misfortune of running in Windows 9x. If
