@@ -13,7 +13,7 @@ This stopped the fork's own Windows checks with `X509*->C: argument is not non-n
 
 ## Patch
 
-- A refused certificate gives `#f`. The code that reads the system's certificates already skips `#f`.
+- A refused certificate gives `#f`. The code that loads the system's certificates by default already skips `#f`. If a program asks for one certificate store by name, it gets an error that names the store.
 - OpenSSL's queue of errors is emptied after a refusal, so that a later step doesn't report an old error as its own.
 - The bytes are copied to memory that the garbage collector doesn't move.
 
@@ -47,7 +47,7 @@ Copying a certificate of a few kilobytes is too fast to measure next to reading 
 - **Keep garbage collections out for the length of the call.** The address is stored before the call starts, so this is easy to get wrong.
 - **Log a refused certificate.** It would be useful, and is not done.
 
-The cost: a refused certificate is skipped without a word. A server that depends on that one certificate is then rejected, and nothing says why. That is the safe side: no connection is trusted that wasn't before. Emptying the queue also drops any older OpenSSL error of the same system thread.
+The cost: by default, a refused certificate is skipped without a word. A server that depends on that one certificate is then rejected, and nothing says why. That is the safe side: no connection is trusted that wasn't before. Emptying the queue also drops any older OpenSSL error of the same system thread.
 
 ## Not tested
 

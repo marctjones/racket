@@ -44,6 +44,6 @@ The cost: a program on Windows that passes a file handle to `unsafe-poll-ctx-fd-
 
 ## Not tested, and still wrong
 
-- **Pipes on Windows are still broken.** `unsafe-fd->evt` with `#f` for a pipe never reported the byte that another process wrote, lost it, and used 11 s of processor time in 11 s. That was the same before and after this patch. Issue 12 covers handles that aren't sockets.
+- **Pipes on Windows are still broken.** `unsafe-fd->evt` with `#f` for a pipe never reported the byte that another process wrote, lost it, and used 11 s of processor time in 11 s. That was the same before and after this patch. Pull request 118 changes how such handles are read, but `issue-4.rkt` has not been run with it.
 - macOS, with `issue-4.rkt`.
 - This branch built alone. The build that was tested also has the patches for 3 and 91.
