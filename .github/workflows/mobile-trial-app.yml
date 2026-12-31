@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: {repository: marctjones/rally, ref: f551e1b, path: rally, fetch-depth: 0}
+        with: {repository: marctjones/rally, ref: f551e1bbdd65a91584faeda738505061eaeaa091, path: rally}
       - name: Rally's Skia library
         run: |
           N=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1); T=$N/toolchains/llvm/prebuilt/linux-x86_64/bin; C=${{ matrix.cpu }}-linux-android
