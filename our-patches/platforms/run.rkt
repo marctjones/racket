@@ -44,6 +44,13 @@
      (for/list ([f (append '("probe/files.rkt" "probe/net.rkt" "probe/process.rkt" "probe/args.rkt" "probe/leaks.rkt" "repros/ports.rkt") (if win? '("win/137-console.rkt" "win/139-small.rkt") '()))]) (list f 280 (list exe f) #f))]
     [("random") ; one at a time, because a fault of treelists ends the process on Windows
      (for*/list ([n '("hash" "sort" "number" "compiler" "fasl" "write and read" "strings with joining characters" "json" "utf-8" "regexp" "json entry points" "integer-set" "bit-vector" "queue" "generic sets" "symmetric difference of custom sets" "dict" "icons" "icons of other widths" "files" "symbols without case" "ports" "dates" "command lines")] [s (seeds 2)]) (list (format "random ~a ~a" n s) 60 (r "random.rkt" "--seed" (number->string (* s 1000003)) "--seconds" "12" n) #f))]
+    [("more")
+     (define ph "C:\\Racket\\racket-ph.exe")
+     (append (for/list ([f (ls "more" #rx"[.]rkt$")] #:unless (or (regexp-match? #rx"^(conns|empty-env)" f) (and (not win?) (regexp-match? #rx"^cdb" f)))) (list f 100 (r (string-append "more/" f)) #f))
+             (for*/list ([exe (if win? (list racket ph) (list racket))] [a '(("more/empty-env.rkt") ("more/conns.rkt" "20") ("more/conns.rkt" "60") ("more/conns.rkt" "100") ("more/conns.rkt" "300"))]) (list (format "~a~a" (if (equal? exe ph) "PAGE HEAP " "") a) 60 (cons exe a) #f))
+             (if win? (list (list "132" 230 (r "win/132-overflow.rkt") #f)) '())
+             (list (list "regexps against python" 200 (r "repros/rx.rkt") (list python "-c" "import sys;sys.stdout.write(open('repros/regex-cases.jsonl').read())"))
+                   (list "tz" 100 (r "probe/tz.rkt") #f) (list "leaks" 240 (r "probe/leaks.rkt") #f)))]
     [("gui") (for/list ([f (ls "gui" #rx"[.]rkt$")]) (list f 280 (r (string-append "gui/" f)) #f))]
     [("time") (append (for/list ([f (ls "issues" #rx"^(6[3-9]|7[0-7]|14[1-4])a[.]rkt$")]) (list (format "issue ~a" f) 120 (r (string-append "issues/" f)) #f))
                       (for/list ([f (ls "time" #rx"[.]rkt$")]) (list f 240 (r (string-append "time/" f)) #f)))]))

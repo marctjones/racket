@@ -1,0 +1,16 @@
+#lang racket/base
+;; many connections at once: argument is how many
+(require racket/tcp)
+(define n (string->number (vector-ref (current-command-line-arguments) 0)))
+(define l (tcp-listen 0 50 #f "127.0.0.1")) (define-values (a p b c) (tcp-addresses l #t))
+(define (say . x) (apply eprintf x) (flush-output (current-error-port)))
+(define xs (for/list ([_ n]) (define-values (i o) (tcp-connect "127.0.0.1" p)) (define-values (i2 o2) (tcp-accept l)) (list i o i2 o2)))
+(say "~a connections open\n" n)
+(for ([x xs]) (write-byte 7 (cadr x)) (flush-output (cadr x)))
+(say "written\n")
+(say "sum ~a\n" (for/sum ([x xs]) (read-byte (caddr x))))
+(define ts (for/list ([x xs]) (thread (lambda () (read-byte (caddr x))))))
+(sleep 0.3) (say "~a threads wait to read\n" n)
+(define t0 (current-process-milliseconds)) (sleep 2) (say "~a ms of processor time in 2 s\n" (- (current-process-milliseconds) t0))
+(for ([x xs]) (write-byte 7 (cadr x)) (flush-output (cadr x))) (for-each thread-wait ts) (say "read\n")
+(for ([x xs]) (for-each (lambda (q) (if (input-port? q) (close-input-port q) (close-output-port q))) x)) (say "closed\n")

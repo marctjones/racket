@@ -1,0 +1,21 @@
+#lang racket/base
+;; who gets the connections when a second process listens on the same port; and is reuse? needed after a close
+(require racket/tcp racket/port)
+(define racket (let ([p (find-system-path 'exec-file)]) (if (absolute-path? p) p (find-executable-path p))))
+(define (port l) (define-values (a b c d) (tcp-addresses l #t)) b)
+(define (addr h) (or h "0.0.0.0"))
+(for* ([mine '(#f #t)] [host '(#f "127.0.0.1")])
+  (define l (tcp-listen 0 5 mine host)) (define p (port l))
+  (define-values (sp o i e) (subprocess #f #f #f racket "-l" "racket/base" "-l" "racket/tcp" "-e" (format "(with-handlers ([exn:fail? (lambda (x) (write 'refused) (flush-output))]) (define l (tcp-listen ~a 5 #t \"127.0.0.1\")) (write 'listening) (flush-output) (let loop () (define-values (i o) (tcp-accept l)) (write-string \"thief\" o) (close-output-port o) (loop)))" p)))
+  (define said (sync/timeout 10 (read-bytes-evt 7 o)))
+  (define t (thread (lambda () (let loop () (define-values (i o) (tcp-accept l)) (write-string "owner" o) (close-output-port o) (loop)))))
+  (printf "listener on ~a with reuse? ~a; a second process with reuse?: ~a; 10 connections answered by ~a\n" (addr host) mine said
+    (for/list ([_ 10]) (with-handlers ([exn:fail? (lambda (x) 'error)]) (define-values (i o) (tcp-connect "127.0.0.1" p)) (or (sync/timeout 3 (read-string-evt 5 i)) 'no-answer))))
+  (flush-output) (kill-thread t) (subprocess-kill sp #t) (tcp-close l))
+(define ok 0)
+(for ([_ 20]) (define l (tcp-listen 0 5 #f "127.0.0.1")) (define p (port l)) (define-values (i o) (tcp-connect "127.0.0.1" p)) (define-values (i2 o2) (tcp-accept l))
+  (close-output-port o2) (close-input-port i2) (read-byte i) (close-input-port i) (close-output-port o) (tcp-close l)
+  (with-handlers ([exn:fail? void]) (tcp-close (tcp-listen p 5 #f "127.0.0.1")) (set! ok (add1 ok))))
+(printf "listening again without reuse? right after the server closed a connection: ~a of 20 work\n" ok)
+(define l4 (tcp-listen 0 5 #f "127.0.0.1"))
+(for ([h '("127.0.0.1" "localhost")]) (define t (current-inexact-milliseconds)) (define-values (i o) (tcp-connect h (port l4))) (printf "tcp-connect to ~a, server on 127.0.0.1 only: ~a ms\n" h (round (- (current-inexact-milliseconds) t))))

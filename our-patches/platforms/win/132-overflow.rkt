@@ -24,7 +24,7 @@
 (for ([p ps]) (subprocess-kill (car p) #t))
 X
  child)
-(for* ([x (if (file-exists? ph) (list exe ph) (list exe))] [sock '("none" "socket")] [n '(20 40 60)])
-  (define-values (p o i e) (subprocess #f #f 'stdout x child (number->string n) sock))
-  (define s (port->string o)) (subprocess-wait p)
-  (printf "~a, ~a processes, ~a: exit ~a\n~a\n" (if (eq? x ph) "PAGE HEAP" "normal") n sock (number->string (subprocess-status p) 16) s))
+(for* ([x (if (file-exists? ph) (list exe ph) (list exe))] [sock '("socket" "none")] [n '(40 20)])
+  (define s "") (define-values (p o i e) (subprocess #f #f 'stdout x child (number->string n) sock))
+  (define all (thread (lambda () (set! s (port->string o))))) (define done? (sync/timeout 25 p)) (unless done? (subprocess-kill p #t)) (sync/timeout 2 all)
+  (printf "~a, ~a processes, ~a: exit ~a\n~a\n" (if (eq? x ph) "PAGE HEAP" "normal") n sock (if done? (number->string (subprocess-status p) 16) "HANG") s))

@@ -1,0 +1,10 @@
+#lang racket/base
+(require racket/draw racket/class "../p.rkt")
+(define (enc k) (define bm (make-bitmap 100 100 #f)) (define dc (new bitmap-dc% [bitmap bm])) (for ([i 100]) (send dc set-pen (make-color (random 255) (random 255) 9) 1 'solid) (send dc draw-line 0 i 100 (- 100 i))) (define o (open-output-bytes)) (send bm save-file o k) (get-output-bytes o))
+(define j (enc 'jpeg)) (define p (enc 'png))
+(define (cut b) (subbytes b 0 (quotient (bytes-length b) 2)))
+(define (r b) (with-handlers ([void (lambda (e) (if (exn? e) (exn-message e) e))]) (read-bitmap (open-input-bytes b))))
+(printf "png ~s\njpeg ~s\n" (r (cut p)) (r (cut j)))
+(for ([b (list j (cut j) (cut p))] [l '("jpeg whole" "jpeg cut" "png cut")])
+ (define m0 (native-memory))
+ (for ([k 6]) (for ([_ 1000]) (r b)) (for ([_ 3]) (gc) (sleep 0.05)) (printf "~a after ~a: +~a KB\n" l (* 1000 (add1 k)) (quotient (- (native-memory) m0) 1024))))
