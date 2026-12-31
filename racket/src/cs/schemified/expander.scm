@@ -9114,16 +9114,16 @@
 (define-values
  (prop:bulk-binding bulk-binding?$1 bulk-binding-ref)
  (make-struct-type-property 'bulk-binding))
-(define finish_2732
+(define finish_2578
   (make-struct-type-install-properties
    '(bulk-binding-class)
-   4
+   5
    0
    #f
    null
    (current-inspector)
    #f
-   '(0 1 2 3)
+   '(0 1 2 3 4)
    #f
    'bulk-binding-class))
 (define struct:bulk-binding-class
@@ -9134,13 +9134,13 @@
    (|#%nongenerative-uid| bulk-binding-class)
    #f
    #f
-   '(4 . 0)
+   '(5 . 0)
    'make-struct-type
    #f
    #f
    #f
    |#%system-inspector|))
-(define effect_2841 (finish_2732 struct:bulk-binding-class))
+(define effect_2841 (finish_2578 struct:bulk-binding-class))
 (define bulk-binding-class3.1
   (|#%name|
    bulk-binding-class
@@ -9226,6 +9226,23 @@
          3
          s
          'report-shifts))))))
+(define bulk-binding-class-same?_2769
+  (|#%name|
+   bulk-binding-class-same?
+   (record-accessor struct:bulk-binding-class 4)))
+(define bulk-binding-class-same?
+  (|#%name|
+   bulk-binding-class-same?
+   (lambda (s)
+     (if (bulk-binding-class?_2308 s)
+       (bulk-binding-class-same?_2769 s)
+       ($value
+        (impersonate-ref
+         bulk-binding-class-same?_2769
+         struct:bulk-binding-class
+         4
+         s
+         'same?))))))
 (define bulk-binding-symbols
   (lambda (b_0 s_0 extra-shifts_0)
     (let ((app_0 (bulk-binding-class-get-symbols (bulk-binding-ref b_0))))
@@ -9255,6 +9272,12 @@
      b_0
      bulk-shifts_0
      report-shifts_0)))
+(define bulk-binding-same?
+  (lambda (a_0 b_0)
+    (let ((or-part_0 (eq? a_0 b_0)))
+      (if or-part_0
+        or-part_0
+        (|#%app| (bulk-binding-class-same? (bulk-binding-ref a_0)) a_0 b_0)))))
 (define binding-table-empty?
   (lambda (bt_0) (if (hash? bt_0) (zero? (hash-count bt_0)) #f)))
 (define binding-table-add
@@ -9323,11 +9346,35 @@
            (table-with-bulk-bindings1.1
             new-syms_0
             new-syms/serialize_0
-            (cons
-             (bulk-binding-at2.1 scopes7_0 bulk8_0)
-             (table-with-bulk-bindings-bulk-bindings bt6_0)))))
+            (let ((app_0 (bulk-binding-at2.1 scopes7_0 bulk8_0)))
+              (cons
+               app_0
+               (remove-same-bulk-binding
+                (table-with-bulk-bindings-bulk-bindings bt6_0)
+                scopes7_0
+                bulk8_0))))))
        (let ((temp55_0 (table-with-bulk-bindings1.1 bt6_0 bt6_0 null)))
          (binding-table-add-bulk.1 #f temp55_0 scopes7_0 bulk8_0))))))
+(define remove-same-bulk-binding
+  (lambda (bulk-bindings_0 scopes_0 bulk_0)
+    (let ((or-part_0
+           (letrec*
+            ((loop_0
+              (|#%name|
+               loop
+               (lambda (bbs_0)
+                 (if (null? bbs_0)
+                   #f
+                   (if (if (bulk-binding-same?
+                            (bulk-binding-at-bulk (car bbs_0))
+                            bulk_0)
+                         (equal? (bulk-binding-at-scopes (car bbs_0)) scopes_0)
+                         #f)
+                     (cdr bbs_0)
+                     (let ((rest_0 (loop_0 (cdr bbs_0))))
+                       (if rest_0 (cons (car bbs_0) rest_0) #f))))))))
+            (loop_0 bulk-bindings_0))))
+      (if or-part_0 or-part_0 bulk-bindings_0))))
 (define remove-matching-bindings.1
   (|#%name|
    remove-matching-bindings
@@ -14472,7 +14519,7 @@
                 unsafe-undefined
                 unsafe-undefined
                 binding_0)))))))))
-(define finish_2524
+(define finish_2706
   (make-struct-type-install-properties
    '(bulk-binding)
    8
@@ -14629,7 +14676,39 @@
                             (values))))))
                      (for-loop_0 (hash-iterate-first provides_0)))
                     (void))
-                  (void))))))))))
+                  (void)))))))
+      (lambda (a_0 b_0)
+        (if (bulk-binding? b_0)
+          (if (bulk-binding-provides a_0)
+            (if (let ((app_0 (bulk-binding-provides a_0)))
+                  (eq? app_0 (bulk-binding-provides b_0)))
+              (if (eq? (bulk-binding-prefix a_0) (bulk-binding-prefix b_0))
+                (if (let ((app_0 (bulk-binding-self a_0)))
+                      (eq? app_0 (bulk-binding-self b_0)))
+                  (if (eq?
+                       (bulk-binding-bulk-binding-registry a_0)
+                       (bulk-binding-bulk-binding-registry b_0))
+                    (if (equal?
+                         (bulk-binding-provide-phase+space a_0)
+                         (bulk-binding-provide-phase+space b_0))
+                      (if (equal?
+                           (bulk-binding-phase+space-shift a_0)
+                           (bulk-binding-phase+space-shift b_0))
+                        (if (equal?
+                             (bulk-binding-excepts a_0)
+                             (bulk-binding-excepts b_0))
+                          (equal?
+                           (bulk-binding-mpi a_0)
+                           (bulk-binding-mpi b_0))
+                          #f)
+                        #f)
+                      #f)
+                    #f)
+                  #f)
+                #f)
+              #f)
+            #f)
+          #f)))))
    (current-inspector)
    #f
    '(1 2 4 5 6 7)
@@ -14645,11 +14724,11 @@
    #f
    '(8 . 9)
    'make-struct-type
-   (finish_2524 'proc)
-   (finish_2524 'arity)
+   (finish_2706 'proc)
+   (finish_2706 'arity)
    #f
    |#%system-inspector|))
-(define effect_2834 (finish_2524 struct:bulk-binding))
+(define effect_2834 (finish_2706 struct:bulk-binding))
 (define bulk-binding12.1
   (|#%name|
    bulk-binding
@@ -19397,7 +19476,7 @@
                   (lambda (s_0) (error "bad syntax:" s_0)))))
             (lambda (t_0) v_0))))))))
 (define 1/make-set!-transformer
-  (let ((finish915
+  (let ((finish919
          (make-struct-type-install-properties
           '(set!-transformer)
           1
@@ -19419,11 +19498,11 @@
             #f
             '(1 . 0)
             'make-struct-type
-            (finish915 'proc)
-            (finish915 'arity)
+            (finish919 'proc)
+            (finish919 'arity)
             #f
             |#%system-inspector|)))
-      (let ((effect916 (finish915 struct:set!-transformer_0)))
+      (let ((effect920 (finish919 struct:set!-transformer_0)))
         (let ((set!-transformer1_0
                (|#%name|
                 set!-transformer
