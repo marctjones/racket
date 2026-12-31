@@ -80,8 +80,9 @@
 ;; fields : (listof symbol?) -- in reverse order that the 
 ;;          corresponding fields are evaluated (not necc. 
 ;;          the order specified in the contract itself)
-;; muts : (listof mutator) -- the field mutators for mutable fields
-;;        on which the invariant depends
+;; sels : (listof selector) -- the selectors of `fields`, in the same order
+;; muts : (listof (or/c #f mutator)) -- in the same order; the mutators of
+;;        the mutable fields that are named in the #:inv clause
 (struct invariant (dep-proc fields sels muts) #:transparent)
 
 (define (subcontract-mutable-field? x)
@@ -502,15 +503,10 @@
 
 (define (check-invariant/mut blame neg-party invariant val sel field-v)
   (define args
-    (let loop ([sels (invariant-sels invariant)]
-               [args '()])
-      (cond
-        [(null? sels) args]
-        [else 
-         (define this-sel (car sels))
-         (if (equal? this-sel sel)
-             (loop (cdr sels) (cons field-v args))
-             (loop (cdr sels) (cons (sel val) args)))])))
+    (for/list ([this-sel (in-list (invariant-sels invariant))])
+      (if (equal? this-sel sel)
+          field-v
+          (this-sel val))))
   (unless (apply (invariant-dep-proc invariant) args)
     (raise-invariant-blame-failure (blame-swap blame) neg-party val
                                    (reverse args)
@@ -562,8 +558,9 @@
          [which
           (list* fn
                  (λ (stct field-v)
-                   (check-invariant/mut blame neg-party invariant stct sel field-v)
-                   (proc stct field-v))
+                   (define new-v (proc stct field-v))
+                   (check-invariant/mut blame neg-party invariant stct sel new-v)
+                   new-v)
                  (loop (remove-ith invariant-field-sels/muts which)
                        (cddr chaperone-args)))]
          [else
@@ -1206,6 +1203,7 @@
   
   (define structs
     (let loop ([dep-args '()]
+               [dep-sels '()] ;; the selectors for `dep-args`, in the same order
                [clauses sorted-clauses])
       (cond
         [(null? clauses) '()]
@@ -1276,12 +1274,19 @@
                                                   '()))]
              [else #`(invariant (λ (#,@dep-args) #,(inv-clause-exp clause))
                                 '#,dep-args
-                                (list #,@(inv-clause-dep-sel-ids clause))
-                                (list #,@(inv-clause-dep-mut-ids clause)))]))
+                                (list #,@dep-sels)
+                                (list #,@(for/list ([dep-sel (in-list dep-sels)])
+                                           (for/or ([sel (in-list (inv-clause-dep-sel-ids clause))]
+                                                    [mut (in-list (inv-clause-dep-mut-ids clause))])
+                                             (and (free-identifier=? sel dep-sel)
+                                                  mut)))))]))
          (cons subcontract-call
                (loop (if depended-on?
                          (cons (get-id (d/i-clause-sel-name clause)) dep-args)
                          dep-args)
+                     (if depended-on?
+                         (cons selector dep-sels)
+                         dep-sels)
                      (cdr clauses)))])))
   
   (syntax-property

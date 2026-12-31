@@ -1301,6 +1301,56 @@
    (λ (x) (and (exn:fail:syntax? x)
                (regexp-match #rx"field: h is depended" (exn-message x)))))
   
+  (test/spec-passed
+   'struct/dc-inv-mut1
+   '(let ()
+      (struct s ([a #:mutable] [b #:mutable] [c #:mutable]))
+      (define v (contract (struct/dc s [a integer?] [b integer?] #:inv (a b) (< a b)) (s 1 5 6) 'pos 'neg))
+      (set-s-a! v 3)
+      (void)))
+  (test/neg-blame
+   'struct/dc-inv-mut2
+   '(let ()
+      (struct s ([a #:mutable] [b #:mutable] [c #:mutable]))
+      (define v (contract (struct/dc s [a integer?] [b integer?] #:inv (a b) (< a b)) (s 1 5 6) 'pos 'neg))
+      (set-s-a! v 7)
+      (void)))
+  (test/spec-passed
+   'struct/dc-inv-mut3
+   '(let ()
+      (struct s ([a #:mutable] [b #:mutable] [c #:mutable]))
+      (define v (contract (struct/dc s [a integer?] [b integer?] #:inv (b a) (< a b)) (s 1 5 6) 'pos 'neg))
+      (set-s-b! v 9)
+      (void)))
+  (test/neg-blame
+   'struct/dc-inv-mut4
+   '(let ()
+      (struct s ([a #:mutable] [b #:mutable] [c #:mutable]))
+      (define v (contract (struct/dc s [a integer?] [b integer?] #:inv (b a) (< a b)) (s 1 5 6) 'pos 'neg))
+      (set-s-b! v 0)
+      (void)))
+  (test/spec-passed
+   'struct/dc-inv-mut5
+   '(let ()
+      (struct s ([a #:mutable] [b #:mutable] [c #:mutable]))
+      (define v (contract (struct/dc s [a integer?] [b integer?] [c (a) (>=/c a)] #:inv (b) (< 0 b)) (s 1 5 6) 'pos 'neg))
+      (set-s-b! v 2)
+      (void)))
+  (test/neg-blame
+   'struct/dc-inv-mut6
+   '(let ()
+      (struct s ([a #:mutable] [b #:mutable] [c #:mutable]))
+      (define v (contract (struct/dc s [a integer?] [b integer?] [c (a) (>=/c a)] #:inv (b) (< 0 b)) (s 1 5 6) 'pos 'neg))
+      (set-s-b! v -2)
+      (void)))
+  (test/neg-blame
+   'struct/dc-inv-mut7
+   '(let ()
+      (struct s ([a #:mutable] [b #:mutable] [c #:mutable]))
+      (define v (contract (struct/dc s [a integer?] [b integer?] #:inv (a b) (< a b)) (s 1 5 6) 'pos 'neg))
+      (set-s-a! v "x")
+      (void)))
+
   (contract-error-test
    'struct/dc-inv-dep-on-lazy
    #'(eval '(let ()
