@@ -20,8 +20,10 @@
         name)))
 
   (define/optional-try-order (hash-keys h try-order?)
-    (if try-order?
-        (hash-map h (λ (k v) k) #t)
+    ;; `hash-map` is several times faster than stepping through positions, but
+    ;; for an impersonator it also calls the interposition on values
+    (if (or try-order? (not (impersonator? h)))
+        (hash-map h (λ (k v) k) try-order?)
         (let loop ([pos (hash-iterate-first h)])
           (if pos
               (let ([k (hash-iterate-key h pos unsafe-undefined)]
