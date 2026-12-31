@@ -1,0 +1,22 @@
+#lang racket/base
+;; Measures what the patch for issue 130 changed: make-reader-graph. For before-after.rkt.
+(require racket/base)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define (rd s) (read (open-input-string s)))
+(define shared (string-append "(#0=(a b) " (apply string-append (for/list ([i 1000]) "#0# ")) ")"))
+(define (chain n) (for/fold ([p 'end]) ([i n]) (make-placeholder p)))
+(define one (chain 1))
+(define long (chain 1000))
+(define cells (for/list ([i 1000]) (make-placeholder i)))
+(measure "make-reader-graph, 1 placeholder" 3000000 (make-reader-graph one))
+(measure "make-reader-graph, chain of 1,000" 20000 (make-reader-graph long))
+(measure "make-reader-graph, list of 1,000 placeholders" 10000 (make-reader-graph cells))
+(measure "read, 1,000 references" 2000 (rd shared))

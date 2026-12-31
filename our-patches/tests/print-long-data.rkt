@@ -1,0 +1,41 @@
+#lang racket/base
+;; Issue 141: long data without cycles prints without a table of all its values, and cycles are still found
+(require racket/include racket/list racket/port)
+(define test-name "print-long-data")
+(include "check.rktl")
+;; bytes allocated while `v` is written, whether or not they are freed again
+(define (extra-memory v)
+  (define o (open-output-nowhere))
+  (write '(1) o)
+  (define before (current-memory-use 'cumulative))
+  (write v o)
+  (- (current-memory-use 'cumulative) before))
+(define n 200000)
+;; short lists never needed the table
+(define short (/ (for/sum ([i 2000]) (extra-memory (make-list 90 #t))) (* 2000 90)))
+(for ([v (list (make-list n #t) (for/list ([i 2000]) (make-list 100 #t)) (for/vector ([i 2000]) (make-list 100 #t)))]
+      [what '("list" "lists in a list" "lists in a vector")])
+  (define ratio (/ (extra-memory v) n short))
+  (check (format "~a: ~a times the memory of short lists" what (real->decimal-string ratio 2)) (< ratio 1.15)))
+
+(define (written v) (define o (open-output-string)) (write v o) (get-output-string o))
+(check-equal "list" (written '(1 (2 . 3) #(4 #&5))) "(1 (2 . 3) #(4 #&5))")
+(define v (vector 1 2)) (vector-set! v 1 v)
+(check-equal "cyclic vector" (written v) "#0=#(1 #0#)")
+(define late (make-vector 1 0))
+(define far (append (range 5000) (list late))) (vector-set! late 0 far)
+(check "a cycle after 5000 elements"
+       (regexp-match? #rx"^#0=[(]0 1 .* 4999 #[(]#0#[)][)]$" (written far)))
+(define circular (make-reader-graph (let ([ph (make-placeholder #f)]) (placeholder-set! ph (cons 1 (cons 2 ph))) ph)))
+(check-equal "circular list" (written circular) "#0=(1 2 . #0#)")
+(define b (box #f)) (set-box! b (list b b))
+(check-equal "a box in itself twice" (written b) "#0=#&(#0# #0#)")
+(define shared (list 1))
+(check-equal "print-graph" (parameterize ([print-graph #t]) (written (list shared shared))) "(#0=(1) #0#)")
+(struct s (a) #:transparent)
+(define (printed v) (define o (open-output-string)) (print v o) (get-output-string o))
+(check-equal "print, needs a constructor form" (printed (append (range 200) (list (s 1))))
+             (string-append "(list" (apply string-append (for/list ([i 200]) (format " ~a" i))) " (s 1))"))
+(define nested (for/fold ([d 0]) ([i 20000]) (list d)))
+(check-equal "nested 20,000 deep" (string-length (written nested)) 40001)
+(finish)
