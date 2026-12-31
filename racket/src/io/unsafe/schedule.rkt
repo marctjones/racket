@@ -41,7 +41,7 @@
                                             (define rfd (rktio_system_fd rktio
                                                                          fd
                                                                          (bitwise-ior
-                                                                          (if socket? RKTIO_OPEN_SOCKET 0)
+                                                                          (if socket? RKTIO_OPEN_SOCKET RKTIO_OPEN_POLL_ONLY)
                                                                           (case mode
                                                                             [(read) RKTIO_OPEN_READ]
                                                                             [else RKTIO_OPEN_WRITE]))))

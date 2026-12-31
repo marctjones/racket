@@ -506,6 +506,7 @@ struct  rktio_poll_set_t {
   int no_sleep; /* boolean */
 
   intptr_t wait_event_mask;
+  DWORD max_msec; /* 0 => no limit on the time to sleep */
 
   HANDLE *wait_array;
 
@@ -531,6 +532,7 @@ static void init_fdset_array(rktio_poll_set_t *fdarray, int count)
 	reset = 1;
       }
       fd->last_alloc = 0;
+      fd->max_msec = 0;
       fd->num_handles = 0;
       if (fd->alloc_handles > (2 * fd->last_alloc_handles)) {
 	fd->alloc_handles = 0;
@@ -707,6 +709,12 @@ void rktio_poll_set_add_nosleep(rktio_t *rktio, rktio_poll_set_t *fds)
 static int fdset_has_nosleep(rktio_poll_set_t *fds)
 {
   return fds->no_sleep;
+}
+
+void rktio_poll_set_limit_sleep(rktio_poll_set_t *fds, int msec)
+{
+  if (!fds->max_msec || (fds->max_msec > (DWORD)msec))
+    fds->max_msec = msec;
 }
 
 void rktio_poll_set_add_eventmask(rktio_t *rktio, rktio_poll_set_t *fds, int mask)
@@ -1500,6 +1508,8 @@ void rktio_sleep(rktio_t *rktio, float nsecs, rktio_poll_set_t *fds, rktio_ltps_
 	  else
 	    msec = INFINITE;
 	}
+	if (fds->max_msec && (msec > fds->max_msec))
+	  msec = fds->max_msec;
 
 	prepare_windows_sleep(msec);
 	result = MsgWaitForMultipleObjects(count, array, FALSE, msec, fds->wait_event_mask);
