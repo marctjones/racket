@@ -17,7 +17,7 @@ objects.}
 @deftogether[(
 @defproc[(unsafe-file-descriptor->port [fd exact-integer?]
                                        [name any/c]
-                                       [mode (listof (or/c 'read 'write 'text 'regular-file))])
+                                       [mode (listof (or/c 'read 'write 'text 'regular-file 'overlapped))])
          (or/c port? (values input-port? output-port?))]
 @defproc[(unsafe-socket->port [socket exact-integer?]
                               [name bytes?]
@@ -42,7 +42,12 @@ if @racket[mode] includes both @racket['read] and @racket['write]. The
 @racket['text] mode affects only Windows ports. The
 @racket['regular-file] mode indicates that the file descriptor
 corresponds to a regular file (which has the property, for example,
-that reading never blocks). Closing all returned file-descriptor ports
+that reading never blocks). The @racket['overlapped] mode has an effect
+only on Windows, where it must be included if and only if @racket[fd] is
+a pipe that was created with @tt{FILE_FLAG_OVERLAPPED}; a pipe that is
+used for both reading and writing needs to be created that way.
+Racket BC does not have that mode.
+Closing all returned file-descriptor ports
 closes the file descriptor.
 
 For a socket, the @racket[mode] list can include @racket['no-close],
