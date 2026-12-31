@@ -2003,6 +2003,17 @@
 
 (arity-test tcp-port? 1 1)
 
+;; "localhost" may be tried as an IPv6 address first, where no one
+;; listens; that shouldn't take long
+(let ()
+  (define l (tcp-listen 0 5 #t "127.0.0.1"))
+  (define start (current-inexact-monotonic-milliseconds))
+  (define-values (i o) (tcp-connect "localhost" (listen-port l)))
+  (test #t < (- (current-inexact-monotonic-milliseconds) start) 1000)
+  (close-input-port i)
+  (close-output-port o)
+  (tcp-close l))
+
 ;; Check that `tcp-accept-evt' uses the right custodian
 (for ([thread (in-list thread-procs)])
   (define l (tcp-listen 0 5 #t))
