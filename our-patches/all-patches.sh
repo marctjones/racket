@@ -1,5 +1,7 @@
 #!/bin/sh
-# Makes the branch `all-patches` anew: `main`, the notes, and every `patch/...` branch, merged in turn.
+# Makes the branch `all-patches` anew: `main`, the notes, and the `patch/...` branches that all-patches.txt
+# lists, merged in turn. A new patch goes into the list once the independent check says that it holds, and one
+# that is withdrawn comes out. Branches that aren't listed are named and left out.
 #
 #   our-patches/all-patches.sh <racket> [<other branch> ...]
 #
@@ -13,7 +15,11 @@ RACKET=$1; shift
 cd "$(git rev-parse --show-toplevel)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "The checkout has changes"; exit 1; }
 git fetch origin '+refs/heads/*:refs/remotes/origin/*'
-patches=$(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/patch/')
+list=$(git show origin/patch-notes:our-patches/all-patches.txt)
+patches=; for b in $list; do patches="$patches origin/$b"; done
+for b in $(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/patch/'); do
+  echo "$list" | grep -qxF "$b" || echo "Left out, not in all-patches.txt: $b"
+done
 others=; for b in "$@"; do others="$others origin/$b"; done
 
 attributes=$(git rev-parse --git-path info/attributes); mkdir -p "$(dirname "$attributes")"

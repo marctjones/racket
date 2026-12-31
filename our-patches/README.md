@@ -8,7 +8,7 @@ The branch `main` starts at Racket 9.4 (`v9.4`). It holds patches that we keep f
 |---|---|
 | `patch/<issue>-<name>` | One fix by itself. It starts at plain Racket 9.4 (commit 4b7b4b26), or at `main` when it changes a patch that is only ours. The first commit has the fix and its test, in Racket's own test suite where there is a place for it; a second one has generated files. |
 | `patch-notes` | This folder: tests that run on any build, write-ups and scripts. |
-| `all-patches` | `main`, the notes and all patches, merged. `all-patches.sh` makes it anew after any change, so nobody works on it. This is the one to build and measure against plain 9.4. |
+| `all-patches` | `main`, the notes and the patches listed in `all-patches.txt`, merged. `all-patches.sh` makes it anew after any change, so nobody works on it. This is the one to build and measure against plain 9.4. |
 | `main` | Racket 9.4 with the patches that are only ours. |
 
 To review a patch: `git diff 4b7b4b26...origin/patch/<issue>-<name>`. There are no pull requests here. Should Marc want to send

@@ -2052,7 +2052,7 @@
        (tcp-accept l)
        (printf "accepted\n")))
   (define-values (s o i e)
-    (subprocess #f #f (current-error-port)
+    (subprocess #f #f 'stdout
                 "/bin/sh" "-c" "ulimit -n 64; exec \"$0\" -l racket/base -l racket/tcp -e \"$1\""
                 (path->string (find-exe)) (format "~s" prog)))
   (define port (string->number (read-line o)))
