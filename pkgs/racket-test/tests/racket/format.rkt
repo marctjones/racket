@@ -393,6 +393,21 @@
                   (check-equal? (string->number (fourth m)) exponent))]
             [else (error 'exp-checker "bad: ~s" s)]))))
 
+;; A call without keywords, a call with one, and use as a value are
+;; implemented in different ways
+(for ([f (in-list (list ~a ~s ~v ~e ~.a ~.s ~.v))]
+      [g (in-list (list (lambda (x y) (~a x y)) (lambda (x y) (~s x y)) (lambda (x y) (~v x y)) (lambda (x y) (~e x y))
+                        (lambda (x y) (~.a x y)) (lambda (x y) (~.s x y)) (lambda (x y) (~.v x y))))])
+  (for* ([x (in-list '("a" #\b sym (1 "2") 1.5))]
+         [y (in-list '("" "c\n" 'q))])
+    (check-equal? (g x y) (f x y))
+    (check-equal? (g x y) (f #:min-width 0 x y))))
+(check-equal? (~a) "")
+(check-equal? (~s 1) "1")
+(check-equal? (object-name ~a) '~a)
+(check-exn #rx"~a: contract violation.*blaming: .*format" (lambda () (~a 1 #:width 'x)))
+(check-exn #rx"~a: contract violation.*blaming: .*format" (lambda () (apply ~a #:width 'x '(1))))
+
 (for ([i (in-range 100)])
   (random-exponential-check #:base 10 #:precision 10))
 
