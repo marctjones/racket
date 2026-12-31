@@ -295,11 +295,23 @@
                         (+ start-pos
                            (- end-offset start-offset))))
 
+    ;; `search-match` can't look ahead in a lazy byte string for something
+    ;; that a match needs, but all of a string is here already:
+    (define can-match?
+      (or (not (string? in))
+          (let* ([lookbehind (rx:regexp-max-lookbehind rx)]
+                 [from (- search-offset lookbehind)])
+            (or (and (from . < . start-offset)
+                     (positive? prefix-len)) ; may be in the prefix
+                (string-has-must-string? (rx:regexp-must-string rx)
+                                         in (max start-offset from) end-offset)))))
+
     ;; Search for a match:
     (define-values (ms-pos me-pos)
-      (if any-bytes-left?
+      (if (and any-bytes-left? can-match?)
           (search-match rx lb-in search-pos 0 end-pos state)
-          ;; Couldn't skip past `start-offset` bytes for an input port:
+          ;; Nothing to find, or couldn't skip past `start-offset` bytes
+          ;; for an input port:
           (values #f #f)))
     
     ;; To write and consume skipped bytes, but we'll do this only
