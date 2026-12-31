@@ -25,18 +25,24 @@
 ;; then leaves in its queue are dropped, so that a later operation on a connection
 ;; doesn't take them for its own.
 (define-crypto d2i_X509
-  (_fun (buf) ::
+  (_fun (p len) ::
         (_pointer = #f)
-        ((_ptr i _pointer) = buf)
-        (_int32 = (bytes-length buf))
+        ((_ptr i _pointer) = p)
+        (_int32 = len)
         -> _X509*/null)
   #:wrap (lambda (d2i_X509)
            (lambda (buf)
+             ;; OpenSSL gets the address of an address, which a garbage collection
+             ;; doesn't update, so the bytes must be where they are not moved
+             (define len (bytes-length buf))
+             (define p (malloc len 'atomic-interior))
+             (memcpy p buf len)
              (start-atomic)
              (begin0
-               (or (d2i_X509 buf)
+               (or (d2i_X509 p len)
                    (begin (ERR_clear_error) #f))
-               (end-atomic)))))
+               (end-atomic)
+               (void/reference-sink p)))))
 
 (define-crypto X509_STORE_add_cert
   (_fun _X509_STORE* _X509* -> _int))
