@@ -80,6 +80,15 @@
   (test "JD 2 453 860" julian/scaliger->string 2453860)
   (test "JD 2 453 860" julian/scalinger->string 2453860))
 
+(let ([jd (lambda (y m d) (date->julian/scaliger (make-date 0 0 0 d m y 0 0 #f 0)))])
+  (test 2451545 jd 2000 1 1)
+  (test 2415021 jd 1900 1 1)
+  (test 2414656 jd 1899 1 1)
+  (test 2400001 jd 1858 11 17)
+  (test 2378497 jd 1800 1 1)
+  (test 2488129 jd 2100 3 1)
+  (test 0 jd -4713 11 24))
+
 ;; Bad dates
 (err/rt-test (find-seconds 0 0 0 0 0 1990) exn:fail?)
 (err/rt-test (find-seconds 0 0 0 0 1 1990) exn:fail?)

@@ -26,8 +26,7 @@
 (define (current-date)
   (seconds->date (* #i1/1000 (current-inexact-milliseconds))))
 
-;; Support for Julian calendar added by Shriram;
-;; current version only works until 2099 CE Gregorian
+;; Support for Julian calendar added by Shriram
 
 (define date-display-format 
   (make-parameter 'american #f 'date-display-format))
@@ -266,17 +265,13 @@
 ;; date->julian/scaliger :
 ;; date -> number [julian-day]
 
-;; Note: This code is correct until 2099 CE Gregorian
-
 (define (date->julian/scaliger date)
   (define day (date-day date))
   (define month (date-month date))
-  (define d-year (date-year date))
-  (define year (+ 4712 d-year))
-  (define adj-year (if (< month 3) (sub1 year) year))
-  (define cycle-number (quotient adj-year 4))
-  (define cycle-position (remainder adj-year 4))
-  (define base-day (+ (* 1461 cycle-number) (* 365 cycle-position)))
+  ;; the year starts in March, so that a leap day is the last day of its year
+  (define year (if (< month 3) (sub1 (date-year date)) (date-year date)))
+  (define (floor/ n d) (quotient (- n (modulo n d)) d))
+  (define leap-days (+ (floor/ year 4) (- (floor/ year 100)) (floor/ year 400)))
   (define month-day-number 
     (case month
       ((3) 0)
@@ -291,17 +286,8 @@
       ((12) 275)
       ((1) 306)
       ((2) 337)))
-  (define total-days (+ base-day month-day-number day))
-  (define total-days/march-adjustment (+ total-days 59))
-  (define gregorian-adjustment 
-    (cond
-      ((< adj-year 1700) 11)
-      ((< adj-year 1800) 12)
-      (else 13)))
-  (define final-date 
-    (- total-days/march-adjustment
-       gregorian-adjustment))
-  final-date)
+  ;; 1721119 is the day before March 1 of year 0
+  (+ 1721119 (* 365 year) leap-days month-day-number day))
 
 ;; julian/scaliger->string :
 ;; number [julian-day] -> string [julian-day-format]

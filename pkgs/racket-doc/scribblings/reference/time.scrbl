@@ -248,7 +248,7 @@ error is signaled, otherwise an integer is returned.
 
 @defproc[(date->julian/scaliger [date date?]) exact-integer?]{
 
-Converts a date structure (up to 2099 BCE Gregorian) into a Julian
+Converts a date structure, taken as a date in the Gregorian calendar, into a Julian
 date number. The returned value is not a strict Julian number, but
 rather Scaliger's version, which is off by one for easier
 calculations.}
