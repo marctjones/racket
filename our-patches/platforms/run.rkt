@@ -56,9 +56,10 @@
     [("guiread") ; findings that were made by reading racket-gui
      (define (one n [exe racket] [label ""]) (list (format "~a~a" label n) 90 (list* exe (if win? "guiread/win.rkt" "guiread/mac.rkt") n) #f))
      (if win?
-         (append (map one (map list '("297" "298" "299" "300" "301" "302" "303" "304" "307" "308" "310" "310-size" "315" "306-many")))
+         (append (map one (map list '("297" "298" "299" "300" "301" "302" "303" "304" "307" "308" "310" "310-size" "315" "306-many" "394")))
+                 (for/list ([c '("path" "icon" "loads")]) (list (format "sys ~a" c) 280 (r "guiread/sys.rkt" c) #f))
                  (list (one '("306-long" "200")) (one '("306-long" "6000")) (one '("306-long" "6000") "C:\\Racket\\racket-ph.exe" "PAGE HEAP ") (one '("310-size") "C:\\Racket\\racket-ph.exe" "PAGE HEAP ")))
-         (map one (map list '("301" "311" "312" "313" "315" "316"))))]
+         (cons (list "sys loads" 200 (r "guiread/sys.rkt" "loads") #f) (map one (map list '("301" "311" "312" "313" "315" "316" "396")))))]
     [("gui") (for/list ([f (ls "gui" #rx"[.]rkt$")]) (list f 280 (r (string-append "gui/" f)) #f))]
     [("time") (append (for/list ([f (ls "issues" #rx"^(6[3-9]|7[0-7]|14[1-4])a[.]rkt$")]) (list (format "issue ~a" f) 120 (r (string-append "issues/" f)) #f))
                       (for/list ([f (ls "time" #rx"[.]rkt$")]) (list f 240 (r (string-append "time/" f)) #f)))]))
