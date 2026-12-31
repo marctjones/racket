@@ -1481,7 +1481,7 @@
                         (begin
                           #,@s-fo-code
                           #,(opt/info-val opt/info))
-                        (struct/dc-error blame #,(opt/info-val opt/info) 'struct-name)))
+                        (struct/dc-error #,(opt/info-blame opt/info) #,(opt/info-val opt/info) 'struct-id)))
                  #`(with-contract-continuation-mark
                     #,(opt/info-blame opt/info)
                     (if (and (stronger-prop-pred? #,(opt/info-val opt/info))
@@ -1498,7 +1498,7 @@
                                (vector free-var ...)
                                impersonator-prop:contracted #,(opt/info-contract opt/info)
                                impersonator-prop:blame #,(opt/info-blame opt/info)))
-                            (struct/dc-error #,(opt/info-blame opt/info) #,(opt/info-val opt/info) 'struct-name)))))
+                            (struct/dc-error #,(opt/info-blame opt/info) #,(opt/info-val opt/info) 'struct-id)))))
              #:lifts
              s-lifts
              #:superlifts

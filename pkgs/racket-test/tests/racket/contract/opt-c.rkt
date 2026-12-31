@@ -333,4 +333,17 @@ so that propagation occurs.
            (not (chaperone-contract? ctc))
            (impersonator-contract? opt-ctc)
            (not (chaperone-contract? opt-ctc))))
-   #t))
+   #t)
+
+(let ([right-struct-name?
+       (λ (x) (and (regexp-match? #rx"blaming: " (exn-message x))
+                   (regexp-match? #rx"a struct of type opt/c-struct\n" (exn-message x))))])
+  (contract-eval '(struct opt/c-struct (a b)))
+  (contract-error-test
+   'opt/c-struct/dc-not-the-struct1
+   '(contract (opt/c (struct/dc opt/c-struct [a integer?] [b string?])) 'a 'pos 'neg)
+   right-struct-name?)
+  (contract-error-test
+   'opt/c-struct/dc-not-the-struct2
+   '(contract (opt/c (struct/dc opt/c-struct [a integer?] [b (-> string? string?)])) 'a 'pos 'neg)
+   right-struct-name?)))
