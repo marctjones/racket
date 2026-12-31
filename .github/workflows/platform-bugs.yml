@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-11-arm]
-        group: [png]
+        os: [macos-15, ubuntu-24.04]
+        group: [mac]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -55,8 +55,8 @@ jobs:
         shell: pwsh
         run: python -m pip install -q tzdata
       - name: A display for the windows (Linux)
-        if: runner.os == 'Linux' && matrix.group == 'gui'
+        if: runner.os == 'Linux' 
         run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgtk-3-0t64 libjpeg-turbo8 > /dev/null
       - name: Run ${{ matrix.group }}
         shell: bash
-        run: $([ "${{ matrix.os }}${{ matrix.group }}" = ubuntu-24.04gui ] && echo xvfb-run -a) racket our-patches/platforms/run.rkt ${{ matrix.group }}
+        run: $([ "${{ matrix.os }}${{ matrix.group }}" = ubuntu-24.04mac ] && echo xvfb-run -a) racket our-patches/platforms/run.rkt ${{ matrix.group }}
