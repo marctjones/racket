@@ -52,7 +52,7 @@ jobs:
           (cd $P && zip -qr ../stage/assets/racket.zip .); cp -R $P/licenses stage/assets/; cp $K/boot/*.boot stage/assets/
           T=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
           $T/${{ matrix.cpu }}-linux-android30-clang -Wall -O2 -fPIC -shared -I$K/include $A/app.c $K/lib/libracketcs.a \
-            -Wl,-z,global -Wl,--export-dynamic -Wl,-z,max-page-size=16384 -llog -lz -lm -ldl -o stage/lib/${{ matrix.abi }}/librackettrial.so
+            -Wl,-Bsymbolic -Wl,-z,global -Wl,--export-dynamic -Wl,-z,max-page-size=16384 -llog -lz -lm -ldl -o stage/lib/${{ matrix.abi }}/librackettrial.so
           cp librally_skia.so stage/lib/${{ matrix.abi }}/
           BT=$(ls -d $ANDROID_HOME/build-tools/3[5-9]* | grep -v rc | sort -V | tail -1); J=$(ls -d $ANDROID_HOME/platforms/android-36*/android.jar | head -1); echo "$BT $J"
           mkdir -p classes dex; javac -source 8 -target 8 -nowarn -Xlint:-options -cp $J -d classes $(find $A/java -name '*.java')
