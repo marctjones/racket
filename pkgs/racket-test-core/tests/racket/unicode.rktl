@@ -1683,6 +1683,19 @@
   (test (cadr p) char-grapheme-break-property (car p)))
 
 ;; ----------------------------------------
+;; Conversion for a locale, for text that is ASCII or not, and for a range
+
+(for ([loc (in-list '("" "C" #f))])
+  (parameterize ([current-locale loc])
+    (test #"plain text" string->bytes/locale "plain text")
+    (test "plain text" bytes->string/locale #"plain text")
+    (test #"ain" string->bytes/locale "plain text" #f 2 5)
+    (test "ain" bytes->string/locale #"plain text" #f 2 5)
+    (test #"" string->bytes/locale "")
+    (test "" bytes->string/locale #"")
+    (test "l?i" bytes->string/locale #"pl\377in" #\? 1 4)))
+
+;; ----------------------------------------
 ;; Whatever bytes->string/locale does with a bad locale, it shouldn't crash
 
 (parameterize ([current-locale "no such locale"])
