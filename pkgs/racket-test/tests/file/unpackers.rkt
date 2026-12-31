@@ -295,6 +295,34 @@
          (with-handlers ([exn? exn-message])
            (untgz (open-input-bytes bad-tar.gz) #:filter (lambda args #f))))))
 
+;; Numbers in binary form, and an archive without empty blocks at the end
+(define (untar-number-tests)
+  (define (field n width)
+    (define b (make-bytes width))
+    (for/fold ([n n]) ([i (in-range (sub1 width) -1 -1)])
+      (bytes-set! b i (bitwise-and n 255))
+      (arithmetic-shift n -8))
+    (bytes-set! b 0 (bitwise-ior #x80 (bytes-ref b 0)))
+    b)
+  (define (pad b n) (bytes-append b (make-bytes (- n (bytes-length b)))))
+  (define (entry name body time)
+    (define (header sum)
+      (pad (bytes-append (pad name 100) #"0000644\0" (field 3000000 8) (field 3000000 8)
+                         (field (bytes-length body) 12) (field time 12) sum #"0")
+           512))
+    (define sum (number->string (for/sum ([b (in-bytes (header #"        "))]) b) 8))
+    (bytes-append (header (bytes-append (make-bytes (- 6 (string-length sum)) 48)
+                                        (string->bytes/latin-1 sum) #"\0 "))
+                  (pad body 512)))
+  (untar (open-input-bytes (bytes-append (entry #"n1" (make-bytes 300 65) 1500000000)
+                                         (entry #"n2" #"two" 1000000000))))
+  (test (file->bytes "n1") => (make-bytes 300 65)
+        (file->bytes "n2") => #"two"
+        (file-or-directory-modify-seconds "n1") => 1500000000
+        (untar (open-input-bytes (regexp-replace #rx#"\200\0\0\0\0\0\0\0\0\0\1," (entry #"n3" (make-bytes 300 65) 0)
+                                                 (make-bytes 12 255))))
+        =error> "bad number"))
+
 (module+ main (tests))
 ;; Use "main.rkt" with `raco test`, instead of this file
 
@@ -302,4 +330,5 @@
   (test do (untar-tests)
         do (unzip-tests)
         do (unzip-tests #t)
+        do (run-tests untar-number-tests)
         do (untar-of-invalid-tests)))

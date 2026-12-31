@@ -43,7 +43,8 @@
    (lambda (in)
      (let loop ([delays null])
        (define bstr (peek-bytes 512 0 in))
-       (if (for/and ([b (in-bytes bstr)]) (zero? b))
+       (if (or (eof-object? bstr) ; the empty blocks at the end are missing
+               (for/and ([b (in-bytes bstr)]) (zero? b)))
            (for ([delay (in-list (reverse delays))])
              (delay))
            (loop (untar-one-from-port in handle-entry delays
@@ -73,10 +74,10 @@
                              link-target-from-extended-attributes)
   (define name-bytes (read-bytes* 100 in))
   (define mode (tar-bytes->number (read-bytes* 8 in) in))
-  (define owner (tar-bytes->number (read-bytes* 8 in) in #:allow-zeros? #t))
-  (define group (tar-bytes->number (read-bytes* 8 in) in #:allow-zeros? #t))
+  (define owner (tar-bytes->number (read-bytes* 8 in) in #:allow-zeros? #t #:allow-negative? #t))
+  (define group (tar-bytes->number (read-bytes* 8 in) in #:allow-zeros? #t #:allow-negative? #t))
   (define size (tar-bytes->number (read-bytes* 12 in) in))
-  (define mod-time (tar-bytes->number (read-bytes* 12 in) in))
+  (define mod-time (tar-bytes->number (read-bytes* 12 in) in #:allow-negative? #t))
   (define checksum-bytes (read-bytes* 8 in))
   (define type-byte (integer->char (read-byte in)))
   (define type (case type-byte
@@ -254,13 +255,20 @@
           (write-bytes bstr out 0 size))
         (loop (- amt size))))))
 
-(define (tar-bytes->number bstr in #:allow-zeros? [allow-zeros? #f])
+(define (tar-bytes->number bstr in
+                           #:allow-zeros? [allow-zeros? #f]
+                           #:allow-negative? [allow-negative? #f])
   (define len (bytes-length bstr))
   (cond
    [(bitwise-bit-set? (bytes-ref bstr 0) 7)
-    ;; base-256:
-    (for/fold ([v 0]) ([i (in-range 1 len)])
-      (+ (* v 256) v))]
+    ;; base-256, a two's complement number after the highest bit:
+    (define b0 (bytes-ref bstr 0))
+    (define n
+      (for/fold ([v (- (bitwise-and b0 #x3F) (bitwise-and b0 #x40))]) ([b (in-bytes bstr 1)])
+        (+ (* v 256) b)))
+    (when (and (negative? n) (not allow-negative?))
+      (error 'untar "bad number ~e at ~a" bstr (file-position in)))
+    n]
    [(and allow-zeros?
          (for/and ([b (in-bytes bstr)])
            (zero? b)))
@@ -310,7 +318,7 @@
                                  (case (system-type)
                                    [(windows)
                                     ;; corce perms to be the same for user, group, and others
-                                    (define user-perms (bitwise-and #o700))
+                                    (define user-perms (bitwise-and perms #o700))
                                     (bitwise-ior user-perms
                                                  (arithmetic-shift user-perms -3)
                                                  (arithmetic-shift user-perms -6))]
