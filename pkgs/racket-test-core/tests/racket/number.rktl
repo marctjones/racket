@@ -3880,6 +3880,22 @@
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
+
+;; Short strings of decimal digits have their own path
+(for* ([len (in-range 1 22)]
+       [d (in-list '(#\0 #\1 #\9))])
+  (define s (string-append (make-string (sub1 len) d) "7"))
+  (define n (for/fold ([n 0]) ([c (in-string s)])
+              (+ (* 10 n) (- (char->integer c) (char->integer #\0)))))
+  (test n string->number s)
+  (test n string->number s 10 'read 'decimal-as-exact)
+  (test (- n) string->number (string-append "-" s))
+  (test (+ n 1/2) string->number (string-append "#e" s ".5"))
+  (test #f string->number (string-append s "x")))
+(test #f string->number "")
+(test #f string->number "1\u0661")
+(test 7 string->number "111" 2)
+
 (load-relative "gambit-numeric.rktl")
 
 (report-errs)
