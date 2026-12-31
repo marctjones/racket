@@ -9,7 +9,7 @@
     (define t (current-inexact-milliseconds))
     (go n)
     (printf "~a\t~a\tus\n" name (/ (* 1e3 (- (current-inexact-milliseconds) t)) n))))
-(define present (if (eq? 'macosx (system-type)) "libSystem" "libm"))
+(define present (case (system-type) [(macosx) "libSystem"] [(windows) "msvcrt"] [else "libm"]))
 (measure "a library that is there" 20000 (ffi-lib present '("6" #f)))
 (measure "a missing library" 10000 (ffi-lib "libnosuchthing" #:fail void))
 (measure "a missing absolute path" 10000 (ffi-lib "/nonexistent/libnosuchthing.so" #:fail void))

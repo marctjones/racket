@@ -1,5 +1,6 @@
 ;; Times `strip-fasl-file`, for fixes/issue-158.md. Run it with the Chez Scheme of each version, several
 ;; times in turn, since single runs vary by up to half:
+;; Prints the median of 15 repeats, as fixes/before-after.rkt reads it.
 ;;   scheme --script chez-strip-bench.ss <scratch folder> <a large compiled file, such as scheme.boot>
 (define a (command-line-arguments))
 (define dir (car a)) (define big (cadr a))
@@ -7,7 +8,7 @@
 (define (bench name reps thunk)
   (thunk)
   (let ([l (sort < (map (lambda (_) (collect) (let ([s (current-time 'time-monotonic)]) (thunk) (ms (time-difference (current-time 'time-monotonic) s)))) (iota reps)))])
-    (printf "~a: median ~a ms, fastest ~a\n" name (list-ref l (quotient reps 2)) (car l))))
+    (printf "~a\t~a\tms\n" name (list-ref l (quotient reps 2)))))
 (define out (string-append dir "/o"))
 (define (strip in n) (lambda () (putenv "PBCHUNK_EXTERNALS" (number->string n)) (strip-fasl-file in out (fasl-strip-options inspector-source))))
 (bench "strip, no outside values" 15 (strip big 0))
