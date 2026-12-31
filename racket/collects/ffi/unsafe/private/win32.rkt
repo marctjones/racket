@@ -1,6 +1,7 @@
 #lang racket/base
 (require ffi/unsafe
          ffi/unsafe/define
+         ffi/unsafe/atomic
          ffi/winapi)
 (provide (protect-out (all-defined-out)))
 
@@ -48,7 +49,11 @@
    [(HRESULT-retry? r)
     (cond
      [(count . < . (current-hfun-retry-count))
-      (sleep (current-hfun-retry-delay))
+      (define delay (current-hfun-retry-delay))
+      ;; COM calls are usually made in atomic mode, where `sleep` isn't allowed
+      (if (in-atomic-mode?)
+          (Sleep (inexact->exact (ceiling (* 1000 delay))))
+          (sleep delay))
       (retry (add1 count))]
      [else
       (windows-error (format "~a: failed after ~a retries" who count) r)])]
@@ -211,6 +216,8 @@
 (define E_NOINTERFACE #x80004002)
 (define RPC_E_CALL_REJECTED #x80010001)
 (define RPC_E_SERVERCALL_RETRYLATER #x8001010A)
+
+(define-kernel Sleep (_wfun _DWORD -> _void))
 
 (define-kernel FormatMessageW (_wfun _DWORD _pointer
                                      _HRESULT _DWORD
