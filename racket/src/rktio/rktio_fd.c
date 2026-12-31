@@ -569,8 +569,10 @@ rktio_ok_t rktio_internal_close(rktio_t *rktio /* may be NULL */, rktio_fd_t *rf
 
 void rktio_forget(rktio_t *rktio, rktio_fd_t *rfd)
 {
-#ifdef RKTIO_WINDOWS_SYSTEM
-  deinit_fd(rfd, 1);
+#ifdef RKTIO_SYSTEM_WINDOWS
+  /* The handle stays open, because it belongs to the caller */
+  if (!(rfd->modes & RKTIO_OPEN_SOCKET))
+    deinit_fd(rfd, 0);
 #endif
   free(rfd);
 }
@@ -638,6 +640,24 @@ static int try_get_fd_char(int fd, int *ready)
 }
 #endif
 
+#ifdef RKTIO_SYSTEM_WINDOWS
+static int poll_only_read_ready(rktio_fd_t *rfd)
+{
+  if (rktio_fd_is_regular_file(NULL, rfd))
+    return 1;
+
+  if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
+    DWORD avail;
+    if (PeekNamedPipe(rfd->fd, NULL, 0, NULL, &avail, NULL))
+      return avail > 0;
+    /* closed by the other side, or an error that a read will report */
+    return 1;
+  }
+
+  return WaitForSingleObject(rfd->fd, 0) != WAIT_TIMEOUT;
+}
+#endif
+
 static int do_poll_read_ready(rktio_t *rktio, rktio_fd_t *rfd, rktio_err_t *err)
 {
   if (rktio_fd_is_regular_file(rktio, rfd))
@@ -697,6 +717,9 @@ static int do_poll_read_ready(rktio_t *rktio, rktio_fd_t *rfd, rktio_err_t *err)
   }
 #endif
 #ifdef RKTIO_SYSTEM_WINDOWS
+  if (rfd->modes & RKTIO_OPEN_POLL_ONLY)
+    return (poll_only_read_ready(rfd) ? RKTIO_POLL_READY : RKTIO_POLL_NOT_READY);
+
   if (rfd->modes & RKTIO_OPEN_SOCKET)
     return rktio_socket_poll_read_ready(rktio, rfd, err);
 
@@ -903,6 +926,22 @@ void rktio_poll_add(rktio_t *rktio, rktio_fd_t *rfd, rktio_poll_set_t *fds, int 
   RKTIO_FD_SET(rfd->fd, fds2);
 #endif  
 #ifdef RKTIO_SYSTEM_WINDOWS
+  if (rfd->modes & RKTIO_OPEN_POLL_ONLY) {
+    if (modes & RKTIO_POLL_READ) {
+      if (poll_only_read_ready(rfd))
+        rktio_poll_set_add_nosleep(rktio, fds);
+      else if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
+        /* There's no way to wait for data in a pipe without reading,
+           so look again after a while */
+        rktio_poll_set_limit_sleep(fds, 10);
+      } else
+        rktio_poll_set_add_handle(rktio, (intptr_t)rfd->fd, fds, 0);
+    }
+    if (modes & (RKTIO_POLL_WRITE | RKTIO_POLL_FLUSH))
+      rktio_poll_set_add_nosleep(rktio, fds);
+    return;
+  }
+
   if (rfd->modes & RKTIO_OPEN_SOCKET) {
     /* RKTIO_FD_SET(), etc., for Windows expects sockets */
     rktio_poll_set_t *fds2;
