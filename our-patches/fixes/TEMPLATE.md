@@ -26,3 +26,8 @@ Other ways, and why not. What the patch costs: behaviour that changes, distance 
 ## Not tested
 
 Systems, configurations and cases that were not run.
+
+---
+
+Leave this out of the write-up: next to it goes `issue-<number>.rktd` with the test and timing, so that they run on Linux, macOS and Windows.
+`all-fixes.rkt` explains the format.

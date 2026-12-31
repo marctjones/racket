@@ -1,0 +1,5 @@
+#hash((name . "more than 62 connections keep a processor busy")
+      (before . plain)
+      (tests . (("tests/windows/faults.rkt" "62")))
+      (timings . (("tests/windows/bench.rkt" "connections")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

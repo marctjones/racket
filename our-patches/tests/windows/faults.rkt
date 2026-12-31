@@ -4,6 +4,9 @@
 ;;
 ;;   racket faults.rkt faulty     succeeds if every fault shows (for an unpatched Racket)
 ;;   racket faults.rkt corrected  succeeds if none does
+;;   racket faults.rkt <issue>    the same for the cases of one issue
+;;
+;; The libraries of issues 60 and 78 are found by -S, or in the checkout that RACKET_SOURCE names.
 ;;
 ;; Each case runs in a process of its own, because a fault can stop all of Racket. A case prints a list:
 ;; whether all is well, and what it saw.
@@ -48,12 +51,12 @@
   result)
 
 ;; ----------------------------------------
-;; Cases: name -> (-> (list ok? detail))
+;; Cases: (list issue name (-> (list ok? detail)))
 
 (define cases
   (list
    ;; Issue 6
-   (cons "pipe: write while the same side waits for input"
+   (list 6 "pipe: write while the same side waits for input"
          (lambda ()
            (define h (make-pipe "rkt-faults"))
            (define-values (in out) (open-input-output-file "\\\\.\\pipe\\rkt-faults" #:exists 'update))
@@ -70,7 +73,7 @@
              [else (list #f wrote)])))
 
    ;; Issue 12
-   (cons "waiting for a pipe leaves its input there"
+   (list 12 "waiting for a pipe leaves its input there"
          (lambda ()
            (define-values (sp o i e) (child-that-answers))
            (define fd (unsafe-port->file-descriptor o))
@@ -81,7 +84,7 @@
            (unsafe-fd->evt fd 'remove #f)
            (define got (in-time (lambda () (read-bytes 10 o))))
            (list (and (not waiting) ready (equal? got #"0123456789")) (list ready got))))
-   (cons "waiting for a pipe leaves no handles behind"
+   (list 12 "waiting for a pipe leaves no handles behind"
          (lambda ()
            (define-values (sp o i e) (child-that-answers))
            (define fd (unsafe-port->file-descriptor o))
@@ -93,7 +96,7 @@
            (list (< more 50) (list 'handles-after-200-waits more))))
 
    ;; Issue 62
-   (cons "100 idle connections use no processor"
+   (list 62 "100 idle connections use no processor"
          (lambda ()
            (define l (tcp-listen 0 200 #t "127.0.0.1"))
            (define-values (_h port _h2 _p2) (tcp-addresses l #t))
@@ -113,7 +116,7 @@
 (define library-cases
   (list
    ;; Issue 78
-   (cons "racket/unix-socket works"
+   (list 78 "racket/unix-socket works"
          (lambda ()
            (define (get id) (dynamic-require 'racket/unix-socket id (lambda () #f)))
            (cond
@@ -130,7 +133,7 @@
               (delete-file path)
               (list (equal? got "hi") got)])))
    ;; Issue 60
-   (cons "racket/named-pipe serves"
+   (list 60 "racket/named-pipe serves"
          (lambda ()
            (define (get id) (dynamic-require 'racket/named-pipe id))
            (define l ((get 'named-pipe-listen) "rkt-faults-serve"))
@@ -140,6 +143,13 @@
            (flush-output co)
            (define got (in-time (lambda () (read-line si))))
            (list (equal? got "hi") got)))))
+
+(define source (getenv "RACKET_SOURCE"))
+(when source
+  (for ([lib '("unix-socket-lib" "named-pipe-lib")])
+    (define dir (path->complete-path (build-path source "pkgs" lib)))
+    (when (directory-exists? dir)
+      (current-library-collection-paths (cons dir (current-library-collection-paths))))))
 
 (define all-cases (if (eq? 'chez-scheme (system-type 'vm)) (append cases library-cases) cases))
 
@@ -156,16 +166,16 @@
 (define (run-case n)
   (define result
     (with-handlers ([exn:fail? (lambda (x) (list #f (car (regexp-match #rx"^[^\n]*" (exn-message x)))))])
-      ((cdr (list-ref all-cases n)))))
+      ((third (list-ref all-cases n)))))
   (write result)
   (flush-output)
   (exit 0))
 
-(define (run-all expected)
+(define (run-all expected [issue #f])
   (define here (path->complete-path (find-system-path 'run-file)))
   (printf "Racket ~a ~a, ~a\n" (version) (system-type 'vm) expected)
   (define as-expected
-    (for/list ([c all-cases] [n (in-naturals)])
+    (for/list ([c all-cases] [n (in-naturals)] #:when (or (not issue) (= issue (first c))))
       (define-values (sp o i e)
         (run-racket (current-error-port) here "case" (number->string n)))
       (define result
@@ -178,7 +188,7 @@
            (list #f (format "all of Racket hung, killed after ~a s" limit))]))
       (close-input-port o)
       (close-output-port i)
-      (printf "~a  ~a: ~s\n" (if (first result) "ok   " "FAULT") (car c) (second result))
+      (printf "~a  ~a: ~s\n" (if (first result) "ok   " "FAULT") (second c) (second result))
       (flush-output)
       (eq? (first result) (equal? expected "corrected"))))
   (exit (if (andmap values as-expected) 0 1)))
@@ -188,4 +198,6 @@
     [(and (= 2 (vector-length args)) (equal? "case" (vector-ref args 0)))
      (run-case (string->number (vector-ref args 1)))]
     [(member (vector->list args) '(("faulty") ("corrected"))) => (lambda (m) (run-all (caar m)))]
-    [else (error "use: faults.rkt faulty | corrected")]))
+    [(and (= 1 (vector-length args)) (string->number (vector-ref args 0)))
+     => (lambda (issue) (run-all "corrected" issue))]
+    [else (error "use: faults.rkt faulty | corrected | <issue>")]))

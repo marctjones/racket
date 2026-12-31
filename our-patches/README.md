@@ -46,10 +46,20 @@ Chez Scheme for portable bytecode first, about a minute).
   file.rktl does not expect.
 - `our-patches/suite/coverage.rkt` measures which lines of the libraries the suite runs. On 2026-12-31, on Linux x86_64, it was 77.4% of 73,073 lines.
   It doesn't see macros while they run, or what is compiled into the runtime (expander, io, thread, Chez Scheme).
-
 - `our-patches/tests/windows/faults.rkt` shows the faults that the Windows patches correct, on a Racket without them and with them, and `bench.rkt`
   times both. A push of `all-patches` that touches them builds both on Windows and runs them (`our-windows-compare.yml`). Every push of it tests
   the two libraries there, also with curl, .NET, Node.js and a second user (`our-windows.yml`, issue 61).
+
+## Each fix, before and after
+
+`our-patches/fixes/issue-<number>.rktd` names a fix's tests and timings and the build without it: plain 9.4, or `main` when the fault is in a
+patch of ours. `all-fixes.rkt` in the same folder runs them all on that build and on `all-patches`, taking turns, and explains the format. A push of `all-patches`
+does this on Linux, macOS and Windows, and `table.rkt` makes one table of the results: the job `fixes-table` prints it. It says which
+differences are larger than the noise. To see the noise, the build without the fix is also timed against itself.
+
+A new fix needs its `.rktd` file on `patch-notes`, and nothing in the workflow.
+
+`tests/ffi-redirect-cases.rkt` and `tests/no-code-download-cases.rkt` do what `run.sh` does for those two patches, on Windows too.
 
 ## Rules
 

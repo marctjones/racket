@@ -3,6 +3,7 @@
 ;; Prints a line `(name value unit)` for each, or for one that this Racket can't do `(name #f reason)`.
 ;; bench.rkt runs everything; the other end of a connection is a process of its own. `bench.rkt close` takes longer over two
 ;; of them, for differences that are too small to see otherwise; run it by turns with each Racket.
+;; `bench.rkt connections` and `bench.rkt files` are the short ones for ../../fixes/all-fixes.rkt, in the format it asks for.
 (require racket/tcp racket/list racket/file racket/port compiler/find-exe)
 
 (define windows? (eq? 'windows (system-type)))
@@ -96,6 +97,37 @@
                      n)))
         'us))
 
+(define (print-timing name v unit) (printf "~a\t~a\t~a\n" name v unit))
+(define (run-connections)
+  (define l (tcp-listen 0 100 #t "127.0.0.1"))
+  (define-values (_h port _h2 _p2) (tcp-addresses l #t))
+  (define (one n)
+    (define-values (sp o i e) (run-racket (current-error-port) here "client" "tcp" (number->string port) "10000"))
+    (define-values (in out) (tcp-accept l))
+    (serve in out)
+    (print-timing (format "a line there and back, beside ~a idle connections" n) (first (read o)) "us")
+    (subprocess-wait sp))
+  (one 0)
+  (define idle
+    (for/list ([_ (in-range 50)])
+      (define-values (ci co) (tcp-connect "127.0.0.1" port))
+      (define-values (si so) (tcp-accept l))
+      (list (thread (lambda () (read-byte si))) ci co so)))
+  (sleep 0.2)
+  (one (length idle)))
+
+(define (run-files)
+  (define f (make-temporary-file))
+  (define n 5000)
+  (print-timing "open a file for both directions, and close"
+                (/ (* 1000 (time-ms (for ([_ (in-range n)])
+                                      (define-values (in out) (open-input-output-file f #:exists 'update))
+                                      (close-input-port in)
+                                      (close-output-port out))))
+                   n)
+                "us")
+  (delete-file f))
+
 (define (run-close)
   (define l (tcp-listen 0 4 #t "127.0.0.1"))
   (define-values (_h port _h2 _p2) (tcp-addresses l #t))
@@ -162,6 +194,8 @@
     [(null? args) (run) (exit 0)]
     [(equal? (car args) "client") (client (cadr args) (caddr args) (string->number (cadddr args)))]
     [(equal? (car args) "close") (run-close) (exit 0)]
+    [(equal? (car args) "connections") (run-connections) (exit 0)]
+    [(equal? (car args) "files") (run-files) (exit 0)]
     [(equal? (car args) "echo")
      (let loop ()
        (define line (read-bytes 6))
