@@ -183,7 +183,8 @@
               [else
                (let-values ([(hc0 burn) (recur-hash-loop (vector-ref x i) (fx+ burn 2) 0 mode recur)])
                  (vec-loop (fx+ i 1)
-                           burn
+                           ;; As for a list, don't count moving to the next element as burn:
+                           (if (fx= (fx+ i 1) len) burn (fx- burn 2))
                            (fx+/wraparound (mix-hash-code hc) hc0)))]))]))]
     [(and (hash? x) (or (eq? mode 'equal?) (intmap? x))) ; authentic immutable hash
      ;; Treat hash-table hashing specially, so it can be order-insensitive
