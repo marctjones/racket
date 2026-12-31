@@ -1285,6 +1285,9 @@ static rktio_connect_t *try_connect(rktio_t *rktio, rktio_connect_t *conn)
       conn->failed = (inprogress ? 0 : status);
 
       return conn;
+    } else {
+      get_socket_error();
+      closesocket(s);
     }
   }
   

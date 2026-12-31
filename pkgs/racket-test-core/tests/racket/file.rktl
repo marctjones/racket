@@ -2003,6 +2003,14 @@
 
 (arity-test tcp-port? 1 1)
 
+;; A local address that this machine does not have (it is reserved for documentation)
+(let ()
+  (define l (tcp-listen 0 5 #t "127.0.0.1"))
+  (define-values (host port other-host other-port) (tcp-addresses l #t))
+  (err/rt-test (tcp-connect "127.0.0.1" port "192.0.2.1" 5555) exn:fail:network:errno?)
+  (test (void) sleep 0.01)
+  (tcp-close l))
+
 ;; Check that `tcp-accept-evt' uses the right custodian
 (for ([thread (in-list thread-procs)])
   (define l (tcp-listen 0 5 #t))

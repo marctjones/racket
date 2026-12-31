@@ -79,7 +79,7 @@
                    (start-rktio)
                    (remove-trying-fd! conn-prog)
                    (define conn (connect-progress-conn conn-prog))
-                   (when conn
+                   (when (and conn (not (rktio-error? conn)))
                      (rktio_connect_stop rktio conn))
                    (end-rktio))
                  ;; in uninterruptible mode, *not* rktio mode
