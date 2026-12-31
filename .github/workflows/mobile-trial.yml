@@ -1,0 +1,45 @@
+# Ours, not Racket's. A trial: does Racket build for iOS and Android, and run in Apple's Simulator and Android's emulator?
+# It starts on a push to this branch.
+name: Try on iOS and Android
+on:
+  push:
+    branches: [claude/project-thread-mz2gc0]
+    paths: ['.github/workflows/mobile-trial.yml', 'our-patches/mobile-trial/**']
+permissions:
+  contents: read
+concurrency:
+  group: mobile-trial
+  cancel-in-progress: true
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {sdk: iPhoneSimulator, kind: bytecode, flags: --enable-pb}
+          - {sdk: iPhoneSimulator, kind: machine-code, flags: ''}
+          - {sdk: iPhoneOS, kind: bytecode, flags: --enable-pb}
+    name: iOS ${{ matrix.sdk }} ${{ matrix.kind }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          mkdir racket/src/build && cd racket/src/build
+          ../configure --host=aarch64-apple-darwin --enable-ios=${{ matrix.sdk }} --enable-racket=auto --enable-libffi ${{ matrix.flags }} > conf.log 2>&1 || { tail -40 conf.log; exit 1; }
+          (time make -j3) > make.log 2>&1 || { tail -60 make.log; exit 1; }
+          make install > inst.log 2>&1 || { tail -60 inst.log; exit 1; }
+          tail -4 make.log
+      - name: What was made
+        run: |
+          ls -la racket racket/bin racket/lib | head -60
+          for f in racket/bin/racket racket/lib/libracketcs.a; do [ -e $f ] && file $f && (otool -l $f | grep -A4 LC_BUILD_VERSION | head -6); done; true
+      - name: Run in the Simulator
+        if: matrix.sdk == 'iPhoneSimulator'
+        timeout-minutes: 45
+        run: |
+          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
+          xcrun simctl boot $D; xcrun simctl bootstatus $D | tail -2
+          xcrun simctl list devices booted
+          our-patches/mobile-trial/run.sh "xcrun simctl spawn $D $PWD/racket/bin/racket" $PWD $PWD/pkgs/racket-test-core/tests/racket
