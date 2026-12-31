@@ -272,6 +272,17 @@
       (treelist-delete tl 0)))
   (test 64 treelist-length (treelist-insert tl2 0 0)))
 
+;; taking more than once, where the index continues into a subtree
+(for ([size (in-list '(100 1100 3000 40000))])
+  (define tl (list->treelist (range size)))
+  (for ([i (in-range size 0 (- (quotient size 20)))])
+    (define t1 (treelist-take tl i))
+    (test (range i) treelist->list t1)
+    (for ([j (in-range 0 i (quotient size 10))])
+      (define t2 (treelist-take t1 j))
+      (test (range j) treelist->list t2)
+      (test (append (range j) '(x)) treelist->list (treelist-add t2 'x)))))
+
 ;; ----------------------------------------
 
 (define small-mutable-treelist (make-mutable-treelist 4))
