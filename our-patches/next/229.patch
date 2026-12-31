@@ -1,0 +1,33 @@
+commit 13a146c2dd2b85d3786949b9228db6977b09140b
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Dec 31 13:42:03 2026 +0000
+
+    Windows: don't keep a processor busy while waiting to write to a socket
+    
+    `FD_CONNECT` was requested for any socket that waits to write. For one that
+    is connected, Windows reports it right away each time.
+    
+    Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_012SuTMmFNTGg9Ewpn1Ervfx
+
+diff --git a/racket/src/rktio/rktio_poll_set.c b/racket/src/rktio/rktio_poll_set.c
+index 8fb25263ae..81fb62901b 100644
+--- a/racket/src/rktio/rktio_poll_set.c
++++ b/racket/src/rktio/rktio_poll_set.c
+@@ -710,6 +710,16 @@ static void WSAEventSelect_plus_check(SOCKET s, WSAEVENT e, long mask)
+   fd_set rd[1], wr[1], ex[1];
+   struct timeval t = {0, 0};
+ 
++  if (mask & FD_CONNECT) {
++    /* For a socket that has connected, `FD_CONNECT` is reported right
++       away, and again each time, so waiting to write would be a busy
++       loop. */
++    struct sockaddr_storage peer;
++    int peer_len = sizeof(peer);
++    if (!getpeername(s, (struct sockaddr *)&peer, &peer_len))
++      mask -= FD_CONNECT;
++  }
++
+   WSAEventSelect(s, e, mask);
+   
+   /* double-check with select(), because WSAEventSelect only

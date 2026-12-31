@@ -1,0 +1,5 @@
+#hash((name . "handles stay open for every pipe on Windows")
+      (before . plain)
+      (tests . (("tests/issue-134.rkt")))
+      (timings . (("fixes/bench-windows-calls.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

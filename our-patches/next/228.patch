@@ -1,0 +1,41 @@
+commit 8a8378e25554a691525c8c5d72de277bb8df9173
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Dec 31 13:42:03 2026 +0000
+
+    Windows: a UDP client that is gone doesn't make a server's receive fail
+    
+    Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_012SuTMmFNTGg9Ewpn1Ervfx
+
+diff --git a/racket/src/rktio/rktio_network.c b/racket/src/rktio/rktio_network.c
+index d86c91ed32..eec8c04087 100644
+--- a/racket/src/rktio/rktio_network.c
++++ b/racket/src/rktio/rktio_network.c
+@@ -94,6 +94,10 @@ typedef int rktio_sockopt_len_t;
+ #define RKTIO_SOCKS(s) 0
+ 
+ typedef struct SOCKADDR_IN rktio_unspec_address;
++# ifndef SIO_UDP_CONNRESET
++#  define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
++# endif
++
+ # define REGISTER_SOCKET(s) winsock_remember(s)
+ # define UNREGISTER_SOCKET(s) winsock_forget(s)
+ 
+@@ -1876,6 +1880,16 @@ rktio_fd_t *rktio_udp_open(rktio_t *rktio, rktio_addrinfo_t *addr, int family)
+   if (s == INVALID_SOCKET)
+     return NULL;
+ 
++#ifdef RKTIO_SYSTEM_WINDOWS
++  {
++    /* When a packet is sent to a port that no one uses, don't make the
++       next receive fail; it may be for a packet from someone else */
++    BOOL report = FALSE;
++    DWORD got;
++    WSAIoctl(s, SIO_UDP_CONNRESET, &report, sizeof(report), NULL, 0, &got, NULL, NULL);
++  }
++#endif
++
+   return rktio_system_fd(rktio, s, RKTIO_OPEN_SOCKET | RKTIO_OPEN_UDP | RKTIO_OPEN_INIT);
+ }
+ 
