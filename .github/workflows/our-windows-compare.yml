@@ -1,0 +1,77 @@
+name: Our Windows patches, before and after
+
+# Builds Racket without our patches and with them, on one machine. Shows that each fault is there without them and gone
+# with them, and times both. The results are explained in our-patches/windows-pipes-and-sockets.md.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'racket/src/rktio/**'
+      - 'our-patches/tests/windows/faults.rkt'
+      - 'our-patches/tests/windows/bench.rkt'
+      - '.github/workflows/our-windows-compare.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: our-windows-compare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        vm: ['CS', 'BC']
+    env:
+      LIBS: -S ${{ github.workspace }}\patched\pkgs\unix-socket-lib -S ${{ github.workspace }}\patched\pkgs\named-pipe-lib
+      # racket/unix-socket as its author published it
+      ORIGINAL: -S ${{ github.workspace }}\original\pkgs\unix-socket-lib
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        path: patched
+    - uses: actions/checkout@v7
+      with:
+        # Racket 9.4 and our earlier patches, none of which touches this
+        ref: 610e6313f217022669de0c9307888a99ab282c5e
+        path: unpatched
+    - uses: actions/checkout@v7
+      with:
+        ref: 726a1c210bfc59b931341dcca75c3dc7c52ee0e7
+        path: original
+        sparse-checkout: pkgs/unix-socket-lib
+    - name: Build without our patches
+      shell: cmd
+      working-directory: unpatched
+      run: |
+        call racket\src\worksp\msvcprep.bat x86_amd64
+        nmake ${{ matrix.vm == 'CS' && 'cs-base RACKETCS_SUFFIX=' || 'bc-base RACKETBC_SUFFIX=' }}
+    - name: Build with our patches
+      shell: cmd
+      working-directory: patched
+      run: |
+        call racket\src\worksp\msvcprep.bat x86_amd64
+        nmake ${{ matrix.vm == 'CS' && 'cs-base RACKETCS_SUFFIX=' || 'bc-base RACKETBC_SUFFIX=' }}
+    - name: Without our patches every fault shows
+      id: before
+      shell: cmd
+      run: unpatched\racket\racket.exe %ORIGINAL% patched\our-patches\tests\windows\faults.rkt faulty
+    - name: With them none does
+      if: ${{ !cancelled() && steps.before.outcome != 'skipped' }}
+      shell: cmd
+      run: patched\racket\racket.exe %LIBS% patched\our-patches\tests\windows\faults.rkt corrected
+    - name: Times, without and with, twice
+      if: ${{ !cancelled() && steps.before.outcome != 'skipped' }}
+      timeout-minutes: 20
+      shell: cmd
+      run: |
+        for %%i in (1 2) do (
+          echo == without our patches, run %%i
+          unpatched\racket\racket.exe patched\our-patches\tests\windows\bench.rkt
+          echo == with our patches, run %%i
+          patched\racket\racket.exe %LIBS% patched\our-patches\tests\windows\bench.rkt
+        )
