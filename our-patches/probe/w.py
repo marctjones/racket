@@ -1,52 +1,60 @@
-import socket, select, ctypes, time, sys
+# issue 48: which ways to replace a file leave a moment without it, and which fail while others look at it or have it open?
+import ctypes, os, subprocess, sys, tempfile, time
 from ctypes import wintypes as W
-ws=ctypes.WinDLL('ws2_32',use_last_error=True); k=ctypes.WinDLL('kernel32')
-class NE(ctypes.Structure): _fields_=[('l',ctypes.c_long),('c',ctypes.c_int*10)]
-ws.WSAEventSelect.argtypes=[ctypes.c_size_t,ctypes.c_void_p,ctypes.c_long]; ws.WSACreateEvent.restype=ctypes.c_void_p; k.WaitForSingleObject.argtypes=[ctypes.c_void_p,ctypes.c_uint32]; k.ResetEvent.argtypes=[ctypes.c_void_p]; ws.WSAEnumNetworkEvents.argtypes=[ctypes.c_size_t,ctypes.c_void_p,ctypes.c_void_p]
-FD_WRITE=2; FD_CONNECT=16; FD_CLOSE=32
-def pair():
-    l=socket.socket(); l.bind(('127.0.0.1',0)); l.listen(1); c=socket.create_connection(l.getsockname()); s,_=l.accept(); l.close(); c.setblocking(False); return c,s
-def wr(c): return bool(select.select([],[c],[],0)[1])
-for size in (1,100,4096,65536,1000000):
-    c,s=pair(); n=0; b=b'x'*size
-    try:
-        while True: n+=c.send(b)
-    except BlockingIOError: pass
-    m=0
-    try:
-        while True: m+=c.send(b'x')
-    except BlockingIOError: pass
-    time.sleep(.2); r=[wr(c)]
-    e=ws.WSACreateEvent(); out=[]
-    for mask in (FD_WRITE,FD_WRITE|FD_CLOSE,FD_WRITE|FD_CONNECT,FD_CONNECT,FD_WRITE|FD_CONNECT|FD_CLOSE):
-        for again in range(3):
-            k.ResetEvent(e); ws.WSAEventSelect(c.fileno(),e,mask); w=k.WaitForSingleObject(e,100); x=NE(); ws.WSAEnumNetworkEvents(c.fileno(),None,ctypes.byref(x)); out.append((mask,'signal' if w==0 else 'quiet',x.l)); ws.WSAEventSelect(c.fileno(),None,0)
-            c.setblocking(False)
-            try: c.send(b'x'); out.append('SENT')
-            except BlockingIOError: pass
-    # does a wait end when the reader reads?
-    k.ResetEvent(e); ws.WSAEventSelect(c.fileno(),e,FD_WRITE|FD_CLOSE); w0=k.WaitForSingleObject(e,0); s.settimeout(1); got=0
-    t=time.time()
-    try:
-        while time.time()-t<1: got+=len(s.recv(1<<20))
-    except socket.timeout: pass
-    w1=k.WaitForSingleObject(e,1000)
-    print(size,'sent',n,'+',m,'then select says writable',r,out,'before read',w0,'after reading',got,w1); c.close(); s.close()
-print('--- as Racket does it: no WSAEnumNetworkEvents, a new event each time')
-def rounds(c,mask,n=6):
-    r=''
-    for _ in range(n):
-        e=ws.WSACreateEvent(); ws.WSAEventSelect(c.fileno(),e,mask); w=k.WaitForSingleObject(e,50); ws.WSAEventSelect(c.fileno(),None,0); ws.WSACloseEvent(ctypes.c_void_p(e)); c.setblocking(False); r+='S' if w==0 else '.'
-    return r
-for mask in (50,34,16,2,32):
-    c,s=pair()
-    try:
-        while True: c.send(b'x'*4096)
-    except BlockingIOError: pass
-    time.sleep(.2); a=rounds(c,mask); b=rounds(c,34)
-    # and it must still end when the reader reads
-    e=ws.WSACreateEvent(); ws.WSAEventSelect(c.fileno(),e,34); w0=k.WaitForSingleObject(e,100); s.settimeout(.5); g=0
-    try:
-        while True: g+=len(s.recv(1<<20))
-    except socket.timeout: pass
-    print('mask',mask,a,'then mask 34',b,'| before reading',w0,'after',k.WaitForSingleObject(e,500)); c.close(); s.close()
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.CreateFileW.restype = W.HANDLE
+k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, W.LPVOID, W.DWORD, W.DWORD, W.HANDLE]
+k.CloseHandle.argtypes = [W.HANDLE]
+k.MoveFileExW.argtypes = [W.LPCWSTR, W.LPCWSTR, W.DWORD]
+k.SetFileInformationByHandle.argtypes = [W.HANDLE, ctypes.c_int, W.LPVOID, W.DWORD]
+k.GetFileAttributesW.restype = W.DWORD
+BAD = W.HANDLE(-1).value
+def opn(p, access=0, share=7): return k.CreateFileW(p, access, share, None, 3, 0x02000000, None)
+def watch(p, how, stop):
+    n = miss = 0; errs = {}
+    while not os.path.exists(stop):
+        for _ in range(200):
+            n += 1
+            if how == "attributes": ok = k.GetFileAttributesW(p) != 0xFFFFFFFF
+            else:
+                h = opn(p, 0x80000000 if how == "read" else 0); ok = h != BAD
+                e = ctypes.get_last_error()
+                if ok: k.CloseHandle(h)
+            if not ok:
+                e = ctypes.get_last_error(); miss += e in (2, 3); errs[e] = errs.get(e, 0) + 1
+    print("looked", n, "missing", miss, "errors", errs)
+def move(a, b):
+    if k.MoveFileExW(a, b, 3): return 0
+    return ctypes.get_last_error()
+def posix(a, b):
+    h = opn(a, 0x00110000)
+    if h == BAD: return ("open", ctypes.get_last_error())
+    name = b.encode("utf-16-le")
+    class I(ctypes.Structure): _fields_ = [("flags", W.DWORD), ("root", W.HANDLE), ("len", W.DWORD), ("name", ctypes.c_byte * (len(name) + 2))]
+    i = I(); i.flags = 3; i.len = len(name); ctypes.memmove(i.name, name, len(name))
+    r = k.SetFileInformationByHandle(h, 22, ctypes.byref(i), ctypes.sizeof(i)); e = ctypes.get_last_error()
+    k.CloseHandle(h); return 0 if r else e
+def retry(a, b):
+    for t in range(20):
+        e = move(a, b)
+        if not e: return 0
+        time.sleep(0.001)
+    return e
+if len(sys.argv) > 1: watch(*sys.argv[1:]); sys.exit()
+d = tempfile.mkdtemp()
+for name, f in (("MoveFileEx", move), ("MoveFileEx, tried 20 times", retry), ("posix rename", posix)):
+    for how in ("attributes", "open", "read"):
+        p = os.path.join(d, "f"); open(p, "w").write("0")
+        stop = os.path.join(d, "stop")
+        w = subprocess.Popen([sys.executable, __file__, p, how, stop], stdout=subprocess.PIPE, text=True)
+        time.sleep(0.5); bad = {}; t0 = time.time()
+        for i in range(1000):
+            q = os.path.join(d, "t"); open(q, "w").write(str(i))
+            e = f(q, p)
+            if e: bad[e] = bad.get(e, 0) + 1
+        t = time.time() - t0; open(stop, "w").close(); out = w.communicate()[0].strip(); os.remove(stop)
+        print(f"{name}; watcher uses {how}: failures of 1000 {bad}, {t:.2f} s; watcher {out}", flush=True)
+    p = os.path.join(d, "g"); open(p, "w").write("0"); h = opn(p, 0x80000000); q = os.path.join(d, "t"); open(q, "w").write("1")
+    print(f"{name}; file held open by a reader that shares: {f(q, p)}")
+    k.CloseHandle(h); open(p, "w").write("0"); open(q, "w").write("1"); h = opn(p, 0x80000000, 3)
+    print(f"{name}; held open without sharing delete: {f(q, p)}"); k.CloseHandle(h)
