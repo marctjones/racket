@@ -1895,8 +1895,10 @@
                                prop-put-long
                                #f)
                            count 
+                           ;; only the new value is a named argument,
+                           ;; not an index that comes before it
                            (if (= inv-kind INVOKE_PROPERTYPUT)
-                               count
+                               (min count 1)
                                0))
           (ctype-sizeof _DISPPARAMS))
   (values count
