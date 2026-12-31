@@ -711,3 +711,26 @@
                                                                675109520 2167642600))))
 (check-not-exn (λ () (test-seed-by-vector string? '#(1406683016 984745282 2427635517 3466950283
                                                                 3024258523 1696545797))))
+
+;; struct/dc: the clauses can be in any order, but all fields need one
+(let ()
+  (struct p (a b) #:transparent)
+  (struct sub p (c) #:transparent)
+  (struct auto (a [b #:auto]) #:transparent)
+  (define (none ctc) (contract-random-generate ctc 5 (λ (x) 'none)))
+  (check-not-exn (λ () (test-contract-generation (struct/dc p [b string?] [a integer?]))))
+  (check-not-exn (λ () (test-contract-generation
+                        (struct/dc sub [c boolean?] [(b #:parent p) string?] [(a #:parent p) integer?]))))
+  (check-equal? (none (struct/dc p [a integer?])) 'none)
+  (check-equal? (none (struct/dc auto [a integer?] [b any/c])) 'none)
+  ;; the only source for a value is the argument
+  (struct opaque ())
+  (define X (flat-named-contract 'X (λ (x) (opaque? x))))
+  (check-pred opaque? ((test-contract-generation (-> (struct/c p X X) X)) (p (opaque) (opaque))))
+  (check-pred opaque? ((test-contract-generation (-> #:x X X)) #:x (opaque)))
+  (check-equal? (none (->* () (#:x X) X)) 'none))
+
+(check-pred integer? ((test-contract-generation (-> #:x integer? integer?)) #:x 1))
+(let ([f (test-contract-generation (->* (integer? #:x integer?) (#:y string?) string?))])
+  (check-pred string? (f 1 #:x 1))
+  (check-pred string? (f 1 #:x 1 #:y "")))

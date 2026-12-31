@@ -720,15 +720,16 @@
 (define-struct base-struct/dc (subcontracts constructor pred struct-name here name-info struct/c?))
 
 (define (struct/dc-exercise stct)
+  (define indeps (filter indep? (base-struct/dc-subcontracts stct)))
   (λ (fuel)
     (define env (contract-random-generate-get-current-environment))
     (values
-     (λ (val) 
-       ;; need to extract the fields and do it in 
-       ;; the right order to figure out the contracts
-       ;; and then throw them into the environment
-       (void))
-     (map indep-ctc (filter indep? (base-struct/dc-subcontracts stct))))))
+     (λ (val)
+       (for ([subcontract (in-list indeps)])
+         (contract-random-generate-stash env
+                                         (indep-ctc subcontract)
+                                         ((subcontract-ref subcontract) val))))
+     (map indep-ctc indeps))))
 
 (define-struct (struct/dc base-struct/dc) ()
   #:property prop:chaperone-contract
@@ -1147,6 +1148,34 @@
                                   "found cyclic dependencies"
                                   stx))))
 
+;; build-constructor-in-clause-order : identifier struct-info (listof clause) -> syntax
+;; an expression for a function that takes one value for each clause, in the
+;; order of `clauses`, and makes a struct, or for #f if that's not possible
+(define-for-syntax (build-constructor-in-clause-order struct-id info clauses)
+  (define constructor (list-ref info 1))
+  (define selectors (reverse (list-ref info 3)))
+  (define clause-sels
+    (for/list ([clause (in-list clauses)]
+               #:when (d/i-clause? clause))
+      (d/i-clause-sel-id clause)))
+  (define vars (generate-temporaries clause-sels))
+  (define struct-info-val (syntax-local-value struct-id))
+  (define args
+    (for/list ([selector (in-list selectors)])
+      (and selector
+           (for/or ([clause-sel (in-list clause-sels)]
+                    [var (in-list vars)])
+             (and (free-identifier=? selector clause-sel)
+                  var)))))
+  (cond
+    [(and constructor
+          (= (length selectors) (length clause-sels))
+          (andmap values args)
+          (not (and (struct-auto-info? struct-info-val)
+                    (pair? (car (struct-auto-info-lists struct-info-val))))))
+     #`(λ #,vars (#,constructor #,@args))]
+    [else #'#f]))
+
 (define-for-syntax (do-struct/dc struct/c? stx)
   (define-values (info struct-id clauses) (parse-struct/dc stx))
   (define sorted-clauses (top-sort/clauses stx clauses))
@@ -1286,7 +1315,7 @@
   
   (syntax-property
    #`(build-struct/dc (list #,@structs)
-                      #,(list-ref info 1)
+                      #,(build-constructor-in-clause-order struct-id info sorted-clauses)
                       #,(list-ref info 2)
                       '#,struct-id
                       (quote-module-name)

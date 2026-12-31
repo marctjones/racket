@@ -1511,6 +1511,12 @@ plus1 arg list construction: build-plus-one-arity-function/real
      ;; only handle the case with no optional args and no rest args
      (define dom-ctcs (base->-doms ctc))
      (define doms-l (length dom-ctcs))
+     (define kwd-infos (base->-kwd-infos ctc))
+     (define all-kwds (map kwd-info-kwd kwd-infos))
+     (define mandatory-kwds
+       (for/list ([kwd-info (in-list kwd-infos)]
+                  #:when (kwd-info-mandatory? kwd-info))
+         (kwd-info-kwd kwd-info)))
      (λ (fuel)
        (define dom-exers '())
        (define addl-available dom-ctcs)
@@ -1519,6 +1525,14 @@ plus1 arg list construction: build-plus-one-arity-function/real
          (set! dom-exers (cons exer dom-exers))
          (set! addl-available (append ctcs addl-available)))
        (set! dom-exers (reverse dom-exers))
+       (define kwd->ctc+exer
+         (for/hasheq ([kwd-info (in-list kwd-infos)])
+           (define c (kwd-info-ctc kwd-info))
+           (define-values (exer ctcs) ((contract-struct-exercise c) fuel))
+           ;; the values of an optional keyword argument may not be there
+           (when (kwd-info-mandatory? kwd-info)
+             (set! addl-available (cons c (append ctcs addl-available))))
+           (values (kwd-info-kwd kwd-info) (cons c exer))))
        (define rngs-gens 
          (if (base->-rngs ctc)
              (with-definitely-available-contracts
@@ -1531,24 +1545,35 @@ plus1 arg list construction: build-plus-one-arity-function/real
          [(for/and ([rng-gen (in-list rngs-gens)])
             rng-gen)
           (define env (contract-random-generate-get-current-environment))
+          (define (call kwds kwd-args args)
+            ; stash the arguments for use by other generators
+            (for ([ctc (in-list dom-ctcs)]
+                  [arg (in-list args)])
+              (contract-random-generate-stash env ctc arg))
+            (for ([kwd (in-list kwds)]
+                  [arg (in-list kwd-args)])
+              (contract-random-generate-stash env (car (hash-ref kwd->ctc+exer kwd)) arg))
+            ; exercise the arguments
+            (for ([arg (in-list args)]
+                  [dom-exer (in-list dom-exers)])
+              (dom-exer arg))
+            (for ([kwd (in-list kwds)]
+                  [arg (in-list kwd-args)])
+              ((cdr (hash-ref kwd->ctc+exer kwd)) arg))
+            ; compute the results 
+            (define results
+              (for/list ([rng-gen (in-list rngs-gens)])
+                (rng-gen)))
+            ; return the results
+            (apply values results))
           (λ ()
-            (procedure-reduce-arity
-             (λ args
-               ; stash the arguments for use by other generators
-               (for ([ctc (in-list dom-ctcs)]
-                     [arg (in-list args)])
-                 (contract-random-generate-stash env ctc arg))
-               ; exercise the arguments
-               (for ([arg (in-list args)]
-                     [dom-exer (in-list dom-exers)])
-                 (dom-exer arg))
-               ; compute the results 
-               (define results
-                 (for/list ([rng-gen (in-list rngs-gens)])
-                   (rng-gen)))
-               ; return the results
-               (apply values results))
-             doms-l))]
+            (if (null? kwd-infos)
+                (procedure-reduce-arity (λ args (call '() '() args)) doms-l)
+                (procedure-reduce-keyword-arity
+                 (make-keyword-procedure (λ (kwds kwd-args . args) (call kwds kwd-args args)))
+                 doms-l
+                 mandatory-kwds
+                 all-kwds)))]
          [else #f]))]
     [else (λ (fuel) #f)]))
 
