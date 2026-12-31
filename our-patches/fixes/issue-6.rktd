@@ -1,0 +1,5 @@
+#hash((name . "a named pipe opened for both directions hangs")
+      (before . plain)
+      (tests . (("tests/windows/faults.rkt" "6")))
+      (timings . (("tests/windows/bench.rkt" "files")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

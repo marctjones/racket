@@ -1,0 +1,23 @@
+#lang racket/base
+;; Measures what the patch for issue 111 changed: connecting with host name verification. For before-after.rkt.
+(require "../tests/tls.rkt" openssl)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define ctx (ssl-make-client-context 'auto))
+(ssl-load-verify-source! ctx cert-file)
+(ssl-set-verify! ctx #t)
+(ssl-set-verify-hostname! ctx #t)
+(define plain (ssl-make-client-context 'auto))
+(define (go ctx)
+  (define-values (i o si so) (connect ctx "good.example"))
+  (close-output-port o) (close-input-port i) (close-output-port so) (close-input-port si))
+(measure "connect, name verified" 100 (go ctx))
+(measure "connect, name not verified" 100 (go plain))
+(cleanup)
