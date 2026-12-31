@@ -33,7 +33,7 @@
 (define many (chunks 5000 100))
 (define large (chunks 4 1000000))
 (define plain (bytes-append #"HTTP/1.1 200 OK\r\nContent-Length: 4000000\r\n\r\n" (make-bytes 4000000 97)))
-(measure "10 chunks of 100 bytes" 500 (get small))
+(measure "10 chunks of 100 bytes" 200 (get small))
 (measure "5,000 chunks of 100 bytes" 20 (get many))
 (measure "4 chunks of 1 MB" 20 (get large))
 (measure "4 MB with a Content-Length" 20 (get plain))
