@@ -1701,9 +1701,15 @@
   (make-ctype _pointer
               (lambda (v)
                 (define base-vt (to-vt base))
-                (define dims (if (equal? given-dims '(?))
-                                 (list (vector-length v))
-                                 given-dims))
+                ;; for `?`, use the size of the vector, or of the first
+                ;; vector at that level
+                (define dims (let loop ([dims given-dims] [v v])
+                               (cond
+                                 [(null? dims) null]
+                                 [else
+                                  (define len (if (vector? v) (vector-length v) 0))
+                                  (cons (if (eq? (car dims) '?) len (car dims))
+                                        (loop (cdr dims) (and (positive? len) (vector-ref v 0))))])))
                 (define sa (SafeArrayCreate base-vt
                                             (length dims)
                                             (for/list ([d (in-list dims)])
@@ -1795,12 +1801,10 @@
     (_box/permanent (to-ctype (cadr type) #t #:mode '(in out)))]
    [(eq? 'array (car type))
     (define-values (dims base)
-      (let loop ([t type] [?-ok? #t])
+      (let loop ([t type])
         (cond
-         [(and (pair? t) (eq? 'array (car t)) (or ?-ok? (number? (cadr t))))
-          (define-values (d b) (if (number? (cadr t))
-                                   (loop (caddr t) #f)
-                                   (values null (cadr t))))
+         [(and (pair? t) (eq? 'array (car t)))
+          (define-values (d b) (loop (caddr t)))
           (values (cons (cadr t) d) b)]
          [else
           (values null t)])))
