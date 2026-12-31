@@ -34,4 +34,6 @@
 (check-equal "Content-Length" (with-length 3 #"abc") #"abc")
 (check "fewer bytes than Content-Length" (early? (with-length 10 #"abc")))
 (check-equal "no length at all" (get #"HTTP/1.0 200 OK\r\n\r\nabc") #"abc")
+(check-equal "304 with a length and no body" (get #"HTTP/1.1 304 Not Modified\r\nContent-Length: 10\r\n\r\n") #"")
+(check-equal "204 with a length and no body" (get #"HTTP/1.1 204 No Content\r\nContent-Length: 10\r\n\r\n") #"")
 (finish)

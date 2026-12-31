@@ -18,12 +18,14 @@ A body shorter than its `Content-Length` was accepted too. Besides that, a serve
 Chunks are copied through one buffer of 4,096 bytes. An early end raises `exn:fail:network` with "Connection ended early", which the library already used for a header that is cut off. A size must be hexadecimal digits, and an extension after `;` is ignored.
 A body with a `Content-Length` must have that many bytes. A response with neither ends where the connection ends, as before.
 
+A `304 Not Modified`, a `204 No Content` and a 1xx response have no body, but they may state a length. For these, an early end is not an error. The first version of this patch got that wrong, and the independent check found it.
+
 ## Tests, before and after
 
 | Test | Without | With |
 |---|---|---|
-| `our-patches/tests/issue-27.rkt` | 6 of 10 checks fail | all 10 pass |
-| `http-client.rkt` in Racket's suite (`net-test`), 9 new cases | 6 fail | pass |
+| `our-patches/tests/issue-27.rkt` | 6 of 12 checks fail | all 12 pass |
+| `http-client.rkt` in Racket's suite (`net-test`), 11 new cases | 6 fail | pass |
 
 The patch branch was also built by itself, and the first test passes there too.
 
@@ -46,6 +48,8 @@ Many small chunks are 7% faster, since no byte string is allocated for each. Chu
 - **Be strict for chunks, not for `Content-Length`.** Some servers send a wrong length. Browsers and curl treat a short body as an error, so I went with strict. To leave it out, take the change to `copy-bytes` out of the patch.
 - **A larger buffer** would win back the 6% for large chunks and cost memory for each response.
 - **Tradeoff:** programs that worked with servers that close early now get an exception while they read the body.
+
+- On a connection that stays open, a 304 with a length still waits for bytes that never come. That was so before the patch.
 
 ## Not tested
 
