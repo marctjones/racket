@@ -5,7 +5,8 @@
 #
 # Run it in a clean checkout of any branch that has this script. <racket> is a Racket of the version that
 # this is, which makes the generated files again. Branches are taken from the remote `origin`. A
-# conflict in a generated file is settled by making it again; at any other the script stops.
+# conflict in a generated file is settled by making it again, and where two patches add tests at the same
+# place of a file of Racket's suite, both stay. At any other conflict the script stops.
 # Nothing is pushed:  git push --force-with-lease origin all-patches
 set -eu
 RACKET=$1; shift
@@ -14,6 +15,10 @@ cd "$(git rev-parse --show-toplevel)"
 git fetch origin '+refs/heads/*:refs/remotes/origin/*'
 patches=$(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/patch/')
 others=; for b in "$@"; do others="$others origin/$b"; done
+
+attributes=$(git rev-parse --git-path info/attributes); mkdir -p "$(dirname "$attributes")"
+rule='pkgs/racket-test-core/tests/racket/*.rktl merge=union'
+grep -qxF "$rule" "$attributes" 2>/dev/null || echo "$rule" >> "$attributes"
 
 git checkout -B all-patches origin/main
 generated=racket/src/cs/schemified
