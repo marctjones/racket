@@ -2,23 +2,52 @@
 
 The branch `main` starts at Racket 9.4 (`v9.4`). It holds patches that we keep for ourselves. `master` is a plain copy of Racket's own `master`.
 
+## Branches
+
+| Branch | What it holds |
+|---|---|
+| `patch/<issue>-<name>` | One fix by itself. It starts at plain Racket 9.4 (commit 4b7b4b26), or at `main` when it changes a patch that is only ours. The first commit has the fix and its test, in Racket's own test suite where there is a place for it; a second one has generated files. |
+| `patch-notes` | This folder: tests that run on any build, write-ups and scripts. |
+| `all-patches` | `main`, the notes and all patches, merged. `all-patches.sh` makes it anew after any change, so nobody works on it. This is the one to build and measure against plain 9.4. |
+| `main` | Racket 9.4 with the patches that are only ours. |
+
+To review a patch: `git diff 4b7b4b26...origin/patch/<issue>-<name>`. There are no pull requests here. Should Marc want to send
+one to Racket's developers, he says so, and that patch is first moved onto Racket's current source: `git rebase --onto <their branch> 4b7b4b26`,
+without the commit of generated files, which are made again there.
+
 ## Patches
 
-They come from work on Racket for iOS and Android.
+`fixes/issue-<number>.md` explains each fix: the problem, the patch, tests and timings before and after, and the alternatives.
+
+The first three come from work on Racket for iOS and Android.
 
 | Files | What it does | How to turn it on |
 |---|---|---|
 | `racket/src/ChezScheme/s/{strip,pbchunk}.ss` | `strip-fasl-file` and pbchunk handle compiled code that refers to external values, and record types left out of it (that part is a fix, and always on). pbchunk can convert a range of the code only, to find a fault by halves. | `PBCHUNK_EXTERNALS=<n>`, `PBCHUNK_FROM`, `PBCHUNK_TO` |
-| `racket/collects/ffi/unsafe/private/ffi-lib.rkt` | `ffi-lib` loads another file in a library's place, and looks for a missing absolute path by its base name. The lookup by base name in Racket's library folders is always on. | `PLT_FFI_LIB_REDIRECT="name=path;folder"` |
-| `racket/collects/net/no-code-download.rkt` and its users | The package manager, git checkouts and PLaneT refuse to download code. | `code-download-disabled` as `#t` in `config.rktd` |
+| `racket/collects/ffi/unsafe/private/ffi-lib.rkt` | `ffi-lib` loads another file in a library's place, and looks for a missing absolute path by its base name in Racket's library folders and the folders listed. The logic is in `ffi-lib-redirect.rkt` next to it. | `PLT_FFI_LIB_REDIRECT="name=path;folder"`; the lookup by base name needs at least one folder |
+| `racket/collects/net/no-code-download.rkt` and its users | The package manager, git checkouts and PLaneT refuse to download code. | `code-download-disabled` as `#t` in `config.rktd`; a `config.rktd` that can't be read refuses too |
+| `racket/src/ChezScheme/s/compile.ss` | A fix, always on: a function's flags are written as one byte. Without it a build with checks (`racket/src/configure --enable-check`) stops. | |
+| `racket/src/io/port/{bytes,string}-input.rkt` | A fix, always on: `peek-string`, `read-bytes`, `peek-bytes` and their `!` forms raise an error for a special value from a port, and no longer return a procedure. `peek-bytes!` with a start position writes to the right place. | |
 
-`our-patches/tests/run.sh` tests them after a build.
+`our-patches/tests/run.sh` tests them after a build, and `our-patches/tests/pbchunk.sh` tests pbchunk from start to finish (it builds a
+Chez Scheme for portable bytecode first, about a minute).
+
+## More tests
+
+- `our-patches/tests/random.rkt` compares lists, hash tables, numbers, the compiler, fasl, JSON, UTF-8, regular expressions, sets, ports, files and more
+  with simple models, on random values. A failure prints the seed that repeats it.
+- `our-patches/suite/run-suite.rkt` runs Racket's own suite, one result for each file. `compare.rkt` shows where two systems differ.
+  A push of `all-patches` runs both on Linux, macOS and Windows (`.github/workflows/our-suite.yml`). Run it without `PLTADDONDIR`, which
+  file.rktl does not expect.
+- `our-patches/suite/coverage.rkt` measures which lines of the libraries the suite runs. On 2026-12-31, on Linux x86_64, it was 77.4% of 73,073 lines.
+  It doesn't see macros while they run, or what is compiled into the runtime (expander, io, thread, Chez Scheme).
 
 ## Rules
 
 - Nothing here is submitted to Racket's developers unless Marc asks for it, and nobody proposes it to him.
 - Describe a fault in words. No links to Racket's issues or pull requests in commit messages: GitHub shows such links on their pages.
 - Known faults get an issue in this repository, those with security consequences too (Marc, 2026-12-31). It is public, so nothing from private repositories goes in.
+- No pull requests, here or to Racket, unless Marc asks for one (2026-12-31).
 - One patch is one commit, with a test, so that each can be taken alone and carried to the next Racket.
 
 ## Building
