@@ -38147,7 +38147,7 @@
                          (if (vector? fd_0)
                            (begin
                              (end-rktio)
-                             (unsafe-uninterruptible-custodian-lock-acquire)
+                             (unsafe-uninterruptible-custodian-lock-release)
                              (raise-network-error
                               who3_0
                               fd_0
