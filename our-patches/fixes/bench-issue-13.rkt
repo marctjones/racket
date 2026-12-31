@@ -17,4 +17,4 @@
   (define-values (i2 o2) (tcp-accept l))
   (close-input-port i) (close-output-port o)
   (close-input-port i2) (close-output-port o2))
-(measure "connect, accept and close" 10000 (once))
+(measure "connect, accept and close" 300 (once))

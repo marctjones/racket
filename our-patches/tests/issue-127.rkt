@@ -25,7 +25,7 @@
   (define r (raised (lambda () (parameterize ([current-output-port (open-output-nowhere)])
                                  (unpack plt target void (lambda () target))))))
   (define outside (for/list ([f (in-directory (build-path dir "a"))]
-                             #:unless (regexp-match? #rx"a/b" (path->string (find-relative f)))) f))
+                             #:unless (regexp-match? #rx"^a[/\\]b" (path->string (find-relative f)))) f))
   (check (format "~a: refused" what) (string? r))
   (check (format "~a: nothing outside" what) (null? outside))
   r)
