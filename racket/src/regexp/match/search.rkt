@@ -5,7 +5,8 @@
          "interp.rkt"
          "../analyze/must-string.rkt")
 
-(provide search-match)
+(provide search-match
+         string-has-must-string?)
 
 ;; ------------------------------------------------------------
 ;; The driver iterates through the input (unless the pattern is
@@ -87,6 +88,70 @@
           (define e (car l))
           (and (rng-in? e (bytes-ref in i))
                (loop (add1 i) (cdr l)))])))]))
+
+;; The same check on the UTF-8 encoding of a character string, without
+;; making the encoding
+(define (string-has-must-string? must-string in start end)
+  (define (matches? e b)
+    (if (bytes? e) (rng-in? e b) (eq? e b)))
+  ;; Does the rest of the must string match from byte `k` of character `i`?
+  ;; `m` is an index into a byte string or the rest of a list
+  (define (match-at? m i k)
+    (cond
+     [(if (bytes? must-string)
+          (= m (bytes-length must-string))
+          (null? m))
+      #t]
+     [(= i end) #f]
+     [else
+      (define c (char->integer (string-ref in i)))
+      (and (matches? (if (bytes? must-string) (bytes-ref must-string m) (car m))
+                     (utf-8-byte c k))
+           (let ([m (if (bytes? must-string) (add1 m) (cdr m))]
+                 [k (add1 k)])
+             (if (= k (utf-8-size c))
+                 (match-at? m (add1 i) 0)
+                 (match-at? m i k))))]))
+  (cond
+   [(not must-string) #t]
+   [else
+    (define m (if (bytes? must-string) 0 must-string))
+    (define e (if (bytes? must-string)
+                  (and (positive? (bytes-length must-string))
+                       (bytes-ref must-string 0))
+                  (and (pair? must-string)
+                       (car must-string))))
+    (or (not e)
+        (let loop ([i start])
+          (cond
+           [(= i end) #f]
+           [else
+            (define c (char->integer (string-ref in i)))
+            (cond
+             [(c . < . 128)
+              (or (and (matches? e c)
+                       (match-at? m i 0))
+                  (loop (add1 i)))]
+             [else
+              (or (for/or ([k (in-range (utf-8-size c))])
+                    (match-at? m i k))
+                  (loop (add1 i)))])])))]))
+
+(define (utf-8-size c)
+  (cond
+   [(c . < . #x80) 1]
+   [(c . < . #x800) 2]
+   [(c . < . #x10000) 3]
+   [else 4]))
+
+;; Byte `k` of the encoding of `c`
+(define (utf-8-byte c k)
+  (define size (utf-8-size c))
+  (define bits (arithmetic-shift c (* -6 (- size k 1))))
+  (cond
+   [(= size 1) c]
+   [(= k 0) (bitwise-ior bits (case size [(2) #xC0] [(3) #xE0] [else #xF0]))]
+   [else (bitwise-ior #x80 (bitwise-and bits #x3F))]))
 
 ;; ------------------------------------------------------------------
 ;; Checking for a startup byte can speed up a match failure by
