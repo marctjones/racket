@@ -1,5 +1,6 @@
 patch/1-treelist-drop
 patch/3-socket-ports
+patch/4-fd-wakeup
 patch/6-two-way-pipes
 patch/8-string-hash
 patch/12-borrowed-handles
