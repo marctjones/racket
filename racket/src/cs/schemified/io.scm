@@ -20386,6 +20386,22 @@
 (define output-port/max-max-length
   (lambda (o_0 max-length_0)
     (if max-length_0 (max-output-port-max-length o_0) #f)))
+(define cluster-end
+  (lambda (str_0 i_0)
+    (let ((end_0 (+ i_0 (string-grapheme-span str_0 i_0))))
+      (letrec*
+       ((loop_0
+         (|#%name|
+          loop
+          (lambda (j_0)
+            (if (>= j_0 end_0)
+              end_0
+              (if (let ((c_0 (string-ref str_0 j_0)))
+                    (let ((or-part_0 (char=? c_0 '#\x22)))
+                      (if or-part_0 or-part_0 (char=? c_0 '#\x5c))))
+                j_0
+                (loop_0 (add1 j_0))))))))
+       (loop_0 (add1 i_0))))))
 (define print-string
   (lambda (str_0 o_0 max-length_0)
     (let ((max-length_1 (write-bytes/max #vu8(34) o_0 max-length_0)))
@@ -20461,7 +20477,7 @@
                           (if (char-graphic? c_0)
                             (loop_0
                              start-i_0
-                             (+ i_0 (string-grapheme-span str_0 i_0))
+                             (cluster-end str_0 i_0)
                              max-length_2)
                             (if (char-blank? c_0)
                               (loop_0 start-i_0 (add1 i_0) max-length_2)
