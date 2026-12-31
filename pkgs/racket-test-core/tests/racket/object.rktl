@@ -2596,6 +2596,17 @@
       (define/override (m2 arg) (super m2 (+ arg 2)))))
   (test (list 12) (send (new cy%) m2 10)))
 
+;; local member names in an interface
+(let ()
+  (define-local-member-name m2 m3)
+  (define i<%>
+    (interface ()
+      m3
+      [m2 (->m integer? list?) #:public (lambda (arg) (list (m3 arg) (send this m3 arg)))]))
+  (define o (new (class* object% (i<%>) (super-new) (define/public (m3 arg) (add1 arg)))))
+  (test '(2 2) (lambda () (send o m2 1)))
+  (err/rt-test (send o m2 'x) exn:fail:contract:blame?))
+
 (let ()
   (define i1<%>
     (interface ()

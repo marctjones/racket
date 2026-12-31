@@ -397,9 +397,11 @@
           "misuse of method (not in application)" 
           stx)])))))
 
-(define (make-interface-method-map set!-stx the-finder the-obj
+(define (make-interface-method-map set!-stx the-binder the-finder the-obj
                                    find-method-who-stx method-stx)
-  (make-set!-transformer
+  (mk-set!-trans
+   the-binder
+   method-stx
    (lambda (stx)
      (class-syntax-protect
       (syntax-case stx ()
@@ -415,7 +417,9 @@
                 [method-obj-stx (find the-finder the-obj stx)])
            (make-method-call-to-possibly-wrapped-object
             stx #f flat-args-stx (not proper?)
-            #''id #`(#,find-method-who-stx 'interface #,method-obj-stx 'id) method-obj-stx))]
+            (list #'quasiquote method-stx)
+            #`(#,find-method-who-stx 'interface #,method-obj-stx (quasiquote #,method-stx))
+            method-obj-stx))]
         [id
          (identifier? (syntax id))
          (raise-syntax-error

@@ -3024,15 +3024,17 @@ An example
          (let ([the-obj (datum->syntax (quote-syntax here) (gensym 'self))]
                [the-finder (datum->syntax #f (gensym 'find-self))])
            (with-syntax ([name (datum->syntax #f name #f)]
+                         [(var-id ...) vars]
                          [(var ...) (map localize vars)]
-                         [((v c) ...) (filter (λ (p) (cadr p)) (map list vars ctcs))]
-                         [((v/def def override?) ...) (filter (λ (p) (cadr p)) (map list vars defaults override?s))])
+                         [((v c) ...) (filter (λ (p) (cadr p)) (map list (map localize vars) ctcs))]
+                         [((v/def-id v/def def override?) ...)
+                          (filter (λ (p) (caddr p)) (map list vars (map localize vars) defaults override?s))])
              (with-syntax ([(def ...)
                             (let ()
                               (define (bad msg expr)
                                 (raise-syntax-error #f msg stx expr))
                               (define expand-stop-names (append
-                                                         (syntax->list #'(var ...))
+                                                         (syntax->list #'(var-id ...))
                                                          (kernel-form-identifier-list)))
                               (define def-ctx (syntax-local-make-definition-context))
                               (define localized-map (make-bound-identifier-mapping))
@@ -3041,7 +3043,7 @@ An example
                                                          localized-map
                                                          id
                                                          (lambda () #f))))
-                              (for/list ([name (in-list (syntax->list #'(v/def ...)))]
+                              (for/list ([name (in-list (syntax->list #'(v/def-id ...)))]
                                          [def (in-list (syntax->list #'(def ...)))])
                                 (proc-shape name def #t
                                             the-obj the-finder
@@ -3053,7 +3055,7 @@ An example
                    'name
                    (list interface-expr ...)
                    `(var ...)
-                   (hash (~@ 'v c) ...)
+                   (hash (~@ `v c) ...)
                    #,(if (null? (syntax->list #'(def ...)))
                          #'(hash)
                          (with-syntax ([the-obj the-obj]
@@ -3063,14 +3065,15 @@ An example
                                (syntax-parameterize ([this-param (make-this-map (quote-syntax this-id)
                                                                                 (quote-syntax the-finder)
                                                                                 (quote the-obj))])
-                                 (let-syntax ([var (make-interface-method-map
+                                 (let-syntax ([var-id (make-interface-method-map
                                                     (quote-syntax set!)
+                                                    (quote-syntax var-id)
                                                     (quote-syntax the-finder)
                                                     (quote the-obj)
                                                     (quote-syntax find-method/who)
-                                                    (quote var))]
+                                                    (quote-syntax var))]
                                               ...)
-                                   (hash (~@ 'v/def (cons def override?)) ...))))))
+                                   (hash (~@ `v/def (cons def override?)) ...))))))
                    (list prop ...)
                    (list prop-val ...))))))))])))
 
