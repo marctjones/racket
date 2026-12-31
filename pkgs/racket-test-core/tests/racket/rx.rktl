@@ -2235,6 +2235,25 @@
 
 (test #t regexp-match? "(?:)(?:)" "")
 
+;; A long string without text that a match needs is refused quickly, and
+;; a string of 64 characters or more otherwise matches like a shorter one
+(let ([as (make-string 30000 #\a)]
+      [start (current-process-milliseconds)])
+  (test #f regexp-match? #rx"a*b" as)
+  (test #f regexp-match? #rx"(?i:a*b)" as)
+  (test #f regexp-match? #rx"a*\u03BB" (string-append "\u03BC" as))
+  (test '((0 . 1)) regexp-match-positions* #rx"a*b" (string-append "b" as))
+  (test #t < (- (current-process-milliseconds) start) 1000))
+(let ([as (make-string 100 #\a)]
+      [o (open-output-string)])
+  (test #f regexp-match #rx"a*b" as 0 #f o)
+  (test as get-output-string o)
+  (test #f regexp-match? #rx"a*b" (string-append "b" as "b") 1 101)
+  (test #t regexp-match? #rx"a*b" (string-append "b" as "b") 1 102)
+  (test #t regexp-match? #rx"(?<=b)a*$" as 0 #f #f #"b")
+  (test '((100 . 101)) regexp-match-positions #rx"(?:x|\u03BB)" (string-append as "\u03BB" as))
+  (test '((0 . 101)) regexp-match-positions #rx"a*[\u03B1-\u03C9]" (string-append as "\u03BB" as)))
+
 (test #t regexp-match? "(?<=b(?=a))a$" "ba")
 (test #t regexp-match? "(?<=b)(?=a)a$" "ba")
 (test #t regexp-match? "(?<=b(?(?=a)|c))a$" "ba")
