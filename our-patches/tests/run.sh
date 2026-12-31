@@ -1,0 +1,29 @@
+#!/bin/sh
+# Tests for our patches. Linux and macOS, after `make base`:  our-patches/tests/run.sh
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
+RACKET=${RACKET:-$ROOT/racket/bin/racket}
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+status=0
+try() { "$@" || status=1; }
+
+mkdir "$T/lib" "$T/on" "$T/off" "$T/addon"
+echo 'int our_patches_stub(void) { return 42; }' > "$T/stub.c"
+cc -shared -fPIC -o "$T/lib/Zz" "$T/stub.c" || exit 1
+try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/ffi-redirect.rkt" none
+try env PLTADDONDIR="$T/addon" PLT_FFI_LIB_REDIRECT="$T/lib" "$RACKET" "$HERE/ffi-redirect.rkt" dirs
+try env PLTADDONDIR="$T/addon" PLT_FFI_LIB_REDIRECT="libnothere=$T/lib/Zz;/nonexistent/Zz.framework/Zz=$T/lib/Zz" "$RACKET" "$HERE/ffi-redirect.rkt" map
+try env PLTADDONDIR="$T/addon" PLT_FFI_LIB_REDIRECT="libm=$T/lib/Zz" "$RACKET" "$HERE/ffi-redirect.rkt" existing
+
+echo '#hash((catalogs . ()) (code-download-disabled . #t))' > "$T/on/config.rktd"
+echo '#hash((catalogs . ()))' > "$T/off/config.rktd"
+try env PLTCONFIGDIR="$T/on" "$RACKET" "$HERE/no-code-download.rkt" on
+try env PLTCONFIGDIR="$T/off" "$RACKET" "$HERE/no-code-download.rkt" off
+
+# the Chez Scheme that the build made for this machine
+SCHEME=${SCHEME:-$(find "$ROOT/racket/src/build/cs/c/ChezScheme" -path '*/bin/*/scheme' ! -path '*/pb/*' 2>/dev/null | head -1)}
+if [ -n "$SCHEME" ]; then
+  BOOT=$(dirname "$SCHEME" | sed 's|/bin/|/boot/|')
+  try "$SCHEME" -B "$BOOT/petite.boot" -B "$BOOT/scheme.boot" --script "$HERE/chez-strip-externals.ss" "$T"
+else echo "skip Chez Scheme test: no scheme found in racket/src/build"; fi
+exit $status
