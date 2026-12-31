@@ -956,6 +956,15 @@
   (test "#0=#&(#0# #0#)" written b)
   (define nested (for/fold ([d 0]) ([i 5000]) (list d)))
   (test 10001 string-length (written nested)))
+;; Escapes after a character that joins with the next one in a grapheme cluster
+
+(for ([c (in-list '(#\a #\u600 #\uD4E #\U111C2 #\U1193F #\U1F468))])
+  (for ([q (in-list '("\"" "\\" "\" (evil) \""))])
+    (define s (string-append (string c) q))
+    (test s read (open-input-string (format "~s" s)))))
+(test "\"\u0D4E\\\"\"" format "~s" "\u0D4E\"")
+(test "\"e\u0301\"" format "~s" "e\u0301")
+(test "\"\U1F468\u200D\U1F469\"" format "~s" "\U1F468\u200D\U1F469")
 
 ;; ----------------------------------------
 
