@@ -1,5 +1,5 @@
-# Ours, not Racket's. Packs Racket for Android, tries the packed files in the emulator, and publishes them once as an experimental release.
-# A release that is there already is never changed, so its checksums hold: for a new one, change TAG.
+# Ours, not Racket's. Packs Racket for Android, tries the packed files in the emulator, and keeps them as artifacts of the run. Release android-9.4-1 came from it on 2026-12-31.
+# Publishing is left out: that is for Marc to start.
 name: Racket for Android, as a download
 on:
   push:
@@ -70,19 +70,3 @@ jobs:
           adb shell 'cd /data/local/tmp && tar xzf racket-9.4-android-x86_64.tar.gz && tar xf try.tar && cp -R try/* racket-9.4-android-x86_64/ && export PLT_COMPILED_FILE_CHECK=exists TMPDIR=$PWD HOME=$PWD && try/embed $PWD/racket-9.4-android-x86_64; echo "exit $?"'
           adb logcat -d -s RacketTrial -v time | cut -c1-300 | tee out.txt
           grep -q 'parallel thread: 499999500000' out.txt
-  publish:
-    needs: try
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with: {pattern: 'pack-*', path: got}
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
-          if gh release view $TAG > /dev/null 2>&1; then echo "$TAG is there already"; gh release view $TAG; exit 0; fi
-          mv got/*/racket-9.4-android-*.tar.gz .; sha256sum racket-9.4-android-*.tar.gz | tee SHA256SUMS
-          { echo 'Experimental. A build of this personal fork, not by the Racket project.'; echo; sed 1,2d our-patches/android/README.md; } > notes.md
-          gh release create $TAG --prerelease --latest=false --target $GITHUB_SHA --title 'Racket 9.4 for Android, experimental 1' --notes-file notes.md racket-9.4-android-*.tar.gz SHA256SUMS
-          gh release view $TAG --json url,isPrerelease,assets --jq '.url,.isPrerelease,(.assets[]|.name,.url)'

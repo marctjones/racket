@@ -1,5 +1,5 @@
 # Ours, not Racket's. A small app for a real Android phone: it holds the published Racket for Android and Rally's Skia library, runs
-# by itself and shows what worked. It is tried in the emulator, and then added to the release it was made from.
+# by itself and shows what worked. It is tried in the emulator. The app is an artifact of the run; nothing is published.
 name: Trial app for an Android phone
 on:
   push:
@@ -83,17 +83,3 @@ jobs:
           cut -c1-400 got.txt; sleep 2
           adb exec-out screencap -p > shot.png; echo "SHOT $(base64 -w0 shot.png)"
           grep -q '^== done' got.txt || { adb logcat -d | grep -iE 'rackettrial|DEBUG|AndroidRuntime' | tail -60 | cut -c1-250; exit 1; }
-  publish:
-    needs: app
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with: {name: app-arm64-v8a}
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
-          sha256sum racket-trial-arm64-v8a.apk
-          gh release upload $TAG racket-trial-arm64-v8a.apk --clobber
-          gh release view $TAG --json assets --jq '.assets[]|.name,.url'
