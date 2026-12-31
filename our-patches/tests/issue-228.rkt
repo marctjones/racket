@@ -1,0 +1,16 @@
+#lang racket/base
+;; Issue 228: on Windows an answer to a client that had gone made the next udp-receive! fail.
+(require racket/udp "check.rkt")
+(define (new) (define u (udp-open-socket)) (udp-bind! u "127.0.0.1" 0) u)
+(define (port u) (define-values (h p h2 p2) (udp-addresses u #t)) p)
+(define (receive u) (define b (make-bytes 50)) (define-values (n h p) (udp-receive! u b)) (subbytes b 0 n))
+(define server (new)) (define client (new)) (define gone (port client))
+(udp-close client)
+(for ([_ 3]) (udp-send-to server "127.0.0.1" gone #"answer"))
+(sleep 0.3)
+(define other (new))
+(udp-send-to other "127.0.0.1" (port server) #"next")
+(check-equal "a request after answers to a client that has gone" (raised (lambda () (receive server))) '(#"next"))
+(udp-send-to other "127.0.0.1" (port server) #"again")
+(check-equal "and one more" (raised (lambda () (receive server))) '(#"again"))
+(finish)

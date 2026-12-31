@@ -52,4 +52,6 @@ Only a fault pays, by about 0.1 µs when a C function catches it itself.
 
 ## Not tested
 
+A release build of Racket for Windows, which is made with the MinGW compiler. That kind of build was only tried under Wine.
+
 Racket BC still ends for all these cases, before and after: it has no such exception on any system. The 32-bit version is unchanged, since Windows finds handlers in another way there.

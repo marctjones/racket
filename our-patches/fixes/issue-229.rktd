@@ -1,0 +1,5 @@
+#hash((name . "a waiting write keeps a processor busy")
+      (before . plain)
+      (tests . (("tests/issue-229.rkt")))
+      (timings . (("fixes/bench-windows-calls-2.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

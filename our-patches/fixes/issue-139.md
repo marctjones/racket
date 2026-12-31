@@ -41,6 +41,10 @@ The branch has a test in Racket's own suite, `file.rktl`.
 
 - **A buffer of 16 KB from the start**, the most that Windows allows for a link. No loop, but much more memory for the usual short link.
 
+## What stays
+
+A small leak: when a check of a folder follows a link and then fails, the path that it found is lost.
+
 ## Not tested
 
 Links to network folders.
