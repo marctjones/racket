@@ -154,21 +154,21 @@
                 (cons (cons (car need) id) env))))))
 
 (define (clone-args args base-env mutated)
+  (define (clone-arg u)
+    (define g (deterministic-gensym u))
+    (define m (hash-ref mutated u #f))
+    (when m
+      (hash-set! mutated g m))
+    (cons u g))
   (define env
     (let loop ([args args])
       (cond
         [(wrap-null? args) base-env]
         [(wrap-pair? args)
-         (define u (unwrap (wrap-car args)))
-         (define g (deterministic-gensym u))
-         (define m (hash-ref mutated u #f))
-         (when m
-           (hash-set! mutated g m))
-         (cons (cons u g)
+         (cons (clone-arg (unwrap (wrap-car args)))
                (loop (wrap-cdr args)))]
         [else
-         (define u (unwrap args))
-         (cons (cons u (deterministic-gensym u)) base-env)])))
+         (cons (clone-arg (unwrap args)) base-env)])))
   (values (let loop ([args args] [env env])
             (cond
               [(wrap-null? args) '()]
@@ -226,7 +226,15 @@
      [`(begin-unsafe ,exps ...)
       `(begin-unsafe . ,(clone-body exps env mutated))]
      [`(set! ,id ,rhs)
-      `(set! ,(clone-expr id env mutated) ,(clone-expr rhs env mutated))]
+      (define new-id (clone-expr id env mutated))
+      (define new-u (unwrap new-id))
+      ;; When cloning from an imported function, `mutated` has no
+      ;; information about the original variable, so `clone-args` could
+      ;; not copy its state
+      (unless (or (eq? new-u (unwrap id))
+                  (hash-ref mutated new-u #f))
+        (hash-set! mutated new-u 'set!ed))
+      `(set! ,new-id ,(clone-expr rhs env mutated))]
      [`(#%variable-reference) v]
      [`(#%variable-reference ,id)
       `(#%variable-reference ,(clone-expr id env mutated))]

@@ -7934,5 +7934,25 @@
   (test #"0\n" get-output-bytes o))
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Inlining a function that assigns to its arguments
+
+(module assigns-to-arguments racket/base
+  (provide (all-defined-out))
+  (define (step x by) (set! x (+ x by)) x)
+  (define (counter n s z) (lambda () (set! n (+ n s)) n))
+  (define (first-of a b . more) (set! more (cons a more)) more)
+  (define many (case-lambda [(x) (set! x (list x)) x] [(x . r) (set! r (cons x r)) r])))
+
+(module uses-assigns-to-arguments racket/base
+  (require 'assigns-to-arguments)
+  (provide results)
+  (define (local-first-of a b . more) (set! more (cons a more)) more)
+  (define c (counter 0 1 0))
+  (define results
+    (list (step 1 2) (begin (c) (c) (c)) (first-of 1 2 3) (local-first-of 1 2 3) (many 1) (many 1 2))))
+
+(test '(3 3 (1 3) (1 3) (1) (1 2)) dynamic-require ''uses-assigns-to-arguments 'results)
+
+;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (report-errs)
