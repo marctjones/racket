@@ -100,7 +100,7 @@
 
 (define queue (make-semaphore jobs))
 (define printing (make-semaphore 1))
-(define results
+(define first-results
   (map (lambda (box+thread) (thread-wait (cdr box+thread)) (unbox (car box+thread)))
        (for/list ([j chosen])
          (define b (box #f))
@@ -115,6 +115,18 @@
                                            (hash-ref r 'seconds) (or (hash-ref r 'tests) "?"))
                                    (flush-output)))))))))))
 
+;; Four files at once share the memory and the clock. What failed is run once more, alone, and both results
+;; are kept: a file that fails only beside others says something too.
+(define results
+  (for/list ([r first-results] [j chosen])
+    (cond
+      [(eq? 'fail (hash-ref r 'result))
+       (define again (run-one j))
+       (printf "alone: ~a ~a  ~a s\n" (hash-ref again 'result) (hash-ref r 'name) (hash-ref again 'seconds))
+       (flush-output)
+       (hash-set r 'alone (hash-ref again 'result))]
+      [else r])))
+
 (define summary
   (hash 'version (version) 'vm (system-type 'vm) 'os (system-type 'os) 'arch (system-type 'arch)
         'machine (system-type 'machine) 'results results))
@@ -125,6 +137,6 @@
         (- (length results) (length bad)) (length bad)
         (for/sum ([r results]) (or (hash-ref r 'tests) 0)))
 (for ([r bad])
-  (printf "\n==== ~a: ~a (exit ~a)\n~a\n" (hash-ref r 'name) (hash-ref r 'result) (hash-ref r 'exit)
+  (printf "\n==== ~a: ~a (exit ~a), alone: ~a\n~a\n" (hash-ref r 'name) (hash-ref r 'result) (hash-ref r 'exit) (hash-ref r 'alone "not run")
           (hash-ref r 'output)))
 (exit (if (null? bad) 0 1))

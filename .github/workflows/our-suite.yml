@@ -45,14 +45,14 @@ jobs:
       - name: Racket's own suite (Linux, macOS)
         if: runner.os != 'Windows'
         continue-on-error: true
-        run: racket our-patches/suite/run-suite.rkt -t 1200 -o "results-${{ matrix.os }}.rktd"
+        run: racket our-patches/suite/run-suite.rkt -t 600 -o "results-${{ matrix.os }}.rktd"
       - name: Racket's own suite (Windows, with Microsoft's compiler for the ffi tests)
         if: runner.os == 'Windows'
         shell: cmd
         continue-on-error: true
         run: |
           call racket\src\worksp\msvcprep.bat x86_amd64
-          racket our-patches\suite\run-suite.rkt -t 1200 -o results-${{ matrix.os }}.rktd
+          racket our-patches\suite\run-suite.rkt -t 600 -o results-${{ matrix.os }}.rktd
       - name: Random tests
         if: always()
         shell: bash
