@@ -1,0 +1,23 @@
+#lang racket/base
+;; Measures what the patch for issue 156 changed: write of strings. For before-after.rkt.
+(require racket/port)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (quotient n 10))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define out (open-output-nowhere))
+(define ascii (make-string 1000 #\a))
+(define quotes (make-string 1000 #\"))
+(define accented (make-string 1000 #\u00E9))
+(define emoji (make-string 1000 #\U1F600))
+(define family (apply string-append (for/list ([i 200]) "\U1F468\u200D\U1F469\u200D\U1F467")))
+(measure "write, 1,000 ASCII characters" 40000 (write ascii out))
+(measure "write, 1,000 quotes" 4000 (write quotes out))
+(measure "write, 1,000 accented letters" 10000 (write accented out))
+(measure "write, 1,000 emoji" 5000 (write emoji out))
+(measure "write, 200 clusters of 5 characters" 5000 (write family out))
