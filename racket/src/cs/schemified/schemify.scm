@@ -1940,8 +1940,8 @@
          (|#%name|
           hash-keys
           (lambda (h_0 try-order?_0)
-            (if try-order?_0
-              (hash-map h_0 (lambda (k_0 v_0) k_0) #t)
+            (if (if try-order?_0 try-order?_0 (not (impersonator? h_0)))
+              (hash-map h_0 (lambda (k_0 v_0) k_0) try-order?_0)
               (letrec*
                ((loop_0
                  (|#%name|
