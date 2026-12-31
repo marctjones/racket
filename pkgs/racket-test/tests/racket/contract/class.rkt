@@ -6,6 +6,23 @@
     (define timeout 180)))
 
 (parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/class 'racket/contract)])
+  (test/neg-blame
+   'class/c-generic-final-method
+   '(let ()
+      (define c% (class object% (super-new) (define/public-final (m x) x)))
+      (define c+% (contract (class/c [m (->m integer? integer?)]) c% 'pos 'neg))
+      (send-generic (new c+%) (generic c% m) 'x)))
+  (test/spec-passed/result
+   'class/c-generic-final-method-ok
+   '(let ()
+      (define c% (class object% (super-new) (define/public-final (m x) x)))
+      (define c+% (contract (class/c [m (->m integer? integer?)]) c% 'pos 'neg))
+      (list (send-generic (new c+%) (generic c% m) 1)
+            (send-generic (new c%) (generic c% m) 'x)))
+   '(1 x)))
+
+(parameterize ([current-contract-namespace
                 (make-basic-contract-namespace 
                  'racket/class
                  'racket/contract)])

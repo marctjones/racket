@@ -4071,31 +4071,20 @@ An example
                                 (string->symbol (format "generic:~a" name))
                                 "target is not an instance of the generic's class"
                                 "target" obj
-                                #:class-name (class-name class)))]
-                       [dynamic-generic
-                        (lambda (obj)
-                          (cond
-                            [(instance? obj)
-                             (define cls-or-object/c-wrapper-info (object-ref obj))
-                             (cond
-                               [(class? cls-or-object/c-wrapper-info)
-                                (vector-ref (class-methods (object-ref obj)) pos)]
-                               [else
-                                ((object/c-wrapper-info-methods-proc cls-or-object/c-wrapper-info) name)])]
-                            [else (fail obj)]))])
-                  (if (eq? 'final (vector-ref (class-meth-flags class) pos))
-                      (let ([method (vector-ref (class-methods class) pos)])
-                        (lambda (obj)
-                          (cond
-                            [(instance? obj)
-                             (define cls-or-object/c-wrapper-info (object-ref obj))
-                             (cond
-                               [(class? cls-or-object/c-wrapper-info)
-                                method]
-                               [else
-                                ((object/c-wrapper-info-methods-proc cls-or-object/c-wrapper-info) name)])]
-                            [else (fail obj)])))
-                      dynamic-generic)))))])
+                                #:class-name (class-name class)))])
+                  ;; the method has to come from the class of the object, even
+                  ;; if it is final, because `class/c` makes a class with its
+                  ;; own, contracted version of the method
+                  (lambda (obj)
+                    (cond
+                      [(instance? obj)
+                       (define cls-or-object/c-wrapper-info (object-ref obj))
+                       (cond
+                         [(class? cls-or-object/c-wrapper-info)
+                          (vector-ref (class-methods cls-or-object/c-wrapper-info) pos)]
+                         [else
+                          ((object/c-wrapper-info-methods-proc cls-or-object/c-wrapper-info) name)])]
+                      [else (fail obj)]))))))])
     make-generic))
 
 (define-syntax (send-generic stx)
