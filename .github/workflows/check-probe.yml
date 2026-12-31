@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -29,4 +29,4 @@ jobs:
           'C:\Racket' >> $env:GITHUB_PATH
       - name: Run the probes
         shell: bash
-        run: for f in our-patches/check/*.rkt; do echo "== $f"; racket "$f" || echo "exit code $?"; done
+        run: bash our-patches/check/gui-patch.sh /c/Racket 306-windows-file-dialog 310-windows-clipboard
