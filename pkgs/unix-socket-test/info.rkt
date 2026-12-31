@@ -5,7 +5,8 @@
 (define deps '("base"))
 (define build-deps '("net-lib"
                      "rackunit-lib"
-                     ["unix-socket-lib" #:version "1.3"]))
+                     ["unix-socket-lib" #:version "1.4"]))
+(define pkg-desc "tests for \"unix-socket\"")
 (define pkg-authors '(ryanc))
 
 (define license
