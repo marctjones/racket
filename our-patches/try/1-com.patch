@@ -81,6 +81,21 @@ index 0000000000..df07fbc602
 +      (com-register-event-callback sink "OnCompleted" void exec)
 +      (com-release sink)
 +      (com-release sink))))
+diff --git a/pkgs/racket-test/tests/racket/com.rkt b/pkgs/racket-test/tests/racket/com.rkt
+index a7935b7628..870feb69c7 100644
+--- a/pkgs/racket-test/tests/racket/com.rkt
++++ b/pkgs/racket-test/tests/racket/com.rkt
+@@ -69,8 +69,8 @@
+ 
+   (test '("SchemeError") (com-events mzcom))
+   (test '("SchemeError") (com-events (com-object-type mzcom)))
+-  (test #f (com-event-type mzcom "SchemeError"))
+-  (test #f (com-event-type (com-object-type mzcom) "SchemeError"))
++  (test #t (pair? (com-event-type mzcom "SchemeError")))
++  (test #t (pair? (com-event-type (com-object-type mzcom) "SchemeError")))
+   (define recved #f)
+   (define exec (com-make-event-executor))
+   (test #t (com-event-executor? exec))
 diff --git a/racket/collects/ffi/com-registry.rkt b/racket/collects/ffi/com-registry.rkt
 index 704f1d84dd..a4f9deac9d 100644
 --- a/racket/collects/ffi/com-registry.rkt

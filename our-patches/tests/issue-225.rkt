@@ -18,15 +18,18 @@
   (for ([i n]) (go) (when (zero? (modulo i 10)) (collect-garbage)))
   (collect-garbage) (collect-garbage)
   (define mb (- (private-mb) before))
-  (check (format "~a: grew ~a MB" what (round mb)) (< mb 40)))
+  (check (format "~a: grew ~a MB" what (round mb)) (< mb 20)))
 (define d (com-create-instance "Scripting.Dictionary"))
 (com-invoke d "Add" (box "k") (box 1))
-(define big (make-string 500000 #\a))  ; 1 MB
-(com-invoke d "Add" (box big) (box 2))
+;; short strings only: a long one in a box ends the unpatched Racket (issue 437)
+(define small (make-string 500 #\a))  ; 1 KB
+(for ([i 1000]) (com-invoke d "Add" (box (format "~a~a" i small)) (box 2)))
 (grows "an array as a result, 100 times" 100 (lambda () (com-invoke d "Keys")))
-(define bad (date 0 0 0 31 2 2020 0 0 #f 0))
-(grows "an argument that can't be converted, 100 times" 100
-       (lambda () (with-handlers ([exn:fail? void]) (com-invoke d "Add" (box big) (box bad)))))
+(define bad (date 0 0 0 1 1 20000 0 0 #f 0))
+(define (add-bad) (com-invoke d "Add" (box small) (box bad)))
+(check (format "a date that COM cannot hold: ~a" (short (raised add-bad))) (string? (raised add-bad)))
+(grows "an argument that can't be converted, 100,000 times" 1000
+       (lambda () (for ([_ 100]) (with-handlers ([exn:fail? void]) (add-bad)))))
 (define fso (com-create-instance "Scripting.FileSystemObject"))
 (define m (raised (lambda () (com-invoke fso "CreateTextFile"))))
 (check-equal "too few arguments" (and (string? m) (regexp-match? #rx"bad argument count" m) #t) #t)
@@ -36,15 +39,20 @@
 ;; errors have a description, which is still right
 (define x (raised (lambda () (com-invoke fso "GetFile" "C:\\no such file"))))
 (check (format "an error's description: ~a" (short x)) (and (string? x) (regexp-match? #rx"GetFile" x)))
-;; a number of a type that Racket doesn't know, in an array of strings and as a result
+;; a number of a type that Racket doesn't know, as a result
 (define rs (raised (lambda () (com-create-instance "ADODB.Recordset"))))
 (when (list? rs)
   (define r (car rs))
-  (void (raised (lambda ()
-                  (com-invoke (com-get-property r "Fields") "Append" "n" 14 8 32)
-                  (com-invoke (com-get-property r "Fields") "Append" "s" 201 1000000 32)
-                  (com-invoke r "Open") (com-invoke r "AddNew"))))
-  (printf "     a decimal number: ~a\n" (short (raised (lambda () (com-get-property r "Fields" '("Item" "n") "Value"))))))
+  (define made
+    (raised (lambda ()
+              (com-invoke (com-get-property r "Fields") "Append" "n" 14 8 32)
+              (com-set-property! r "Fields" '("Item" "n") "Precision" 10)
+              (com-set-property! r "Fields" '("Item" "n") "NumericScale" 2)
+              (com-invoke r "Open")
+              (com-invoke r "AddNew")
+              (com-set-property! r "Fields" '("Item" "n") "Value" 1.5))))
+  (printf "     a decimal number: ~a ~a\n" (short made)
+          (short (raised (lambda () (com-get-property r "Fields" '("Item" "n") "Value"))))))
 ;; events of an interface that has only 4 functions
 (define sink (raised (lambda () (com-create-instance "WbemScripting.SWbemSink"))))
 (when (list? sink)
