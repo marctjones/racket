@@ -76,15 +76,14 @@ for reading or writing, as selected by @racket[mode].
                                     [socket? any/c #t])
          void?]{
 
-Registers a file descriptor (Unix and Mac OS) or socket (all
-platforms) to cause the Racket process to wake up and resume polling
+Registers a file descriptor or socket to cause the Racket process to wake up and resume polling
 if the file descriptor or socket becomes ready for reading, writing,
 or error reporting, as selected by @racket[mode]. The @racket[wakeups]
 argument must be a non-@racket[#f] value that is passed by the
 scheduler to a @racket[unsafe-poller]-wrapped procedure.
 
 On Windows, @racket[socket?] must be @racket[#f] if @racket[fd] is a
-@tt{HANDLE} instead of a socket. Racket BC ignores the argument.}
+@tt{HANDLE} instead of a socket.}
 
 
 @defproc[(unsafe-poll-ctx-eventmask-wakeup [wakeups any/c]

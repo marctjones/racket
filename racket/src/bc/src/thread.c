@@ -5716,7 +5716,7 @@ Scheme_Object *unsafe_poll_fd(int argc, Scheme_Object **argv)
     is_socket = SCHEME_TRUEP(argv[2]);
   }
 
-  rfd = rktio_system_fd(scheme_rktio, sfd, (is_socket ? RKTIO_OPEN_SOCKET : 0));
+  rfd = rktio_system_fd(scheme_rktio, sfd, (is_socket ? RKTIO_OPEN_SOCKET : RKTIO_OPEN_POLL_ONLY));
 
   if (mode == RKTIO_POLL_READ)
     ready = rktio_poll_read_ready(scheme_rktio, rfd);
@@ -5732,7 +5732,7 @@ Scheme_Object *unsafe_poll_ctx_fd_wakeup(int argc, Scheme_Object **argv)
   if (SCHEME_TRUEP(argv[0])) {
     void *fds = SCHEME_CPTR_VAL(argv[0]);
     intptr_t fd;
-    int m;
+    int m, is_socket = ((argc < 4) || SCHEME_TRUEP(argv[3]));
 
     if (SCHEME_INTP(argv[1]))
       fd = SCHEME_INT_VAL(argv[1]);
@@ -5746,7 +5746,14 @@ Scheme_Object *unsafe_poll_ctx_fd_wakeup(int argc, Scheme_Object **argv)
     else
       m = 2;
     
-    scheme_fdset(scheme_get_fdset(fds, m), fd);
+    if (is_socket)
+      scheme_fdset(scheme_get_fdset(fds, m), fd);
+    else if (m != 2) {
+      rktio_fd_t *rfd;
+      rfd = rktio_system_fd(scheme_rktio, fd, RKTIO_OPEN_POLL_ONLY);
+      rktio_poll_add(scheme_rktio, rfd, fds, ((m == 1) ? RKTIO_POLL_WRITE : RKTIO_POLL_READ));
+      rktio_forget(scheme_rktio, rfd);
+    }
   }
 
   return scheme_void;
