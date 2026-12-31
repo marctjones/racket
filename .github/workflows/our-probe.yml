@@ -1,0 +1,16 @@
+name: Probe Windows
+# Asks Windows itself, without Racket
+on:
+  push:
+    branches: [claude/project-thread-v6hxk8]
+    paths: ['our-patches/probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        sparse-checkout: our-patches
+    - run: python our-patches/probe/w.py
