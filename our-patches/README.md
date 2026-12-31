@@ -27,14 +27,15 @@ They come from work on Racket for iOS and Android.
 
 ## First: sockets that are not Racket's own
 
-Seen in 9.4 (Windows) and 9.3 (Linux). The source of the first two was the same on Racket's `master` on 2026-12-30.
+Seen in 9.4 (Windows) and 9.3 (Linux). Two are corrected, each with a test in `pkgs/racket-test-core/tests/racket/portlib.rktl`:
 
-1. `unsafe-socket->port` crashes. `racket/src/io/unsafe/port.rkt` hands the system's number to `open-input-output-tcp`, which wants rktio's own structure.
-   `unsafe-file-descriptor->port`, just above it, calls `rktio_system_fd` first. A socket needs that with `RKTIO_OPEN_SOCKET`.
-2. `unsafe-poll-ctx-fd-wakeup` (`racket/src/io/unsafe/schedule.rkt`) leaves out `RKTIO_OPEN_SOCKET`. On Windows the socket is then waited for as a file, and a
-   program that waits with `unsafe-fd->evt` looks again without sleeping. `unsafe-fd->evt` in `racket/collects/ffi/unsafe/port.rkt` knows
-   whether it has a socket, but has no way to say so.
-3. `unsafe-socket->semaphore` gave no answer within 15 seconds on Windows. Not looked into.
+1. `unsafe-socket->port` crashed or hung, since it handed the system's number on as rktio's own structure (issue 3). The test was run on Linux, not on Windows.
+2. `unsafe-poll-ctx-fd-wakeup` took a socket for a file on Windows and polled without sleeping (issue 4). Not run on Windows, the only system where it matters.
+   `unsafe-fd->evt` with `#f` for `socket?` is still wrong there: it hands a file's handle to the same function.
+
+Left:
+
+3. `unsafe-socket->semaphore` gave no answer within 15 seconds on Windows (issue 5). Not looked into.
 
 After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.scm` has to be made again; Racket's build notes say how.
 
