@@ -3,7 +3,7 @@ name: Try on iOS
 on:
   push:
     branches: [claude/project-thread-mz2gc0]
-    paths: ['.github/workflows/mobile-trial.yml', 'our-patches/mobile-trial/**']
+    paths: ['.github/workflows/mobile-trial.yml', 'our-patches/mobile-trial/runner.c', 'our-patches/mobile-trial/sim-racket.sh']
 permissions:
   contents: read
 concurrency:
