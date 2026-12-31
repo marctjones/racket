@@ -464,6 +464,22 @@
             mod3-cycle))
     (close-input-port mod3-cycle)))
 
+;; Reading and peeking into part of a byte string, from a port that provides one byte at a time:
+(let ()
+  (define (one-at-a-time)
+    (define src (open-input-bytes #"abcdef"))
+    (make-input-port
+     'one-at-a-time
+     (lambda (s) (read-bytes-avail! s src 0 (min 1 (bytes-length s))))
+     (lambda (s skip progress-evt) (peek-bytes-avail! s skip #f src 0 (min 1 (bytes-length s))))
+     void))
+  (define (into-middle fill!)
+    (define s (make-bytes 6 (char->integer #\.)))
+    (list (fill! s (one-at-a-time)) s))
+  (test '(3 #"..abc.") into-middle (lambda (s p) (read-bytes! s p 2 5)))
+  (test '(3 #"..abc.") into-middle (lambda (s p) (peek-bytes! s 0 p 2 5)))
+  (test '(3 #"..bcd.") into-middle (lambda (s p) (peek-bytes! s 1 p 2 5))))
+
 ;; Non-byte port results:
 (define infinite-voids
   (make-input-port
