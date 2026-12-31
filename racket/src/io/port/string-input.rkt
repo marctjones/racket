@@ -57,7 +57,8 @@
        (peek-some-bytes! who orig-in 
                          bstr consumed-v amt skip-k
                          #:copy-bstr? #f
-                         #:zero-ok? zero-ok?)]
+                         #:zero-ok? zero-ok?
+                         #:special-ok? special-ok?)]
       [else consumed-v]))
   ;; At this point, `v` is the number of bytes that we have ready, and
   ;; the first `consumed-v` of those are read (as opposed to just
