@@ -1147,6 +1147,35 @@
   (test #t > (hash-count ht) 50000))
 
 ;; ----------------------------------------
+;; Removing the first key until a table is empty takes linear time
+
+(for ([make (in-list (list make-hash make-hasheqv make-hasheq make-hashalw make-weak-hasheqv make-ephemeron-hasheqv))])
+  (define ht (make))
+  (for ([i (in-range 20000)]) (hash-set! ht i i))
+  (define start (current-process-milliseconds))
+  (test '(20000 199990000)
+        'empty-out
+        (let loop ([n 0] [sum 0])
+          (define i (hash-iterate-first ht))
+          (cond
+            [i (define k (hash-iterate-key ht i))
+               (hash-remove! ht k)
+               (loop (add1 n) (+ sum k))]
+            [else (list n sum)])))
+  (test #t < (- (current-process-milliseconds) start) 1500)
+  (hash-set! ht 'x 1)
+  (test '((x . 1)) hash-map ht cons)
+  ;; starting another iteration doesn't disturb one that is going on
+  (for ([i (in-range 1000)]) (hash-set! ht i i))
+  (test 1001 'nested
+        (let loop ([i (hash-iterate-first ht)] [n 0])
+          (cond
+            [i (hash-remove! ht (hash-iterate-key ht i))
+               (hash-iterate-first ht)
+               (loop (hash-iterate-next ht i) (add1 n))]
+            [else n]))))
+
+;; ----------------------------------------
 ;; Check that no keys are lost during mutating traversal
 ;; that doesn't add keys
 
@@ -1238,35 +1267,6 @@
     (collect-garbage)
     (test #f weak-box-value b)
     (black-box ht)))
-
-;; ----------------------------------------
-;; Removing the first key until a table is empty takes linear time
-
-(for ([make (in-list (list make-hash make-hasheqv make-hasheq make-hashalw make-weak-hasheqv make-ephemeron-hasheqv))])
-  (define ht (make))
-  (for ([i (in-range 20000)]) (hash-set! ht i i))
-  (define start (current-process-milliseconds))
-  (test '(20000 199990000)
-        'empty-out
-        (let loop ([n 0] [sum 0])
-          (define i (hash-iterate-first ht))
-          (cond
-            [i (define k (hash-iterate-key ht i))
-               (hash-remove! ht k)
-               (loop (add1 n) (+ sum k))]
-            [else (list n sum)])))
-  (test #t < (- (current-process-milliseconds) start) 1500)
-  (hash-set! ht 'x 1)
-  (test '((x . 1)) hash-map ht cons)
-  ;; starting another iteration doesn't disturb one that is going on
-  (for ([i (in-range 1000)]) (hash-set! ht i i))
-  (test 1001 'nested
-        (let loop ([i (hash-iterate-first ht)] [n 0])
-          (cond
-            [i (hash-remove! ht (hash-iterate-key ht i))
-               (hash-iterate-first ht)
-               (loop (hash-iterate-next ht i) (add1 n))]
-            [else n]))))
 
 ;; ----------------------------------------
 
