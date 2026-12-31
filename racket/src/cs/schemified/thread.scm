@@ -15716,6 +15716,9 @@
                                                      (set-place-result!
                                                       new-place_0
                                                       result_0)
+                                                     (set-place-wakeup-handle!
+                                                      new-place_0
+                                                      #f)
                                                      (mutex-release lock_0)
                                                      (letrec*
                                                       ((for-loop_0
@@ -15821,7 +15824,7 @@
                     (if or-part_1 or-part_1 (loop_0)))))))))
          (loop_0))
         (let ((h_0 (place-wakeup-handle p_0)))
-          (|#%app| (sandman-do-wakeup the-sandman) h_0))))))
+          (if h_0 (|#%app| (sandman-do-wakeup the-sandman) h_0) (void)))))))
 (define place-wait-activity
   (lambda (p_0) (|#%app| (sandman-do-sleep the-sandman) #f)))
 (define effect_2321
