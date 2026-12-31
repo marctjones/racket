@@ -6,6 +6,7 @@
          racket/port
          racket/bool
          net/base64
+         "../file/private/check-path.rkt"
          setup/getinfo
          racket/match
          "dirs.rkt")
@@ -90,9 +91,9 @@
                  ;; Find starting *
                  (let loop ()
                    (let ([c (read-char p)])
-                     (cond [(char=? c #\*) (void)] ; found it
+                     (cond [(eof-object? c) (void)] ; signal the error below
+                           [(char=? c #\*) (void)] ; found it
                            [(char-whitespace? c) (loop)]
-                           [(eof-object? c) (void)] ; signal the error below
                            [else (error 
                                   (format "unexpected character setting up ~a, looking for *" s)
                                   c)])))
@@ -135,11 +136,12 @@
 
 ;; relative-path-descriptor? : path-descriptor -> boolean
 ;; determines if the given path descriptor names a relative file rather
-;; than an absolute one
+;; than an absolute one, and one that does not lead out of its directory
 (define (relative-path-descriptor? s)
   (or (eq? s 'same) 
-      (and (path? s) (relative-path? s))
-      (relative-path? (cadr s))))
+      (let ([p (if (path? s) s (cadr s))])
+        (and (relative-path? p)
+             (not (memq 'up (explode-path p)))))))
 
 ;; protected-limited-output-port input-port n -> (values input-port input-port)
 ;; returns two input ports. the first reads from the given input port, and the second
@@ -200,6 +202,8 @@
                                (shuffle-path parent-dir get-dir shuffle? (read p))])
                    (unless (or (eq? s 'same) (relative-path? s))
                      (error "expected a directory name relative path string, got" s))
+                   (unless (eq? s 'same)
+                     (check-unpack-path 'unpack s #:kind "directory"))
                    (when (and target-dir
                               (or (eq? s 'same) (filter 'dir s target-dir)))
                      (let ([d (build-path target-dir s)])
@@ -212,8 +216,9 @@
                          (shuffle-path parent-dir get-dir shuffle? (read p))])
              (unless (relative-path? s)
                (error "expected a file name relative path string, got" s))
+             (check-unpack-path 'unpack s)
              (let ([len (read p)])
-               (unless (and (number? len) (integer? len))
+               (unless (exact-nonnegative-integer? len)
                  (error "expected a file name size, got" len))
                (let* ([write? (filter kind s target-dir)]
                       [path (build-path target-dir s)])
@@ -230,9 +235,9 @@
                    ;; Find starting *
                    (let loop ()
                      (let ([c (read-char p)])
-                       (cond [(char=? c #\*) (void)] ; found it
+                       (cond [(eof-object? c) (void)] ; signal the error below
+                             [(char=? c #\*) (void)] ; found it
                              [(char-whitespace? c) (loop)]
-                             [(eof-object? c) (void)] ; signal the error below
                              [else (error 
                                     (format "unexpected character setting up ~a, looking for *"
                                             path)

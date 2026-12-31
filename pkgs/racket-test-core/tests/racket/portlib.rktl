@@ -7,7 +7,9 @@
 
 (require racket/port
          ffi/unsafe
-         ffi/unsafe/port)
+         ffi/unsafe/port
+         ffi/unsafe/schedule
+         compiler/find-exe)
 
 (define thread-procs (list thread
                            (lambda (thunk) (thread #:pool 'own thunk))))
@@ -1433,6 +1435,30 @@
   (check-can-reuse read-string-evt read-string write-string integer->char list->string string?))
 
 ;; --------------------------------------------------
+;; Waiting for a system-level file descriptor or handle that belongs to a port doesn't take any input away, sleeps,
+;; and leaves the descriptor open
+
+(let ()
+  (define-values (sp o i e)
+    (subprocess #f #f #f (find-exe) "-l" "racket/base" "-e"
+                (format "~s" '(begin
+                                (sleep 1)
+                                (write-string "0123456789")
+                                (flush-output)
+                                (void (read-line))))))
+  (define fd (unsafe-port->file-descriptor o))
+  (test #f sync/timeout 0.3 (unsafe-fd->evt fd 'read #f))
+  (for ([_ (in-range 5)])
+    (test #t evt? (sync/timeout 30 (unsafe-fd->evt fd 'read #f))))
+  (unsafe-fd->evt fd 'remove #f)
+  (test "0123456789" read-string 10 o)
+  (close-output-port i)
+  (subprocess-wait sp)
+  (test eof read-char o)
+  (close-input-port o)
+  (close-input-port e))
+
+;; --------------------------------------------------
 
 (let ()
   ;; Check `special-filter-input-port`
@@ -1457,6 +1483,54 @@
   (test 1 peek-bytes-avail! bstr 0 #f fi)
   (test #"z" subbytes bstr 0 1))
 
+;; --------------------------------------------------
+;; A named pipe that is used in both directions: a write must not wait until a read of the same pipe has ended.
+;; Only Racket CS has the 'overlapped mode, which the server's end needs here.
+
+(when (and (eq? (system-type) 'windows) (eq? (system-type 'vm) 'chez-scheme))
+  (define kernel32 (ffi-lib "kernel32"))
+  (define CreateNamedPipeW
+    (get-ffi-obj 'CreateNamedPipeW kernel32
+                 (_fun _string/utf-16 _uint32 _uint32 _uint32 _uint32 _uint32 _uint32 _pointer -> _intptr)))
+  (define PIPE_ACCESS_DUPLEX 3)
+  (define FILE_FLAG_OVERLAPPED #x40000000)
+  (define name (format "\\\\.\\pipe\\racket-test-~a" (current-inexact-milliseconds)))
+  (define handle (CreateNamedPipeW name (bitwise-ior PIPE_ACCESS_DUPLEX FILE_FLAG_OVERLAPPED) 0 1 4096 4096 0 #f))
+  (test #f = -1 handle)
+  (define-values (ci co) (open-input-output-file name #:exists 'update))
+  (define-values (si so) (unsafe-file-descriptor->port handle 'server '(read write overlapped)))
+  (define (send-line str o) (thread (lambda () (write-string str o) (newline o) (flush-output o))))
+  (define (receive-line i)
+    (define ch (make-channel))
+    (thread (lambda () (channel-put ch (read-line i))))
+    ch)
+  (define client-got (receive-line ci))
+  (define server-got (receive-line si))
+  ;; Let both of them wait for input
+  (test #f sync/timeout 0.2 client-got server-got)
+  (send-line "question" co)
+  (test "question" sync/timeout 10 server-got)
+  (send-line "answer" so)
+  (test "answer" sync/timeout 10 client-got)
+  ;; More in both directions at once than the system's buffers hold
+  (define n 1000000)
+  (define (send-bytes o) (thread (lambda () (write-bytes (make-bytes n 65) o) (flush-output o))))
+  (define (count-bytes i)
+    (define ch (make-channel))
+    (thread (lambda () (channel-put ch (bytes-length (read-bytes n i)))))
+    ch)
+  (define senders (list (send-bytes co) (send-bytes so)))
+  (define counts (list (count-bytes ci) (count-bytes si)))
+  (for ([c (in-list counts)]) (test n sync/timeout 60 c))
+  (for ([t (in-list senders)]) (test t sync/timeout 10 t))
+  (close-input-port ci)
+  (close-output-port co)
+  (test eof read-byte si)
+  (close-input-port si)
+  (close-output-port so))
+
+;; --------------------------------------------------
+
 (let ()
   ;; Check `special-filter-input-port` with `peeking-input-port`
   (define-values (i o) (make-pipe-with-specials))
@@ -1470,6 +1544,53 @@
   (write-special 'hello o)
   (write-special 'again o)
   (test #"abczz" peek-bytes 5 0 pi))
+
+;; --------------------------------------------------
+;; Ports for a system-level socket. With `no-close`, the original ports still own the socket.
+
+(let ()
+  (define l (tcp-listen 0 4 #t "127.0.0.1"))
+  (define-values (la lp ra rp) (tcp-addresses l #t))
+  (define-values (ci co) (tcp-connect "127.0.0.1" lp))
+  (define-values (si so) (tcp-accept l))
+  (define-values (i o) (unsafe-socket->port (unsafe-port->socket ci) #"sock" '(no-close)))
+  (test #t input-port? i)
+  (test #t output-port? o)
+  (test 'sock object-name i)
+  (test (unsafe-port->socket ci) unsafe-port->socket i)
+  (test #f sync/timeout 0 i)
+  (write-bytes #"to client\n" so)
+  (flush-output so)
+  (test "to client" read-line i)
+  (write-bytes #"to server\n" o)
+  (flush-output o)
+  (test "to server" read-line si)
+  (for-each close-input-port (list i ci si))
+  (for-each close-output-port (list o co so))
+  (tcp-close l))
+
+;; --------------------------------------------------
+
+;; A socket in blocking mode must not block other Racket threads
+
+(when (memq (system-type) '(unix macosx))
+  (define socketpair
+    (get-ffi-obj 'socketpair #f (_fun _int _int _int (v : (_vector o _int 2)) -> (r : _int) -> (and (zero? r) v))))
+  (define AF_UNIX 1)
+  (define SOCK_STREAM 1)
+  (define v (socketpair AF_UNIX SOCK_STREAM 0))
+  (test #t vector? v)
+  (define-values (i o) (unsafe-socket->port (vector-ref v 0) #"a" '()))
+  (define-values (other-i other-o) (unsafe-socket->port (vector-ref v 1) #"b" '()))
+  ;; If the read blocks in the system, then the write never happens, and this test hangs
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" other-o) (flush-output other-o)))
+  (test #"x" read-bytes 1 i)
+  ;; More than the system's buffers hold
+  (define n 5000000)
+  (thread (lambda () (write-bytes (make-bytes n 65) o) (close-output-port o)))
+  (test n bytes-length (read-bytes n other-i))
+  (for-each close-input-port (list i other-i))
+  (close-output-port other-o))
 
 ;; --------------------------------------------------
 
@@ -1506,6 +1627,56 @@
            (test #f unsafe-port->socket o)
            (close-input-port i)
            (close-output-port o)])))))
+
+;; --------------------------------------------------
+;; Waiting for a system-level socket sleeps, instead of polling it all the time, and ends when there is something to read
+
+(let ()
+  (define l (tcp-listen 0 4 #t "127.0.0.1"))
+  (define-values (la lp ra rp) (tcp-addresses l #t))
+  (define-values (ci co) (tcp-connect "127.0.0.1" lp))
+  (define-values (si so) (tcp-accept l))
+  (define s (unsafe-port->socket ci))
+  ;; Count polls well before the timeout only: in the last millisecond, which is
+  ;; too short for a sleep on Windows, the scheduler polls until time is up.
+  (define polls 0)
+  (define start (current-inexact-monotonic-milliseconds))
+  (struct ready ()
+    #:property prop:evt
+    (unsafe-poller
+     (lambda (self wakeups)
+       (when (< (- (current-inexact-monotonic-milliseconds) start) 400)
+         (set! polls (add1 polls)))
+       (cond
+         [(unsafe-poll-fd s 'read) (values '(ready) #f)]
+         [else
+          (when wakeups (unsafe-poll-ctx-fd-wakeup wakeups s 'read))
+          (values #f self)]))))
+  (test #f sync/timeout 0.5 (ready))
+  (test #t < polls 100)
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" so) (flush-output so)))
+  (test 'ready sync/timeout 10 (ready))
+  (test #"x" read-bytes 1 ci)
+  (for-each close-input-port (list ci si))
+  (for-each close-output-port (list co so))
+  (tcp-close l))
+
+;; --------------------------------------------------
+;; The wakeup for a file descriptor that is not a socket
+
+(when (memq (system-type) '(unix macosx))
+  (define pipe (get-ffi-obj 'pipe #f (_fun (v : (_vector o _int 2)) -> (r : _int) -> (and (zero? r) v))))
+  (define v (pipe))
+  (test #t vector? v)
+  (define o (unsafe-file-descriptor->port (vector-ref v 1) 'pipe '(write)))
+  (define i (unsafe-file-descriptor->port (vector-ref v 0) 'pipe '(read)))
+  (define evt (unsafe-fd->evt (vector-ref v 0) 'read #f))
+  (test #f sync/timeout 0.1 evt)
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" o) (flush-output o)))
+  (test evt sync/timeout 10 evt)
+  (unsafe-fd->evt (vector-ref v 0) 'remove #f)
+  (close-input-port i)
+  (close-output-port o))
 
 ;; --------------------------------------------------
 

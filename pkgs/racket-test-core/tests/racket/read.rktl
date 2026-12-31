@@ -583,12 +583,31 @@
 
 (test 0 syntax->datum (vector-ref (syntax-e (read-syntax #f (open-input-string "#2()"))) 1))
 
+;; A declared length must not make a short input use a lot of memory
+(err/rt-test (readstr "#100000000(1 2 3)") exn:fail:read?)
+(err/rt-test (readstr "#fl100000000(1.0)") exn:fail:read?)
+(err/rt-test (readstr "#fx100000000(1)") exn:fail:read?)
+(err/rt-test (readstr "(#10000000(1) #10000000(1))") exn:fail:read?)
+(test 1000000 vector-length (readstr "#1000000(1)"))
 (err/rt-test (readstr "#2(1 2 3)") exn:fail:read?)
 (err/rt-test (readstr "#2000000000000000(1 2 3)") (readerrtype exn:fail:out-of-memory?))
 (err/rt-test (readstr "#111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111x1(1 2 3)") exn:fail:read?)
 
 (test #t (lambda (x) (eq? (car x) (cdr x))) (readstr "(#1=(1 2) . #0001#)"))
 (test #t (lambda (x) (and (box? x) (eq? x (unbox x)))) (readstr "#0=#&#0#"))
+;; Placeholders that lead only to each other
+(for ([s (in-list '("#0=#0#" "#0=#1=#0#" "#1=#0=#1#" "(#0=#1=#0#)" "#1=#2=#3=#1#"))])
+  (define result #f)
+  (define t (thread (lambda ()
+                      (set! result (with-handlers ([exn:fail? exn-message])
+                                     (readstr s))))))
+  (sync/timeout 2 t)
+  (kill-thread t)
+  (test #t string? result))
+(let loop ([n 0] [p 'end])
+  (when (n . < . 10)
+    (test 'end make-reader-graph p)
+    (loop (add1 n) (make-placeholder p))))
 (test #t (lambda (x) (and (vector? x) (eq? x (vector-ref x 0)) (eq? x (vector-ref x 1)))) (readstr "#0=#2(#0#)"))
 (test #t (lambda (x) (and (vector? x) (eq? (vector-ref x 1) (vector-ref x 2)))) (readstr "#3(#0=(1 2) #0#)"))
 (test '(1 1 1) readstr "(#0=1 #1=#0# #1#)")

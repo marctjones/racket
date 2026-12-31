@@ -246,6 +246,22 @@
                                     #:take (lambda (t i state) state)
                                     #:drop (lambda (t i state) state)))
 
+;; adding to a list that is not dense
+(let ()
+  (define tl (treelist-append (list->treelist (range 1040))
+                              (list->treelist (range 1040 1966))))
+  (define more (for/fold ([tl tl]) ([i (in-range 1966 2100)])
+                 (treelist-add tl i)))
+  (test (range 2100) treelist->list more)
+  (test (range 2100) values (for/list ([i (in-range 2100)]) (treelist-ref more i))))
+(let ()
+  (define tl (treelist-insert (list->treelist (range 953)) 476 'x))
+  (define more (for/fold ([tl tl]) ([i (in-range 40)])
+                 (treelist-add tl i)))
+  (test (append (range 476) '(x) (range 476 953) (range 40))
+        values
+        (for/list ([i (in-range 994)]) (treelist-ref more i))))
+
 ;; regression test by @6cdh
 (let ([tl (for/fold ([tl (treelist)])
                     ([_ 1025])
@@ -255,6 +271,17 @@
               ([_ 962])
       (treelist-delete tl 0)))
   (test 64 treelist-length (treelist-insert tl2 0 0)))
+
+;; taking more than once, where the index continues into a subtree
+(for ([size (in-list '(100 1100 3000 40000))])
+  (define tl (list->treelist (range size)))
+  (for ([i (in-range size 0 (- (quotient size 20)))])
+    (define t1 (treelist-take tl i))
+    (test (range i) treelist->list t1)
+    (for ([j (in-range 0 i (quotient size 10))])
+      (define t2 (treelist-take t1 j))
+      (test (range j) treelist->list t2)
+      (test (append (range j) '(x)) treelist->list (treelist-add t2 'x)))))
 
 ;; ----------------------------------------
 
@@ -644,6 +671,15 @@
 
 ;; dropping leaves interior nodes carrying a size vector, which copying and
 ;; snapshotting have to cope with
+
+;; dropping more than once, where the index continues into a subtree
+(for ([size (in-list '(100 1100 3000 40000))])
+  (define tl (list->treelist (range size)))
+  (for ([i (in-range 0 size (quotient size 20))])
+    (define d1 (treelist-drop tl i))
+    (test (range i size) treelist->list d1)
+    (for ([j (in-range 0 (- size i) (quotient size 10))])
+      (test (range (+ i j) size) treelist->list (treelist-drop d1 j)))))
 
 (let ()
   (define mtl (list->mutable-treelist (range 200)))

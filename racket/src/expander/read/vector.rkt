@@ -15,6 +15,18 @@
 (provide read-vector
          read-fixnum-or-flonum-vector)
 
+;; A declared length can ask for much more memory than the input takes, so
+;; limit the number of elements that are filled in to reach declared
+;; lengths, counted over everything that one `read` reads
+(define MAX-PADDING (expt 2 24))
+
+(define (check-padding amt in config)
+  (define total (+ amt (read-config-state-vector-padding (read-config-st config))))
+  (when (total . > . MAX-PADDING)
+    (reader-error in config
+                  "vector length declaration adds too many elements"))
+  (set-read-config-state-vector-padding! (read-config-st config) total))
+
 (define (read-vector read-one opener-c opener closer in config 
                      #:mode [vector-mode 'any]
                      #:length [expected-len #f])
@@ -58,6 +70,7 @@
         (when ((integer-length expected-len) . >= . 48)
           ;; implausibly large
           (raise (exn:fail:out-of-memory "out of memory" (current-continuation-marks))))
+        (check-padding (- expected-len len) in config)
         (define vec
           (case vector-mode
             [(any) (make-vector expected-len (last-or 0))]

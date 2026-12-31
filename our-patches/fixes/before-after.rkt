@@ -61,7 +61,9 @@
     (result (first parts) (string->number (second parts)) (third parts))))
 
 (define (median l) (list-ref (sort l <) (quotient (length l) 2)))
-(define (show n) (real->decimal-string n (cond [(>= n 100) 0] [(>= n 10) 1] [else 2])))
+(define (show n) (if (>= n 100)
+                     (number->string (inexact->exact (round n)))
+                     (real->decimal-string n (if (>= n 10) 1 2))))
 (define (show-all l) (format "~a (~a to ~a)" (show (median l)) (show (apply min l)) (show (apply max l))))
 
 (define (compare-bench file)

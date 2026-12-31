@@ -4056,6 +4056,12 @@
 )
 
 (mat disable-interrupts
+  ; the callable's code flags don't fit in a byte, and must still be writable
+  (let-values ([(o get) (open-bytevector-output-port)])
+    (compile-to-port
+     (list '(lambda (f) (foreign-callable __disable_interrupts f (int) int)))
+     o)
+    (procedure? (load-compiled-from-port (open-bytevector-input-port (get)))))
   (begin
     (define (check-foreign-call-interrupt-disable disable-on-call? disable-on-callback?)
       (let ([old-timer-handler (timer-interrupt-handler)]

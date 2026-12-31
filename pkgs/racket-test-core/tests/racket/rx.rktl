@@ -1852,6 +1852,11 @@
 ;; regexp-replace* disallows start matching after the first match:
 (test "baa" regexp-replace* #rx"^a" "aaa" "b")
 
+; text that a lookbehind needs can be before the place where the search continues
+(test "bb---" regexp-replace* #rx"(?<=bb)b*?b" "bbbbb" "-")
+(test #"bb---" regexp-replace* #rx#"(?<=bb)b*?b" #"bbbbb" #"-")
+(test "bbabb" regexp-replace* #rx"(?<=bb)c*?b" "bbabb" "-")
+
 ;; regexp-replace* disallows start matching after the first match:
 (test "bbb" regexp-replace* #rx"(?m:^a\n)" "a\na\na\n" "b")
 (test "bba\n" regexp-replace* #rx"(?m:^a[z\n])" "a\naza\n" "b")
@@ -2214,6 +2219,18 @@
 (test #t regexp-match? #px"[\u0406-\u04F0]" "\u04F0")
 (test #f regexp-match? #px"[\u0406-\u04F0]" "\u04F1")
 
+;; `regexp-split` and `regexp-match*` don't retain a pattern that can match ""
+(unless (eq? 'cgc (system-type 'gc))
+  (define (make-patterns op)
+    (for/list ([i 20])
+      (define rx (regexp (format "(x~a)*" i)))
+      (op rx "abc")
+      (make-weak-box rx)))
+  (for ([op (list regexp-split regexp-match*)])
+    (define bs (make-patterns op))
+    (collect-garbage)
+    (test #t < (for/sum ([b bs]) (if (weak-box-value b) 1 0)) 10)))
+
 (test #f regexp-match? "(?<!.)x" "éx")
 (test #f regexp-match? #"(?<!(?:ab|a))x" #"abx")
 (test #f regexp-match? #"(?<!(?:a|ab))x" #"abx")
@@ -2230,10 +2247,37 @@
 
 (test #t regexp-match? "(?:)(?:)" "")
 
+;; A long string without text that a match needs is refused quickly, and
+;; a string of 64 characters or more otherwise matches like a shorter one
+(let ([as (make-string 30000 #\a)]
+      [start (current-process-milliseconds)])
+  (test #f regexp-match? #rx"a*b" as)
+  (test #f regexp-match? #rx"(?i:a*b)" as)
+  (test #f regexp-match? #rx"a*\u03BB" (string-append "\u03BC" as))
+  (test '((0 . 1)) regexp-match-positions* #rx"a*b" (string-append "b" as))
+  (test #t < (- (current-process-milliseconds) start) 1000))
+(let ([as (make-string 100 #\a)]
+      [o (open-output-string)])
+  (test #f regexp-match #rx"a*b" as 0 #f o)
+  (test as get-output-string o)
+  (test #f regexp-match? #rx"a*b" (string-append "b" as "b") 1 101)
+  (test #t regexp-match? #rx"a*b" (string-append "b" as "b") 1 102)
+  (test #t regexp-match? #rx"(?<=b)a*$" as 0 #f #f #"b")
+  (test '((100 . 101)) regexp-match-positions #rx"(?:x|\u03BB)" (string-append as "\u03BB" as))
+  (test '((0 . 101)) regexp-match-positions #rx"a*[\u03B1-\u03C9]" (string-append as "\u03BB" as)))
+
 (test #t regexp-match? "(?<=b(?=a))a$" "ba")
 (test #t regexp-match? "(?<=b)(?=a)a$" "ba")
 (test #t regexp-match? "(?<=b(?(?=a)|c))a$" "ba")
 (test #t regexp-match? "(?<=b(?(?=a)|c))a$" "bca")
+
+;; Repeated groups that match different lengths, or set groups that must be undone
+(test '((0 . 3)) regexp-match-positions #px"^(?:(?(?=a)ab|c))*" "cab")
+(test '((0 . 2) (1 . 2)) regexp-match-positions #px"^(?:(?(?=a)ab|c))*([^c])" "cab")
+(test '((0 . 3) (0 . 1)) regexp-match-positions #px"^(?:(?=(.))a)*ab" "aab")
+(let* ([s (bytes-append (make-bytes 40 (char->integer #\c)) #"ab")]
+       [m (regexp-match-positions #px#"^(?:(?(?=a)ab|c))*([^abc])" s)])
+  (test #f values m))
 
 (test #f regexp-match? #px"^\\p{C}$" "\U1F600")
 (test #t regexp-match? #px"^\\p{C}$" "\uE000")

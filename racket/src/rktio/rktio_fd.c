@@ -41,6 +41,7 @@ struct rktio_fd_t {
   };
   struct Win_FD_Input_Thread *th; /* input mode */
   struct Win_FD_Output_Thread *oth; /* output mode */
+  struct Win_FD_Overlapped *ovl; /* when `modes & RKTIO_OPEN_OVERLAPPED` */
   int unblocked; /* whether non-blocking mode is installed */
   int write_limit; /* non-0 => max on amount to try writing */
   char *buffer; /* shared with reading thread */
@@ -112,6 +113,39 @@ typedef struct Win_FD_Output_Thread {
   HANDLE thread;
 } Win_FD_Output_Thread;
 
+/* For a pipe handle with `RKTIO_OPEN_OVERLAPPED`: one read and one
+   write can be in progress at the same time. The buffers belong to the
+   system while an operation is pending, so a record can be freed only
+   after its operation has ended.
+
+   The system cancels a pending operation when the OS thread that
+   started it exits, and that can be a thread of a place or of a
+   parallel-thread pool. An operation that ends that way is started
+   again, instead of being reported as an error. */
+
+# define RKTIO_OVERLAPPED_BUFFSIZE 32768
+
+typedef struct Win_FD_Overlapped_Op {
+  OVERLAPPED o; /* `hEvent` is a manual-reset event */
+  int pending;
+  int err;
+  int eof; /* 1 => mid-stream, 2 => permanent; for reading, only */
+  DWORD offset, len; /* what is left in `buffer` */
+  char *buffer;
+} Win_FD_Overlapped_Op;
+
+typedef struct Win_FD_Overlapped {
+  CRITICAL_SECTION lock;
+  Win_FD_Overlapped_Op rd, wr;
+} Win_FD_Overlapped;
+
+static Win_FD_Overlapped *init_overlapped(rktio_fd_t *rfd);
+static void deinit_overlapped(rktio_fd_t *rfd);
+static int overlapped_read_ready(rktio_fd_t *rfd);
+static int overlapped_write_ready(rktio_fd_t *rfd);
+static intptr_t overlapped_read(rktio_fd_t *rfd, char *buffer, intptr_t len, rktio_err_t *err);
+static intptr_t overlapped_write(rktio_fd_t *rfd, const char *buffer, intptr_t len, rktio_err_t *err);
+
 # define RKTIO_FD_BUFFSIZE 4096
 
 static void init_read_fd(rktio_t *rktio, rktio_fd_t *rfd);
@@ -122,6 +156,7 @@ static void deinit_fd(rktio_fd_t *rfd, int full_close)
 {
   deinit_read_fd(rfd, full_close);
   deinit_write_fd(rfd, full_close);
+  deinit_overlapped(rfd);
 }
 
 #define DELAYED_CONSOLE_HANDLE ((HANDLE)-2)
@@ -569,8 +604,10 @@ rktio_ok_t rktio_internal_close(rktio_t *rktio /* may be NULL */, rktio_fd_t *rf
 
 void rktio_forget(rktio_t *rktio, rktio_fd_t *rfd)
 {
-#ifdef RKTIO_WINDOWS_SYSTEM
-  deinit_fd(rfd, 1);
+#ifdef RKTIO_SYSTEM_WINDOWS
+  /* The handle stays open, because it belongs to the caller */
+  if (!(rfd->modes & RKTIO_OPEN_SOCKET))
+    deinit_fd(rfd, 0);
 #endif
   free(rfd);
 }
@@ -638,6 +675,24 @@ static int try_get_fd_char(int fd, int *ready)
 }
 #endif
 
+#ifdef RKTIO_SYSTEM_WINDOWS
+static int poll_only_read_ready(rktio_fd_t *rfd)
+{
+  if (rktio_fd_is_regular_file(NULL, rfd))
+    return 1;
+
+  if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
+    DWORD avail;
+    if (PeekNamedPipe(rfd->fd, NULL, 0, NULL, &avail, NULL))
+      return avail > 0;
+    /* closed by the other side, or an error that a read will report */
+    return 1;
+  }
+
+  return WaitForSingleObject(rfd->fd, 0) != WAIT_TIMEOUT;
+}
+#endif
+
 static int do_poll_read_ready(rktio_t *rktio, rktio_fd_t *rfd, rktio_err_t *err)
 {
   if (rktio_fd_is_regular_file(rktio, rfd))
@@ -697,8 +752,14 @@ static int do_poll_read_ready(rktio_t *rktio, rktio_fd_t *rfd, rktio_err_t *err)
   }
 #endif
 #ifdef RKTIO_SYSTEM_WINDOWS
+  if (rfd->modes & RKTIO_OPEN_POLL_ONLY)
+    return (poll_only_read_ready(rfd) ? RKTIO_POLL_READY : RKTIO_POLL_NOT_READY);
+
   if (rfd->modes & RKTIO_OPEN_SOCKET)
     return rktio_socket_poll_read_ready(rktio, rfd, err);
+
+  if (rfd->modes & RKTIO_OPEN_OVERLAPPED)
+    return (overlapped_read_ready(rfd) ? RKTIO_POLL_READY : RKTIO_POLL_NOT_READY);
 
   init_read_fd(rktio, rfd);
 
@@ -808,6 +869,9 @@ static int poll_write_ready_or_flushed(rktio_t *rktio, rktio_fd_t *rfd, int chec
       return RKTIO_POLL_READY;
     return rktio_socket_poll_write_ready(rktio, rfd, err);
   }
+
+  if (rfd->modes & RKTIO_OPEN_OVERLAPPED)
+    return (overlapped_write_ready(rfd) ? RKTIO_POLL_READY : RKTIO_POLL_NOT_READY);
   
   if (rfd->oth) {
     /* Pipe output that can block or needs a background flush */
@@ -903,6 +967,22 @@ void rktio_poll_add(rktio_t *rktio, rktio_fd_t *rfd, rktio_poll_set_t *fds, int 
   RKTIO_FD_SET(rfd->fd, fds2);
 #endif  
 #ifdef RKTIO_SYSTEM_WINDOWS
+  if (rfd->modes & RKTIO_OPEN_POLL_ONLY) {
+    if (modes & RKTIO_POLL_READ) {
+      if (poll_only_read_ready(rfd))
+        rktio_poll_set_add_nosleep(rktio, fds);
+      else if (GetFileType(rfd->fd) == FILE_TYPE_PIPE) {
+        /* There's no way to wait for data in a pipe without reading,
+           so look again after a while */
+        rktio_poll_set_limit_sleep(fds, 10);
+      } else
+        rktio_poll_set_add_handle(rktio, (intptr_t)rfd->fd, fds, 0);
+    }
+    if (modes & (RKTIO_POLL_WRITE | RKTIO_POLL_FLUSH))
+      rktio_poll_set_add_nosleep(rktio, fds);
+    return;
+  }
+
   if (rfd->modes & RKTIO_OPEN_SOCKET) {
     /* RKTIO_FD_SET(), etc., for Windows expects sockets */
     rktio_poll_set_t *fds2;
@@ -916,6 +996,19 @@ void rktio_poll_add(rktio_t *rktio, rktio_fd_t *rfd, rktio_poll_set_t *fds, int 
     }
     fds2 = RKTIO_GET_FDSET(fds, 2);
     RKTIO_FD_SET((intptr_t)rfd->sock, fds2);
+  } else if (rfd->modes & RKTIO_OPEN_OVERLAPPED) {
+    if (modes & RKTIO_POLL_READ) {
+      if (overlapped_read_ready(rfd))
+        rktio_poll_set_add_nosleep(rktio, fds);
+      else
+        rktio_poll_set_add_handle(rktio, (intptr_t)rfd->ovl->rd.o.hEvent, fds, 0);
+    }
+    if (modes & (RKTIO_POLL_WRITE | RKTIO_POLL_FLUSH)) {
+      if (overlapped_write_ready(rfd))
+        rktio_poll_set_add_nosleep(rktio, fds);
+      else
+        rktio_poll_set_add_handle(rktio, (intptr_t)rfd->ovl->wr.o.hEvent, fds, 0);
+    }
   } else {
     force_console(rfd);
 
@@ -1052,6 +1145,13 @@ static intptr_t do_read_converted(rktio_t *rktio, rktio_fd_t *rfd, char *buffer,
 #ifdef RKTIO_SYSTEM_WINDOWS
   if (rfd->modes & RKTIO_OPEN_SOCKET)
     return rktio_socket_read(rktio, rfd, buffer, len, err);
+
+  if (rfd->modes & RKTIO_OPEN_OVERLAPPED) {
+    intptr_t i, got = overlapped_read(rfd, buffer, len, err);
+    if (is_converted)
+      for (i = 0; i < got; i++) is_converted[i] = 0;
+    return got;
+  }
 
   init_read_fd(rktio, rfd);
 
@@ -1617,6 +1717,9 @@ static intptr_t do_write(rktio_t *rktio, rktio_fd_t *rfd, const char *buffer, in
 
   if (rfd->modes & RKTIO_OPEN_SOCKET)
     return rktio_socket_write(rktio, rfd, buffer, len, err);
+
+  if (rfd->modes & RKTIO_OPEN_OVERLAPPED)
+    return overlapped_write(rfd, buffer, len, err);
 
   force_console(rfd);
 
@@ -2403,6 +2506,265 @@ uintptr_t rktio_current_terminal_position(void)
 #endif
   return c;
 }
+
+/*========================================================================*/
+/* overlapped pipes                                                       */
+/*========================================================================*/
+
+#ifdef RKTIO_SYSTEM_WINDOWS
+
+static Win_FD_Overlapped *init_overlapped(rktio_fd_t *rfd)
+{
+  Win_FD_Overlapped *ovl, *old;
+
+  if (rfd->ovl)
+    return rfd->ovl;
+
+  ovl = calloc(1, sizeof(Win_FD_Overlapped));
+  InitializeCriticalSection(&ovl->lock);
+  ovl->rd.o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+  ovl->wr.o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+  ovl->rd.buffer = malloc(RKTIO_OVERLAPPED_BUFFSIZE);
+  ovl->wr.buffer = malloc(RKTIO_OVERLAPPED_BUFFSIZE);
+
+  /* The reading and the writing port have locks of their own */
+  old = InterlockedCompareExchangePointer((void * volatile *)&rfd->ovl, ovl, NULL);
+  if (old) {
+    CloseHandle(ovl->rd.o.hEvent);
+    CloseHandle(ovl->wr.o.hEvent);
+    DeleteCriticalSection(&ovl->lock);
+    free(ovl->rd.buffer);
+    free(ovl->wr.buffer);
+    free(ovl);
+    return old;
+  }
+
+  return ovl;
+}
+
+static void finish_overlapped_op(HANDLE fd, Win_FD_Overlapped_Op *op)
+{
+  if (op->pending) {
+    DWORD got;
+    (void)CancelIoEx(fd, &op->o);
+    /* Either cancelled or completed, but the system may still use the
+       record and the buffer until this call returns: */
+    (void)GetOverlappedResult(fd, &op->o, &got, TRUE);
+    op->pending = 0;
+  }
+  CloseHandle(op->o.hEvent);
+  free(op->buffer);
+}
+
+static void deinit_overlapped(rktio_fd_t *rfd)
+{
+  Win_FD_Overlapped *ovl = rfd->ovl;
+
+  if (ovl) {
+    finish_overlapped_op(rfd->fd, &ovl->rd);
+    finish_overlapped_op(rfd->fd, &ovl->wr);
+    DeleteCriticalSection(&ovl->lock);
+    free(ovl);
+    rfd->ovl = NULL;
+  }
+}
+
+static int is_pipe_eof_error(DWORD err)
+{
+  return ((err == ERROR_BROKEN_PIPE)
+          || (err == ERROR_PIPE_NOT_CONNECTED)
+          || (err == ERROR_HANDLE_EOF));
+}
+
+/* Starts a read if nothing is available and none is pending, and
+   returns 1 if there's data, an end-of-file or an error to report;
+   lock held */
+static int advance_overlapped_read(rktio_fd_t *rfd, Win_FD_Overlapped_Op *op)
+{
+  while (1) {
+    DWORD got = 0, err = 0;
+
+    if (op->len || op->eof || op->err)
+      return 1;
+
+    if (!op->pending) {
+      if (ReadFile(rfd->fd, op->buffer, RKTIO_OVERLAPPED_BUFFSIZE, NULL, &op->o))
+        op->pending = 1;
+      else {
+        err = GetLastError();
+        if ((err == ERROR_IO_PENDING) || (err == ERROR_MORE_DATA)) {
+          op->pending = 1;
+          err = 0;
+        }
+      }
+    }
+
+    if (op->pending) {
+      if (!GetOverlappedResult(rfd->fd, &op->o, &got, FALSE)) {
+        err = GetLastError();
+        if (err == ERROR_IO_INCOMPLETE)
+          return 0;
+        if (err == ERROR_MORE_DATA)
+          err = 0; /* part of a message */
+      }
+      op->pending = 0;
+    }
+
+    if (err == ERROR_OPERATION_ABORTED) {
+      /* The OS thread that started the read is gone, so try again */
+    } else if (is_pipe_eof_error(err))
+      op->eof = 2;
+    else if (err)
+      op->err = err;
+    else if (!got) {
+      /* As for other pipes, we interpret a send of 0 bytes as a
+         mid-stream EOF. */
+      op->eof = 1;
+    } else {
+      op->offset = 0;
+      op->len = got;
+    }
+  }
+}
+
+/* Returns 1 if there's no write in progress; lock held */
+static int advance_overlapped_write(rktio_fd_t *rfd, Win_FD_Overlapped_Op *op)
+{
+  while (1) {
+    DWORD wrote = 0, err = 0;
+
+    if (op->err)
+      return 1; /* reported by the next write */
+
+    if (!op->pending) {
+      if (!op->len)
+        return 1;
+      if (WriteFile(rfd->fd, op->buffer + op->offset, op->len, NULL, &op->o))
+        op->pending = 1;
+      else {
+        err = GetLastError();
+        if (err == ERROR_IO_PENDING) {
+          op->pending = 1;
+          err = 0;
+        }
+      }
+    }
+
+    if (op->pending) {
+      if (!GetOverlappedResult(rfd->fd, &op->o, &wrote, FALSE)) {
+        err = GetLastError();
+        if (err == ERROR_IO_INCOMPLETE)
+          return 0;
+      }
+      op->pending = 0;
+    }
+
+    if (err && (err != ERROR_OPERATION_ABORTED)) {
+      op->err = err;
+      op->len = 0;
+    } else {
+      /* If the OS thread that started the write is gone, then continue
+         with the part that has not been written */
+      if (wrote > op->len)
+        wrote = op->len;
+      op->offset += wrote;
+      op->len -= wrote;
+    }
+  }
+}
+
+static int overlapped_read_ready(rktio_fd_t *rfd)
+{
+  Win_FD_Overlapped *ovl = init_overlapped(rfd);
+  int ready;
+
+  EnterCriticalSection(&ovl->lock);
+  ready = advance_overlapped_read(rfd, &ovl->rd);
+  LeaveCriticalSection(&ovl->lock);
+
+  return ready;
+}
+
+static int overlapped_write_ready(rktio_fd_t *rfd)
+{
+  int ready;
+
+  if (!rfd->ovl)
+    return 1; /* nothing written so far */
+
+  EnterCriticalSection(&rfd->ovl->lock);
+  ready = advance_overlapped_write(rfd, &rfd->ovl->wr);
+  LeaveCriticalSection(&rfd->ovl->lock);
+
+  return ready;
+}
+
+static intptr_t overlapped_read(rktio_fd_t *rfd, char *buffer, intptr_t len, rktio_err_t *err)
+{
+  Win_FD_Overlapped *ovl;
+  Win_FD_Overlapped_Op *op;
+  intptr_t result = 0;
+
+  if (!len)
+    return 0;
+
+  ovl = init_overlapped(rfd);
+  op = &ovl->rd;
+
+  EnterCriticalSection(&ovl->lock);
+  if (advance_overlapped_read(rfd, op)) {
+    if (op->len) {
+      result = ((len < (intptr_t)op->len) ? len : (intptr_t)op->len);
+      memcpy(buffer, op->buffer + op->offset, result);
+      op->offset += (DWORD)result;
+      op->len -= (DWORD)result;
+    } else if (op->eof) {
+      result = RKTIO_READ_EOF;
+      if (op->eof == 1)
+        op->eof = 0;
+    } else {
+      rktio_set_windows_error(err, op->err);
+      result = RKTIO_READ_ERROR;
+    }
+  }
+  LeaveCriticalSection(&ovl->lock);
+
+  return result;
+}
+
+static intptr_t overlapped_write(rktio_fd_t *rfd, const char *buffer, intptr_t len, rktio_err_t *err)
+{
+  Win_FD_Overlapped *ovl;
+  Win_FD_Overlapped_Op *op;
+  intptr_t result = 0;
+
+  /* Writing 0 bytes would be an end-of-file for the other side */
+  if (!len)
+    return 0;
+
+  ovl = init_overlapped(rfd);
+  op = &ovl->wr;
+
+  EnterCriticalSection(&ovl->lock);
+  if (advance_overlapped_write(rfd, op)) {
+    if (!op->err) {
+      result = ((len < RKTIO_OVERLAPPED_BUFFSIZE) ? len : RKTIO_OVERLAPPED_BUFFSIZE);
+      memcpy(op->buffer, buffer, result);
+      op->offset = 0;
+      op->len = (DWORD)result;
+      (void)advance_overlapped_write(rfd, op);
+    }
+    if (op->err) {
+      rktio_set_windows_error(err, op->err);
+      result = RKTIO_WRITE_ERROR;
+    }
+  }
+  LeaveCriticalSection(&ovl->lock);
+
+  return result;
+}
+
+#endif
 
 /*========================================================================*/
 /* console                                                                */

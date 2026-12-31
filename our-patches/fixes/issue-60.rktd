@@ -1,0 +1,5 @@
+#hash((name . "no library for Windows named pipes")
+      (before . plain)
+      (tests . (("tests/windows/faults.rkt" "60")))
+      (timings . ())
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

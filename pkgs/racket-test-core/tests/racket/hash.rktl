@@ -643,6 +643,28 @@
 
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Every element of a long vector counts for `equal?`-based hashing
+
+(let ()
+  (define (codes len wrap)
+    (hash-count (for/hash ([i 500])
+                  (define v (make-vector len 0))
+                  (vector-set! v (sub1 len) i)
+                  (values (equal-hash-code (wrap v)) #t))))
+  (for ([len '(1 64 65 100 1000)])
+    (test 500 codes len values)
+    (test 500 codes len vector->immutable-vector)
+    (test 500 codes len (lambda (v) (chaperone-vector v (lambda (v i e) e) (lambda (v i e) e)))))
+  ;; hashing still ends early for nested and cyclic data
+  (define start (current-process-milliseconds))
+  (define cyclic (make-vector 3 0))
+  (vector-set! cyclic 0 cyclic)
+  (vector-set! cyclic 2 cyclic)
+  (test #t exact-integer? (equal-hash-code cyclic))
+  (test #t exact-integer? (equal-hash-code (for/fold ([d 0]) ([i 40]) (vector d d d))))
+  (test #t < (- (current-process-milliseconds) start) 1000))
+
+;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Use keys that are a multiple of a power of 2 to
 ; get "almost" collisions that force the hash table
 ; to use a deeper tree.
@@ -804,6 +826,21 @@
                           (v) in-hash-values in-weak-hash-values values)
 (hash-remove-iterate-test* [make-weak-hash make-weak-hasheq make-weak-hasheqv make-weak-hashalw]
                            (p) in-hash-pairs in-weak-hash-pairs car)
+
+;; ----------------------------------------
+;; Every character of a string, and every byte of a byte string or path,
+;; counts for `equal?`-based hashing
+
+(for ([n '(1 16 17 40 100 500)])
+  (define (codes make)
+    (hash-count (for/hash ([i n]) (values (equal-hash-code (make i)) #t))))
+  (define (changed-bytes i)
+    (define s (make-bytes n 97))
+    (bytes-set! s i 98)
+    s)
+  (test n codes (lambda (i) (bytes->string/latin-1 (changed-bytes i))))
+  (test n codes changed-bytes)
+  (test n codes (lambda (i) (bytes->path (changed-bytes i)))))
 
 ;; ----------------------------------------
 ;; weak and ephemeron hash tables
@@ -1238,6 +1275,27 @@
     (collect-garbage)
     (test #f weak-box-value b)
     (black-box ht)))
+
+;; ----------------------------------------
+;; `hash-keys` gives keys in the same order as `hash-values` gives values
+
+(let ()
+  (define (fill! ht) (for ([i 500]) (hash-set! ht (number->string i) i)) ht)
+  (for ([ht (list (for/hash ([i 500]) (values (number->string i) i))
+                  (for/hasheqv ([i 500]) (values i i))
+                  (fill! (make-hash))
+                  (fill! (make-hashalw)))])
+    (test (hash-values ht) map (lambda (k) (hash-ref ht k)) (hash-keys ht)))
+  ;; an interposition on values is not called
+  (define called? #f)
+  (define ht (impersonate-hash (fill! (make-hash))
+                               (lambda (ht k) (values k (lambda (ht k v) (set! called? #t) v)))
+                               (lambda (ht k v) (values k v))
+                               (lambda (ht k) k)
+                               (lambda (ht k) (string-append k "!"))))
+  (test 500 length (hash-keys ht))
+  (test #t andmap (lambda (k) (regexp-match? #rx"!$" k)) (hash-keys ht))
+  (test #f values called?))
 
 ;; ----------------------------------------
 

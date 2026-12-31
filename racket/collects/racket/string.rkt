@@ -82,7 +82,9 @@
 ;; of the regexp (strings are converted using `regexp-quote'), and versions
 ;; that match at the beginning/end.
 (define get-rxs
-  (let ([t (make-weak-hasheq)] [t+ (make-weak-hasheq)])
+  ;; Ephemeron tables, because `regexp` can keep the string that it is given,
+  ;; and that can be the key itself
+  (let ([t (make-ephemeron-hasheq)] [t+ (make-ephemeron-hasheq)])
     (let ([spaces '(#px"\\s+" #px"^\\s+" #px"\\s+$")])
       (hash-set! t none spaces)
       (hash-set! t+ none spaces))
@@ -103,18 +105,61 @@
                   (list (pregexp s) (pregexp ^s) (pregexp s$))
                   (list (regexp  s) (regexp  ^s) (regexp  s$)))))))))
 
+;; The characters that `\s` matches in a pregexp
+(define (is-whitespace? c)
+  (or (eq? c #\space)
+      (eq? c #\tab)
+      (eq? c #\newline)
+      (eq? c #\return)
+      (eq? c #\page)))
+
 ;; returns start+end positions, #f when no trimming should happen
-(define (internal-trim who str sep l? r? rxs)
+(define (internal-trim who str sep l? r? +?)
+  ;; Whitespace and strings are looked for from each end, since a regexp that
+  ;; ends in `$` is tried at every position. An empty string goes through
+  ;; `get-rxs` like a regexp, and so does a bad argument, for the error.
+  (define scan? (or (eq? sep none)
+                    (and (string? sep) (not (eqv? 0 (string-length sep))))))
+  (define rxs (if scan? #f (cdr (get-rxs who sep +?))))
   (unless (string? str) (raise-argument-error who "string?" str))
-  (define l
-    (and l? (let ([p (regexp-match-positions (car rxs) str)])
-              (and p (let ([p (cdar p)]) (and (> p 0) p))))))
-  (define r
-    (and r? (let ([p (regexp-match-positions (cadr rxs) str)])
-              (and p (let ([p (caar p)])
-                       (and (< p (string-length str))
-                            (if (and l (> l p)) l p)))))))
-  (values l r))
+  (define len (string-length str))
+  (define left ; end of the match at the start, 0 if none
+    (cond [(not l?) 0]
+          [(not scan?) (let ([p (regexp-match-positions (car rxs) str)])
+                         (if p (cdar p) 0))]
+          [(eq? sep none) (let loop ([i 0])
+                            (if (and (< i len) (is-whitespace? (string-ref str i)))
+                                (loop (add1 i))
+                                i))]
+          [else (let ([n (string-length sep)])
+                  (let loop ([i 0])
+                    (if (string-at? str i sep n len)
+                        (if +? (loop (+ i n)) (+ i n))
+                        i)))]))
+  (define right ; start of the match at the end, `len` if none
+    (cond [(not r?) len]
+          [(not scan?) (let ([p (regexp-match-positions (cadr rxs) str)])
+                         (if p (caar p) len))]
+          [(eq? sep none) (let loop ([i len])
+                            (if (and (> i 0) (is-whitespace? (string-ref str (sub1 i))))
+                                (loop (sub1 i))
+                                i))]
+          [else (let ([n (string-length sep)])
+                  (let loop ([i len])
+                    (if (string-at? str (- i n) sep n len)
+                        (if +? (loop (- i n)) (- i n))
+                        i)))]))
+  (values (and (> left 0) left)
+          (and (< right len) (max left right))))
+
+;; Is `sep`, of length `n`, in `str`, of length `len`, at position `i`?
+(define (string-at? str i sep n len)
+  (and (>= i 0)
+       (<= (+ i n) len)
+       (let loop ([j 0])
+         (or (= j n)
+             (and (char=? (string-ref str (+ i j)) (string-ref sep j))
+                  (loop (add1 j)))))))
 
 ;; See http://en.wikipedia.org/wiki/Trimming_(computer_programming) for a nice
 ;; overview of popular names etc for these functions;
@@ -122,8 +167,7 @@
 ;; to implement trimming.
 (define (string-trim str [sep none]
                      #:left? [l? #t] #:right? [r? #t] #:repeat? [+? #f])
-  (define rxs (get-rxs 'string-trim sep +?))
-  (define-values [l r] (internal-trim 'string-trim str sep l? r? (cdr rxs)))
+  (define-values [l r] (internal-trim 'string-trim str sep l? r? +?))
   (cond [(and l r) (substring str l r)]
         [l         (substring str l)]
         [r         (substring str 0 r)]
@@ -132,7 +176,7 @@
 (define (internal-split who str sep trim? +?)
   (define rxs (get-rxs who sep +?))
   (define-values [l r]
-    (if trim? (internal-trim who str sep #t #t (cdr rxs)) (values #f #f)))
+    (if trim? (internal-trim who str sep #t #t +?) (values #f #f)))
   (define strs (regexp-split (car rxs) str (or l 0) r))
   ;; Seems to make more sense for these functions (eg, this corresponds to
   ;; simple uses where `string-split' in Emacs uses t for `omit-nulls' (but we
@@ -142,12 +186,6 @@
 ;; A faster split implementation when splitting on whitespace. The
 ;; string will also be trimmed.
 (define (internal-split-whitespace str)
-  (define (is-whitespace? c)
-    (or (eq? c #\space)
-        (eq? c #\tab)
-        (eq? c #\newline)
-        (eq? c #\return)
-        (eq? c #\page)))
   (define len (string-length str))
   (let loop ([beg 0] [end 0])
     (cond [(= end len)
@@ -174,7 +212,7 @@
   (string-join (internal-split 'string-normalize-spaces str sep trim? +?)
                space))
 
-(define replace-cache (make-weak-hasheq))
+(define replace-cache (make-ephemeron-hasheq))
 (define (string-replace str from to #:all? [all? #t])
   (unless (string? str) (raise-argument-error 'string-replace "string?" str))
   (unless (string? to)  (raise-argument-error 'string-replace "string?" to))

@@ -3,7 +3,8 @@
 ;; rules for iOS apps are one reason). With `code-download-disabled` as #t in the installation's
 ;; config.rktd, the package manager, the git client and the PLaneT resolver raise an exception before
 ;; any network access. It is in that file, and not a parameter or an environment variable, so that a
-;; program can't turn it off. A config.rktd that is there but can't be read refuses downloads too.
+;; program can't turn it off. A config.rktd that can't be read, or that has anything but #t or #f there,
+;; refuses downloads too.
 (require racket/private/config)
 (provide code-download-disabled?
          check-code-download-allowed!)
@@ -17,10 +18,10 @@
          (file-exists? file)
          (let ([config (call-with-input-file* file
                          (lambda (in) (call-with-default-reading-parameterization (lambda () (read in)))))])
-           (cond
-             [(not (hash? config)) 'unreadable]
-             [(eq? #t (hash-ref config 'code-download-disabled #f)) 'disabled]
-             [else #f])))))
+           (case (and (hash? config) (hash-ref config 'code-download-disabled #f))
+             [(#t) 'disabled]
+             [(#f) (if (hash? config) #f 'unreadable)]
+             [else 'unreadable])))))
 
 ;; The answer from a file that was read is kept; a failure to read may pass (a sandbox, for example)
 (define cached 'unknown)
@@ -40,5 +41,5 @@
                       (symbol->string who)
                       (if (eq? why 'disabled)
                           ": packages cannot be downloaded: this installation's config.rktd forbids it"
-                          ": packages cannot be downloaded: this installation's config.rktd is damaged or can't be read"))
+                          ": packages cannot be downloaded: this installation's config.rktd can't be read, or its code-download-disabled is not #t or #f"))
                      (current-continuation-marks)))))

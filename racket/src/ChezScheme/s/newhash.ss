@@ -1148,44 +1148,22 @@ Documentation notes:
       (let ([hc2 (fx+/wraparound hc (fxsll/wraparound (fx+/wraparound hc k) 10))])
         (fxlogxor hc2 (fxsrl hc2 6))))
 
+    ;; Every byte or character counts: a sample gives the same code to keys that
+    ;; differ only between the sampled positions, such as long paths
     (define bytevector-hash
       (lambda (bv)
-        (define (bvupdate hc bv i)
-          (update hc (bytevector-u8-ref bv i)))
         (let ([n (bytevector-length bv)])
-          (if (fx<= n 16)
-              (do ([i 0 (fx+ i 1)] [hc 440697712 (bvupdate hc bv i)])
-                ((fx= i n) (hcabs hc)))
-              (do ([i 0 (fx+ i 1)]
-                   [hc 440697712 (bvupdate hc bv i)])
-                  ((fx= i 5)
-                   (do ([i (fx- n 5) (fx+ i 1)]
-                        [hc hc (bvupdate hc bv i)])
-                       ((fx= i n)
-                        (let ([stride (fxsrl n 4)])
-                          (do ([i 5 (fx+ i stride)]
-                               [hc hc (bvupdate hc bv i)])
-                              ((fx>= i n) (hcabs hc))))))))))))
+          (do ([i 0 (fx+ i 1)]
+               [hc 440697712 (update hc (bytevector-u8-ref bv i))])
+              ((fx= i n) (hcabs hc))))))
 
     (set-who! string-hash
       (lambda (s)
-        (define (strupdate hc s i)
-          (update hc (char->integer (string-ref s i))))
         (unless (string? s) ($oops who "~s is not a string" s))
         (let ([n (string-length s)])
-          (if (fx<= n 16)
-              (do ([i 0 (fx+ i 1)] [hc 523658599 (strupdate hc s i)])
-                  ((fx= i n) (hcabs hc)))
-              (do ([i 0 (fx+ i 1)]
-                   [hc 523658599 (strupdate hc s i)])
-                  ((fx= i 5)
-                   (do ([i (fx- n 5) (fx+ i 1)]
-                        [hc hc (strupdate hc s i)])
-                       ((fx= i n)
-                        (let ([stride (fxsrl n 4)])
-                          (do ([i 5 (fx+ i stride)]
-                               [hc hc (strupdate hc s i)])
-                              ((fx>= i n) (hcabs hc))))))))))))
+          (do ([i 0 (fx+ i 1)]
+               [hc 523658599 (update hc (char->integer (string-ref s i)))])
+              ((fx= i n) (hcabs hc))))))
 
     (set-who! string-ci-hash
       (lambda (s)

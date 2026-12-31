@@ -284,11 +284,12 @@
           [(fasl-type-graph) (read-fasl p (let ([new-g (make-vector (read-uptr p) #f)])
                                             (let ([n (read-uptr p)])
                                               (unless (or (zero? n) (and g (>= (vector-length g) n)))
-                                                (bogus "incompatible external vector in ~a" (port-name p))))
-                                            (when g
-                                              (let ([delta (fx- (vector-length new-g) (vector-length g))])
+                                                (bogus "incompatible external vector in ~a" (port-name p)))
+                                              ;; like "fasl.c", use only as many externals as this entry
+                                              ;; declares; the first entry of `compile-to-port` declares none
+                                              (let ([delta (fx- (vector-length new-g) n)])
                                                 (let loop ([i 0])
-                                                  (unless (fx= i (vector-length g))
+                                                  (unless (fx= i n)
                                                     (vector-set! new-g (fx+ i delta) (vector-ref g i))
                                                     (loop (fx+ i 1))))))
                                             new-g))]

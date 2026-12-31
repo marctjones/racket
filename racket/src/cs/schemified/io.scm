@@ -2352,8 +2352,8 @@
          (|#%name|
           hash-keys
           (lambda (h_0 try-order?_0)
-            (if try-order?_0
-              (hash-map h_0 (lambda (k_0 v_0) k_0) #t)
+            (if (if try-order?_0 try-order?_0 (not (impersonator? h_0)))
+              (hash-map h_0 (lambda (k_0 v_0) k_0) try-order?_0)
               (letrec*
                ((loop_0
                  (|#%name|
@@ -2813,7 +2813,9 @@
 (define RKTIO_OPEN_INIT 8192)
 (define RKTIO_OPEN_OWN 16384)
 (define RKTIO_OPEN_REPLACE_PERMS 32768)
+(define RKTIO_OPEN_POLL_ONLY 262144)
 (define RKTIO_OPEN_TRACK_TERMINAL_OUTPUT 65536)
+(define RKTIO_OPEN_OVERLAPPED 131072)
 (define RKTIO_STDIN 0)
 (define RKTIO_STDOUT 1)
 (define RKTIO_STDERR 2)
@@ -4328,38 +4330,22 @@
     (let ((lock_0 (core-port-lock p_0)))
       (if (eq? lock_0 #t)
         (if atomic?_0
-          (letrec*
-           ((loop_0
-             (|#%name|
-              loop
-              (lambda ()
-                (let ((or-part_0 (unsafe-struct*-cas! p_0 2 #t 'to-atomic)))
-                  (if or-part_0 or-part_0 (loop_0)))))))
-           (loop_0))
+          (if (unsafe-struct*-cas! p_0 2 #t 'to-atomic)
+            (void)
+            (port-lock-require-atomic! p_0 atomic?_0))
           (void))
         (if (eq? lock_0 'to-atomic)
           (if atomic?_0
             (void)
-            (letrec*
-             ((loop_0
-               (|#%name|
-                loop
-                (lambda ()
-                  (let ((or-part_0 (unsafe-struct*-cas! p_0 2 'to-atomic #t)))
-                    (if or-part_0 or-part_0 (loop_0)))))))
-             (loop_0)))
+            (if (unsafe-struct*-cas! p_0 2 'to-atomic #t)
+              (void)
+              (port-lock-require-atomic! p_0 atomic?_0)))
           (if (eq? lock_0 'in-atomic)
             (if atomic?_0
               (void)
-              (letrec*
-               ((loop_0
-                 (|#%name|
-                  loop
-                  (lambda ()
-                    (if (unsafe-struct*-cas! p_0 2 'in-atomic #t)
-                      (void)
-                      (loop_0))))))
-               (loop_0)))
+              (if (unsafe-struct*-cas! p_0 2 'in-atomic #t)
+                (void)
+                (port-lock-require-atomic! p_0 atomic?_0)))
             (if (lock? lock_0)
               (set-lock-atomic?! lock_0 atomic?_0)
               (internal-error
@@ -20385,6 +20371,22 @@
 (define output-port/max-max-length
   (lambda (o_0 max-length_0)
     (if max-length_0 (max-output-port-max-length o_0) #f)))
+(define cluster-end
+  (lambda (str_0 i_0)
+    (let ((end_0 (+ i_0 (string-grapheme-span str_0 i_0))))
+      (letrec*
+       ((loop_0
+         (|#%name|
+          loop
+          (lambda (j_0)
+            (if (>= j_0 end_0)
+              end_0
+              (if (let ((c_0 (string-ref str_0 j_0)))
+                    (let ((or-part_0 (char=? c_0 '#\x22)))
+                      (if or-part_0 or-part_0 (char=? c_0 '#\x5c))))
+                j_0
+                (loop_0 (add1 j_0))))))))
+       (loop_0 (add1 i_0))))))
 (define print-string
   (lambda (str_0 o_0 max-length_0)
     (let ((max-length_1 (write-bytes/max #vu8(34) o_0 max-length_0)))
@@ -20460,7 +20462,7 @@
                           (if (char-graphic? c_0)
                             (loop_0
                              start-i_0
-                             (+ i_0 (string-grapheme-span str_0 i_0))
+                             (cluster-end str_0 i_0)
                              max-length_2)
                             (if (char-blank? c_0)
                               (loop_0 start-i_0 (add1 i_0) max-length_2)
@@ -21185,27 +21187,57 @@
 (define detect-graph
   (lambda (v_0 mode_0 config_0)
     (let ((print-graph?_0 (1/print-graph)))
-      (if (quick-no-graph? v_0 100 mode_0 print-graph?_0 config_0)
+      (if (quick-no-graph? v_0 2000000 1000 mode_0 print-graph?_0 config_0)
         #f
         (let ((ht_0 (make-hasheq)))
           (build-graph v_0 ht_0 print-graph?_0 mode_0 config_0))))))
+(define MAX-QUICK-STEPS 2000000)
+(define MAX-QUICK-DEPTH 1000)
 (define quick-no-graph?
-  (lambda (v_0 fuel_0 mode_0 print-graph?_0 config_0)
+  (lambda (v_0 fuel_0 depth_0 mode_0 print-graph?_0 config_0)
     (letrec*
      ((quick-no-graph?_0
        (|#%name|
         quick-no-graph?
-        (lambda (v_1 fuel_1)
+        (lambda (v_1 fuel_1 depth_1)
           (if (let ((or-part_0 (not fuel_1)))
-                (if or-part_0 or-part_0 (zero? fuel_1)))
+                (if or-part_0
+                  or-part_0
+                  (let ((or-part_1 (zero? fuel_1)))
+                    (if or-part_1 or-part_1 (zero? depth_1)))))
             #f
             (if (pair? v_1)
               (if (not print-graph?_0)
-                (let ((app_0 (cdr v_1)))
-                  (quick-no-graph?_0
-                   app_0
-                   (let ((app_1 (car v_1)))
-                     (quick-no-graph?_0 app_1 (sub1 fuel_1)))))
+                (if (list? v_1)
+                  (letrec*
+                   ((loop_0
+                     (|#%name|
+                      loop
+                      (lambda (v_2 fuel_2)
+                        (if (let ((or-part_0 (not fuel_2)))
+                              (if or-part_0 or-part_0 (zero? fuel_2)))
+                          #f
+                          (if (null? v_2)
+                            fuel_2
+                            (let ((app_0 (cdr v_2)))
+                              (loop_0
+                               app_0
+                               (let ((app_1 (car v_2)))
+                                 (let ((app_2 (sub1 fuel_2)))
+                                   (quick-no-graph?_0
+                                    app_1
+                                    app_2
+                                    (sub1 depth_1))))))))))))
+                   (loop_0 v_1 fuel_1))
+                  (let ((app_0 (cdr v_1)))
+                    (let ((app_1
+                           (let ((app_1 (car v_1)))
+                             (let ((app_2 (sub1 fuel_1)))
+                               (quick-no-graph?_0
+                                app_1
+                                app_2
+                                (sub1 depth_1))))))
+                      (quick-no-graph?_0 app_0 app_1 (sub1 depth_1)))))
                 #f)
               (if (vector? v_1)
                 (if (not print-graph?_0)
@@ -21228,7 +21260,10 @@
                                   (if (not fuel_3)
                                     fuel_3
                                     (let ((fuel_4
-                                           (quick-no-graph?_0 e_0 fuel_3)))
+                                           (quick-no-graph?_0
+                                            e_0
+                                            fuel_3
+                                            (sub1 depth_1))))
                                       (next-k-proc_0 fuel_4)))))
                               fuel_3)))))
                        (for-loop_0 fuel_2 0))))
@@ -21236,7 +21271,8 @@
                 (if (if (box? v_1) (config-get config_0 1/print-box) #f)
                   (if (not print-graph?_0)
                     (let ((app_0 (unbox v_1)))
-                      (quick-no-graph?_0 app_0 (sub1 fuel_1)))
+                      (let ((app_1 (sub1 fuel_1)))
+                        (quick-no-graph?_0 app_0 app_1 (sub1 depth_1))))
                     #f)
                   (if (if (hash? v_1)
                         (if (not (hash-weak? v_1))
@@ -21264,11 +21300,15 @@
                                       (let ((fuel_4
                                              (let ((val_0
                                                     (hash-ref v_1 k_0 #f)))
-                                               (quick-no-graph?_0
-                                                val_0
-                                                (quick-no-graph?_0
-                                                 k_0
-                                                 fuel_3)))))
+                                               (let ((app_0
+                                                      (quick-no-graph?_0
+                                                       k_0
+                                                       fuel_3
+                                                       (sub1 depth_1))))
+                                                 (quick-no-graph?_0
+                                                  val_0
+                                                  app_0
+                                                  (sub1 depth_1))))))
                                         (next-k-proc_0 fuel_4)))))
                                 fuel_3)))))
                          (for-loop_0 fuel_2 (hash-iterate-first v_1))))
@@ -21285,9 +21325,12 @@
                                 (if (= i_0 (stencil-vector-length v_1))
                                   fuel_2
                                   (let ((app_0
-                                         (quick-no-graph?_0
-                                          (stencil-vector-ref v_1 i_0)
-                                          fuel_2)))
+                                         (let ((app_0
+                                                (stencil-vector-ref v_1 i_0)))
+                                           (quick-no-graph?_0
+                                            app_0
+                                            fuel_2
+                                            (sub1 depth_1)))))
                                     (loop_0 app_0 (add1 i_0)))))))))
                          (loop_0 (sub1 fuel_1) 0))
                         #f)
@@ -21295,10 +21338,17 @@
                         (if (not print-graph?_0)
                           (if (not (eq? mode_0 0))
                             (let ((app_0 (unsafe-mcdr v_1)))
-                              (quick-no-graph?_0
-                               app_0
-                               (let ((app_1 (unsafe-mcar v_1)))
-                                 (quick-no-graph?_0 app_1 (sub1 fuel_1)))))
+                              (let ((app_1
+                                     (let ((app_1 (unsafe-mcar v_1)))
+                                       (let ((app_2 (sub1 fuel_1)))
+                                         (quick-no-graph?_0
+                                          app_1
+                                          app_2
+                                          (sub1 depth_1))))))
+                                (quick-no-graph?_0
+                                 app_0
+                                 app_1
+                                 (sub1 depth_1))))
                             #f)
                           #f)
                         (if (if (1/custom-write? v_1)
@@ -21311,11 +21361,15 @@
                             (if (not print-graph?_0)
                               (if (prefab-struct-key v_1)
                                 (let ((app_0 (struct->vector v_1)))
-                                  (quick-no-graph?_0 app_0 (sub1 fuel_1)))
+                                  (let ((app_1 (sub1 fuel_1)))
+                                    (quick-no-graph?_0
+                                     app_0
+                                     app_1
+                                     (sub1 depth_1))))
                                 #f)
                               #f)
                             fuel_1)))))))))))))
-     (quick-no-graph?_0 v_0 fuel_0))))
+     (quick-no-graph?_0 v_0 fuel_0 depth_0))))
 (define finish_2175
   (make-struct-type-install-properties
    '(as-constructor)
@@ -38149,7 +38203,7 @@
                          (if (vector? fd_0)
                            (begin
                              (end-rktio)
-                             (unsafe-uninterruptible-custodian-lock-acquire)
+                             (unsafe-uninterruptible-custodian-lock-release)
                              (raise-network-error
                               who3_0
                               fd_0
@@ -40927,28 +40981,42 @@
                       (values #f self_0))))
                  (values #f evt_0)))))))))))
 (define 1/unsafe-poll-ctx-fd-wakeup
-  (|#%name|
-   unsafe-poll-ctx-fd-wakeup
-   (lambda (poll-ctx_0 fd_0 mode_0)
-     (if poll-ctx_0
-       (sandman-poll-ctx-add-poll-set-adder!
-        poll-ctx_0
-        (lambda (ps_0)
-          (let ((rfd_0
-                 (|#%app|
-                  rktio_system_fd
-                  (unsafe-place-local-ref cell.1)
-                  fd_0
-                  (if (eq? mode_0 'read) 1 2))))
-            (begin
-              (|#%app|
-               rktio_poll_add
-               (unsafe-place-local-ref cell.1)
-               rfd_0
-               ps_0
-               (if (eq? mode_0 'read) 1 2))
-              (|#%app| rktio_forget (unsafe-place-local-ref cell.1) rfd_0)))))
-       (void)))))
+  (let ((unsafe-poll-ctx-fd-wakeup_0
+         (|#%name|
+          unsafe-poll-ctx-fd-wakeup
+          (lambda (poll-ctx2_0 fd3_0 mode4_0 socket?1_0)
+            (if poll-ctx2_0
+              (sandman-poll-ctx-add-poll-set-adder!
+               poll-ctx2_0
+               (lambda (ps_0)
+                 (let ((rfd_0
+                        (let ((app_0 (unsafe-place-local-ref cell.1)))
+                          (|#%app|
+                           rktio_system_fd
+                           app_0
+                           fd3_0
+                           (bitwise-ior
+                            (if socket?1_0 128 262144)
+                            (if (eq? mode4_0 'read) 1 2))))))
+                   (begin
+                     (|#%app|
+                      rktio_poll_add
+                      (unsafe-place-local-ref cell.1)
+                      rfd_0
+                      ps_0
+                      (if (eq? mode4_0 'read) 1 2))
+                     (|#%app|
+                      rktio_forget
+                      (unsafe-place-local-ref cell.1)
+                      rfd_0)))))
+              (void))))))
+    (|#%name|
+     unsafe-poll-ctx-fd-wakeup
+     (case-lambda
+      ((poll-ctx_0 fd_0 mode_0)
+       (unsafe-poll-ctx-fd-wakeup_0 poll-ctx_0 fd_0 mode_0 #t))
+      ((poll-ctx_0 fd_0 mode_0 socket?1_0)
+       (unsafe-poll-ctx-fd-wakeup_0 poll-ctx_0 fd_0 mode_0 socket?1_0))))))
 (define 1/unsafe-poll-ctx-eventmask-wakeup
   (|#%name|
    unsafe-poll-ctx-eventmask-wakeup
@@ -41002,7 +41070,7 @@
            (void)
            (raise-argument-error
             'unsafe-file-descriptor->port
-            "(listof (or/c 'read 'write 'text 'regular-file))"
+            "(listof (or/c 'read 'write 'text 'regular-file 'overlapped))"
             mode_0))
          (let ((read?_0 (memq 'read mode_0)))
            (let ((write?_0 (memq 'write mode_0)))
@@ -41016,11 +41084,14 @@
                            app_0
                            system-fd_0
                            (let ((app_1 (if (memq 'text mode_0) 4 0)))
-                             (bitwise-ior
-                              (if read?_0 1 0)
-                              (if write?_0 2 0)
-                              app_1
-                              (if (memq 'regular-file mode_0) 512 0)))))))
+                             (let ((app_2
+                                    (if (memq 'regular-file mode_0) 512 0)))
+                               (bitwise-ior
+                                (if read?_0 1 0)
+                                (if write?_0 2 0)
+                                app_1
+                                app_2
+                                (if (memq 'overlapped mode_0) 131072 0))))))))
                    (let ((is-terminal?_0
                           (|#%app|
                            rktio_fd_is_terminal
@@ -41080,14 +41151,24 @@
           mode_0))
        (unsafe-start-atomic)
        (begin0
-         (let ((temp14_0 (string->symbol (1/bytes->string/utf-8 name_0))))
-           (let ((temp15_0 (not (memq 'no-close mode_0))))
-             (let ((temp14_1 temp14_0))
-               (open-input-output-tcp.1
-                temp15_0
-                unsafe-undefined
-                system-fd_0
-                temp14_1))))
+         (let ((temp13_0
+                (begin
+                  (start-rktio)
+                  (begin0
+                    (|#%app|
+                     rktio_system_fd
+                     (unsafe-place-local-ref cell.1)
+                     system-fd_0
+                     24707)
+                    (end-rktio)))))
+           (let ((temp14_0 (string->symbol (1/bytes->string/utf-8 name_0))))
+             (let ((temp15_0 (not (memq 'no-close mode_0))))
+               (let ((temp14_1 temp14_0) (temp13_1 temp13_0))
+                 (open-input-output-tcp.1
+                  temp15_0
+                  unsafe-undefined
+                  temp13_1
+                  temp14_1)))))
          (unsafe-end-atomic))))))
 (define 1/unsafe-port->file-descriptor
   (|#%name|
@@ -41166,7 +41247,7 @@
                         rktio_system_fd
                         (unsafe-place-local-ref cell.1)
                         system-fd2_0
-                        (if socket?1_0 128 0))))
+                        (if socket?1_0 128 262144))))
                   (let ((ready?_0
                          (if (eq? mode3_0 'read)
                            (eqv?

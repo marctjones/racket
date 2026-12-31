@@ -37,7 +37,7 @@
           (values (list self) #f)]
          [else
           (when wakeups
-            (unsafe-poll-ctx-fd-wakeup wakeups sfd mode #;socket?))
+            (unsafe-poll-ctx-fd-wakeup wakeups sfd mode socket?))
           (values #f self)]))))
 
   ;; {file-descriptor,socket}=>{read,write}-evt : (Hasheqv Nat => fd-evt)

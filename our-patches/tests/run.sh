@@ -24,11 +24,20 @@ echo '#hash((catalogs . ()) (code-download-disabled . #t))' > "$T/on/config.rktd
 echo '#hash((catalogs . ()))' > "$T/off/config.rktd"
 try env PLTCONFIGDIR="$T/on" "$RACKET" "$HERE/no-code-download.rkt" on
 try env PLTCONFIGDIR="$T/off" "$RACKET" "$HERE/no-code-download.rkt" off
+echo '#hash((catalogs . ()) (code-download-disabled . true))' > "$T/damaged/config.rktd" # should be #t
+try env PLTCONFIGDIR="$T/damaged" "$RACKET" "$HERE/no-code-download-damaged.rkt" git-checkout
 echo '#hash((catalogs . ())' > "$T/damaged/config.rktd"
-try env PLTCONFIGDIR="$T/damaged" "$RACKET" "$HERE/no-code-download-damaged.rkt"
+try env PLTCONFIGDIR="$T/damaged" "$RACKET" "$HERE/no-code-download-damaged.rkt" check
 
 try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-specials.rkt"
 try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-pieces.rkt"
+for f in "$HERE"/issue-*.rkt; do try env PLTADDONDIR="$T/addon" "$RACKET" "$f"; done
+
+# speed and memory; these have limits on time that are far above what the patched build needs
+for t in regexp-needed-text regexp-lookbehind-replace string-trim hash-long-vector hash-long-string hash-keys \
+         string-caches regexp-caches print-long-data; do
+  try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/$t.rkt"
+done
 
 # the Chez Scheme that the build made for this machine
 SCHEME=${SCHEME:-$(find "$ROOT/racket/src/build/cs/c/ChezScheme" -path '*/bin/*/scheme' ! -path '*/pb/*' 2>/dev/null | head -1)}

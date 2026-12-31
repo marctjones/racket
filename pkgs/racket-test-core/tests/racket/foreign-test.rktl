@@ -652,6 +652,32 @@
   (test #t ptr-equal? #f (ptr-add (ptr-add #f 8) -8))
   )
 
+;; Test source offsets
+(let ([b (make-bytes 8 0)])
+  (memcpy b (bytes 1 2 3 4 5 6 7 8 9) 2 5)
+  (test (bytes 3 4 5 6 7 0 0 0) values b))
+(for* ([copy (in-list (list memcpy memmove))]
+       [to (in-range 8)]
+       [from (in-range 8)]
+       [n (in-range 1 (- 9 (max to from)))])
+  (define (make base)
+    (define p (malloc 8 _scheme 'nonatomic))
+    (for ([i 8]) (ptr-set! p _scheme i (+ base i)))
+    p)
+  (define (content p) (for/list ([i 8]) (ptr-ref p _scheme i)))
+  (define (expected base)
+    (for/list ([i 8])
+      (if (and (i . >= . to) (i . < . (+ to n)))
+          (+ 10 from (- i to))
+          (+ base i))))
+  (define p (make 20))
+  (copy p to (make 10) from n _scheme)
+  (test (expected 20) content p)
+  (when (eq? copy memmove)
+    (define p (make 10))
+    (memmove p to p from n _scheme)
+    (test (expected 10) content p)))
+
 ;; Test cstruct alignment
 (let ()
   (define-cstruct _stuff ([a _int16]
@@ -663,6 +689,24 @@
   (test 3 stuff-c v)
   (test 1 ptr-ref v _int16 0)
   (test 3 ptr-ref v _int16 3))
+
+;; An alignment is an upper bound for each member and for the struct
+(for ([l (in-list (list (list (list _int8 _int8 _int8 _int16) 4 6 2)
+                        (list (list _int8 _int8 _int8 _int16) 16 6 2)
+                        (list (list _int32 _int16 _int8 _int64) 4 16 4)
+                        (list (list _int8 _int16 _int8 _int32 _int8) 16 16 4)
+                        (list (list _int8 _int64) 2 10 2)
+                        (list (list _int8 _int64) 1 9 1)))])
+  (define t (make-cstruct-type (car l) #f (cadr l)))
+  (test (caddr l) ctype-sizeof t)
+  (test (cadddr l) ctype-alignof t))
+;; By value, through a callback, so that caller and callee agree on the layout:
+(let ()
+  (define-cstruct _packed2 ([a _int8] [b _int64] [c _int16]) #:alignment 2)
+  (define _f (_fun _packed2 -> _packed2))
+  (define f (cast (lambda (s) (make-packed2 (packed2-a s) (add1 (packed2-b s)) (packed2-c s)))
+                  _f _f))
+  (test '(1 3 3) packed2->list (f (make-packed2 1 2 3))))
 
 ;; Test intptr:
 (let ([v (malloc _pointer)])

@@ -19,7 +19,7 @@
 
 (define/who (unsafe-file-descriptor->port system-fd name mode)
   (check who exact-integer? system-fd)
-  (check who list? #:contract "(listof (or/c 'read 'write 'text 'regular-file))" mode)
+  (check who list? #:contract "(listof (or/c 'read 'write 'text 'regular-file 'overlapped))" mode)
   (define read? (memq 'read mode))
   (define write? (memq 'write mode))
   (define refcount (box (if (and read? write?) 2 1)))
@@ -29,7 +29,8 @@
                                (if read? RKTIO_OPEN_READ 0)
                                (if write? RKTIO_OPEN_WRITE 0)
                                (if (memq 'text mode) RKTIO_OPEN_TEXT 0)
-                               (if (memq 'regular-file mode) RKTIO_OPEN_REGFILE 0))))
+                               (if (memq 'regular-file mode) RKTIO_OPEN_REGFILE 0)
+                               (if (memq 'overlapped mode) RKTIO_OPEN_OVERLAPPED 0))))
   (define is-terminal? (rktio_fd_is_terminal rktio fd))
   (end-rktio)
   (define i (and read?
@@ -47,7 +48,14 @@
   (check who bytes? name)
   (check who list? #:contract "(listof (or/c 'no-close))" mode)
   (atomically
-   (open-input-output-tcp system-fd (string->symbol (bytes->string/utf-8 name))
+   (open-input-output-tcp (rktioly
+                           (rktio_system_fd rktio system-fd
+                                            (bitwise-ior RKTIO_OPEN_READ
+                                                         RKTIO_OPEN_WRITE
+                                                         RKTIO_OPEN_SOCKET
+                                                         RKTIO_OPEN_INIT ; => non-blocking
+                                                         RKTIO_OPEN_OWN)))
+                          (string->symbol (bytes->string/utf-8 name))
                           #:close? (not (memq 'no-close mode)))))
 
 (define (unsafe-port->file-descriptor p)
@@ -82,7 +90,7 @@
 
 (define (unsafe-poll-fd system-fd mode [socket? #t])
   (rktioly
-   (define fd (rktio_system_fd rktio system-fd (if socket? RKTIO_OPEN_SOCKET 0)))
+   (define fd (rktio_system_fd rktio system-fd (if socket? RKTIO_OPEN_SOCKET RKTIO_OPEN_POLL_ONLY)))
    (define ready?
      (case mode
        [(read) (eqv? (rktio_poll_read_ready rktio fd) RKTIO_POLL_READY)]

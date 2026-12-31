@@ -3558,8 +3558,8 @@
          (|#%name|
           hash-keys
           (lambda (h_0 try-order?_0)
-            (if try-order?_0
-              (hash-map h_0 (lambda (k_0 v_0) k_0) #t)
+            (if (if try-order?_0 try-order?_0 (not (impersonator? h_0)))
+              (hash-map h_0 (lambda (k_0 v_0) k_0) try-order?_0)
               (letrec*
                ((loop_0
                  (|#%name|
@@ -61684,10 +61684,10 @@
     (read-config/inner-parameter-cache (read-config/outer-inner v_0))))
 (define read-config-st
   (lambda (v_0) (read-config/inner-st (read-config/outer-inner v_0))))
-(define finish_2658
+(define finish_2730
   (make-struct-type-install-properties
    '(read-config-state)
-   2
+   3
    0
    #f
    null
@@ -61704,13 +61704,13 @@
    (|#%nongenerative-uid| read-config-state)
    #f
    #f
-   '(2 . 3)
+   '(3 . 7)
    'make-struct-type
    #f
    #f
    #f
    |#%system-inspector|))
-(define effect_2073 (finish_2658 struct:read-config-state))
+(define effect_2073 (finish_2730 struct:read-config-state))
 (define read-config-state3.1
   (|#%name|
    read-config-state
@@ -61762,6 +61762,23 @@
          1
          s
          'graph))))))
+(define read-config-state-vector-padding_1987
+  (|#%name|
+   read-config-state-vector-padding
+   (record-accessor struct:read-config-state 2)))
+(define read-config-state-vector-padding
+  (|#%name|
+   read-config-state-vector-padding
+   (lambda (s)
+     (if (read-config-state?_2637 s)
+       (read-config-state-vector-padding_1987 s)
+       ($value
+        (impersonate-ref
+         read-config-state-vector-padding_1987
+         struct:read-config-state
+         2
+         s
+         'vector-padding))))))
 (define set-read-config-state-accum-str!_2145
   (|#%name|
    set-read-config-state-accum-str!
@@ -61800,6 +61817,25 @@
          s
          v
          'graph))))))
+(define set-read-config-state-vector-padding!_3228
+  (|#%name|
+   set-read-config-state-vector-padding!
+   (record-mutator struct:read-config-state 2)))
+(define set-read-config-state-vector-padding!
+  (|#%name|
+   set-read-config-state-vector-padding!
+   (lambda (s v)
+     (if (read-config-state?_2637 s)
+       (set-read-config-state-vector-padding!_3228 s v)
+       ($value
+        (impersonate-set!
+         set-read-config-state-vector-padding!_3228
+         struct:read-config-state
+         2
+         2
+         s
+         v
+         'vector-padding))))))
 (define default-val.1 #f)
 (define current-read-config
   (lambda () (continuation-mark-set-first #f current-read-config #f root-tag)))
@@ -61858,7 +61894,7 @@
                             (lambda (for-syntax?_0 v_0) v_0))))
                      (let ((parameter-override_0 hash2610))
                        (let ((parameter-cache_0 (make-hasheq)))
-                         (let ((st_0 (read-config-state3.1 #f #f)))
+                         (let ((st_0 (read-config-state3.1 #f #f 0)))
                            (let ((parameter-cache_1 parameter-cache_0)
                                  (parameter-override_1 parameter-override_0)
                                  (coerce-key_1 coerce-key_0)
@@ -61910,7 +61946,12 @@
                   (if (read-config/inner? the-struct_0)
                     (let ((st57_0
                            (if reset-graph?33_0
-                             (read-config-state3.1 #f #f)
+                             (read-config-state3.1
+                              #f
+                              #f
+                              (read-config-state-vector-padding
+                               (read-config/inner-st
+                                (read-config/outer-inner config41_0))))
                              (read-config/inner-st
                               (read-config/outer-inner config41_0)))))
                       (let ((parameter-override58_0 hash2610))
@@ -67164,6 +67205,30 @@
      starts-flonum?
      flonum?
      "flonum")))
+(define MAX-PADDING 16777216)
+(define check-padding
+  (lambda (amt_0 in_0 config_0)
+    (let ((total_0
+           (+
+            amt_0
+            (read-config-state-vector-padding
+             (read-config/inner-st (read-config/outer-inner config_0))))))
+      (begin
+        (if (> total_0 16777216)
+          (let ((temp14_0 "vector length declaration adds too many elements"))
+            (reader-error.1
+             unsafe-undefined
+             '#\x78
+             #f
+             unsafe-undefined
+             in_0
+             config_0
+             temp14_0
+             (list)))
+          (void))
+        (set-read-config-state-vector-padding!
+         (read-config/inner-st (read-config/outer-inner config_0))
+         total_0)))))
 (define read-vector.1
   (|#%name|
    read-vector
@@ -67326,9 +67391,9 @@
                     (if (= length2_0 len_0)
                       (list->vector seq_0)
                       (if (< length2_0 len_0)
-                        (let ((temp22_0
+                        (let ((temp25_0
                                "~avector length ~a is too small, ~a values provided"))
-                          (let ((temp23_0
+                          (let ((temp26_0
                                  (if (eq? mode1_0 'any)
                                    ""
                                    (if (eq? mode1_0 'fixnum)
@@ -67341,8 +67406,8 @@
                              unsafe-undefined
                              in9_0
                              config10_0
-                             temp22_0
-                             (list temp23_0 length2_0 len_0))))
+                             temp25_0
+                             (list temp26_0 length2_0 len_0))))
                         (let ((last-or_0
                                (|#%name|
                                 last-or
@@ -67366,37 +67431,25 @@
                                 "out of memory"
                                 (current-continuation-marks)))
                               (void))
-                            (let ((vec_0
-                                   (if (eq? mode1_0 'any)
-                                     (make-vector length2_0 (last-or_0 0))
-                                     (if (eq? mode1_0 'fixnum)
-                                       (make-fxvector length2_0 (last-or_0 0))
-                                       (if (eq? mode1_0 'flonum)
-                                         (make-flvector
+                            (begin
+                              (check-padding
+                               (- length2_0 len_0)
+                               in9_0
+                               config10_0)
+                              (let ((vec_0
+                                     (if (eq? mode1_0 'any)
+                                       (make-vector length2_0 (last-or_0 0))
+                                       (if (eq? mode1_0 'fixnum)
+                                         (make-fxvector
                                           length2_0
-                                          (last-or_0 0.0))
-                                         (void))))))
-                              (begin
-                                (if (eq? mode1_0 'any)
-                                  (begin
-                                    (letrec*
-                                     ((for-loop_0
-                                       (|#%name|
-                                        for-loop
-                                        (lambda (lst_0 pos_0)
-                                          (if (if (pair? lst_0) #t #f)
-                                            (let ((e_0 (unsafe-car lst_0)))
-                                              (let ((rest_0
-                                                     (unsafe-cdr lst_0)))
-                                                (begin
-                                                  (vector-set! vec_0 pos_0 e_0)
-                                                  (for-loop_0
-                                                   rest_0
-                                                   (+ pos_0 1)))))
-                                            (values))))))
-                                     (for-loop_0 seq_0 0))
-                                    (void))
-                                  (if (eq? mode1_0 'fixnum)
+                                          (last-or_0 0))
+                                         (if (eq? mode1_0 'flonum)
+                                           (make-flvector
+                                            length2_0
+                                            (last-or_0 0.0))
+                                           (void))))))
+                                (begin
+                                  (if (eq? mode1_0 'any)
                                     (begin
                                       (letrec*
                                        ((for-loop_0
@@ -67408,7 +67461,7 @@
                                                 (let ((rest_0
                                                        (unsafe-cdr lst_0)))
                                                   (begin
-                                                    (fxvector-set!
+                                                    (vector-set!
                                                      vec_0
                                                      pos_0
                                                      e_0)
@@ -67418,7 +67471,7 @@
                                               (values))))))
                                        (for-loop_0 seq_0 0))
                                       (void))
-                                    (if (eq? mode1_0 'flonum)
+                                    (if (eq? mode1_0 'fixnum)
                                       (begin
                                         (letrec*
                                          ((for-loop_0
@@ -67430,7 +67483,7 @@
                                                   (let ((rest_0
                                                          (unsafe-cdr lst_0)))
                                                     (begin
-                                                      (flvector-set!
+                                                      (fxvector-set!
                                                        vec_0
                                                        pos_0
                                                        e_0)
@@ -67440,8 +67493,31 @@
                                                 (values))))))
                                          (for-loop_0 seq_0 0))
                                         (void))
-                                      (void))))
-                                vec_0))))))))))
+                                      (if (eq? mode1_0 'flonum)
+                                        (begin
+                                          (letrec*
+                                           ((for-loop_0
+                                             (|#%name|
+                                              for-loop
+                                              (lambda (lst_0 pos_0)
+                                                (if (if (pair? lst_0) #t #f)
+                                                  (let ((e_0
+                                                         (unsafe-car lst_0)))
+                                                    (let ((rest_0
+                                                           (unsafe-cdr lst_0)))
+                                                      (begin
+                                                        (flvector-set!
+                                                         vec_0
+                                                         pos_0
+                                                         e_0)
+                                                        (for-loop_0
+                                                         rest_0
+                                                         (+ pos_0 1)))))
+                                                  (values))))))
+                                           (for-loop_0 seq_0 0))
+                                          (void))
+                                        (void))))
+                                  vec_0)))))))))))
            (wrap
             (if (read-config/inner-for-syntax?
                  (read-config/outer-inner config10_0))
@@ -67458,7 +67534,7 @@
         (begin
           (if (read-config/inner-for-syntax?
                (read-config/outer-inner config_0))
-            (let ((temp28_0 "literal f~avectors not allowed"))
+            (let ((temp31_0 "literal f~avectors not allowed"))
               (reader-error.1
                unsafe-undefined
                '#\x78
@@ -67466,7 +67542,7 @@
                unsafe-undefined
                in_0
                config_0
-               temp28_0
+               temp31_0
                (list c2_0)))
             (void))
           (let ((c3_0
@@ -67503,12 +67579,12 @@
                       '#\x5d
                       in_0
                       config_0)
-                     (let ((temp48_0
+                     (let ((temp51_0
                             (format
                              "~a~a"
                              dispatch-c_0
                              (format "~a~a" c_0 c2_0))))
-                       (bad-syntax-error.1 '#\x78 in_0 config_0 temp48_0)))
+                       (bad-syntax-error.1 '#\x78 in_0 config_0 temp51_0)))
                    (if (eqv? c4_0 '#\x7b)
                      (if (check-parameter 1/read-curly-brace-as-paren config_0)
                        (read-vector.1
@@ -67520,13 +67596,13 @@
                         '#\x7d
                         in_0
                         config_0)
-                       (let ((temp59_0
+                       (let ((temp62_0
                               (format
                                "~a~a"
                                dispatch-c_0
                                (format "~a~a" c_0 c2_0))))
-                         (bad-syntax-error.1 '#\x78 in_0 config_0 temp59_0)))
-                     (let ((temp63_0
+                         (bad-syntax-error.1 '#\x78 in_0 config_0 temp62_0)))
+                     (let ((temp66_0
                             "expected `(`, `[`, or `{` after `#~a~a~a`"))
                        (reader-error.1
                         unsafe-undefined
@@ -67535,7 +67611,7 @@
                         unsafe-undefined
                         in_0
                         config_0
-                        temp63_0
+                        temp66_0
                         (list c_0 c2_0 len-str_0))))))))))))))
 (define read-simple-number
   (lambda (in_0 config_0 init-c_0)

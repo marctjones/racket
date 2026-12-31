@@ -928,5 +928,44 @@
     (test "<redacted>'(hello)(hello)" get-output-string o)))
 
 ;; ----------------------------------------
+;; Long data without cycles doesn't need a table of all its values,
+;; and cycles are still found
+
+(let ()
+  (define o (open-output-bytes))
+  (define (allocated v)
+    (define before (current-memory-use 'cumulative))
+    (write v o)
+    (begin0
+      (- (current-memory-use 'cumulative) before)
+      (get-output-bytes o #t)))
+  (define (trues n) (for/list ([i n]) #t))
+  (allocated (trues 100000))
+  (define short (for/sum ([i 1000]) (allocated (trues 90)))) ; 90,000 values
+  (define long (allocated (trues 90000)))
+  (test #t < long (* 1.5 short)))
+
+(let ()
+  (define (written v) (define o (open-output-string)) (write v o) (get-output-string o))
+  (define v (vector 0))
+  (define l (append (for/list ([i 5000]) i) (list v)))
+  (vector-set! v 0 l)
+  (test #t regexp-match? #rx"^#0=[(]0 1 .* 4999 #[(]#0#[)][)]$" (written l))
+  (define b (box #f))
+  (set-box! b (list b b))
+  (test "#0=#&(#0# #0#)" written b)
+  (define nested (for/fold ([d 0]) ([i 5000]) (list d)))
+  (test 10001 string-length (written nested)))
+;; Escapes after a character that joins with the next one in a grapheme cluster
+
+(for ([c (in-list '(#\a #\u600 #\uD4E #\U111C2 #\U1193F #\U1F468))])
+  (for ([q (in-list '("\"" "\\" "\" (evil) \""))])
+    (define s (string-append (string c) q))
+    (test s read (open-input-string (format "~s" s)))))
+(test "\"\u0D4E\\\"\"" format "~s" "\u0D4E\"")
+(test "\"e\u0301\"" format "~s" "e\u0301")
+(test "\"\U1F468\u200D\U1F469\"" format "~s" "\U1F468\u200D\U1F469")
+
+;; ----------------------------------------
 
 (report-errs)
