@@ -1889,7 +1889,7 @@
   (lambda () (|#%app| (sandman-do-sleepers-external-events the-sandman))))
 (define cell.1$1_3069 (unsafe-make-place-local '()))
 (define cell.2$7 (unsafe-make-place-local '()))
-(define cell.3$1 (unsafe-make-place-local #f))
+(define cell.3$2 (unsafe-make-place-local #f))
 (define min*
   (lambda (a-sleep-until_0 b-sleep-until_0)
     (if (if a-sleep-until_0 b-sleep-until_0 #f)
@@ -1907,10 +1907,10 @@
           (- app_0 (current-inexact-monotonic-milliseconds)))
         1000.0))))
    (lambda (wakeup_0)
-     (if (let ((t_0 (unsafe-place-local-ref cell.3$1))) (not t_0))
+     (if (let ((t_0 (unsafe-place-local-ref cell.3$2))) (not t_0))
        (void)
        (call-with-values
-        (lambda () (min-key+value (unsafe-place-local-ref cell.3$1)))
+        (lambda () (min-key+value (unsafe-place-local-ref cell.3$2)))
         (lambda (timeout-at_0 threads_0)
           (if (<= timeout-at_0 (current-inexact-monotonic-milliseconds))
             (if (null? threads_0)
@@ -1932,24 +1932,24 @@
             (void))))))
    (lambda () (|#%app| host:get-wakeup-handle))
    (lambda (h_0) (|#%app| host:wakeup h_0))
-   (lambda () (not (let ((t_0 (unsafe-place-local-ref cell.3$1))) (not t_0))))
+   (lambda () (not (let ((t_0 (unsafe-place-local-ref cell.3$2))) (not t_0))))
    (lambda ()
-     (if (not (let ((t_0 (unsafe-place-local-ref cell.3$1))) (not t_0)))
+     (if (not (let ((t_0 (unsafe-place-local-ref cell.3$2))) (not t_0)))
        (call-with-values
-        (lambda () (min-key+value (unsafe-place-local-ref cell.3$1)))
+        (lambda () (min-key+value (unsafe-place-local-ref cell.3$2)))
         (lambda (timeout-at_0 threads_0) timeout-at_0))
        #f))
    (lambda (t_0 sleep-until_0)
      (begin
        (unsafe-place-local-set!
-        cell.3$1
-        (let ((app_0 (unsafe-place-local-ref cell.3$1)))
+        cell.3$2
+        (let ((app_0 (unsafe-place-local-ref cell.3$2)))
           (insert
            app_0
            sleep-until_0
            (hash-set
             (let ((or-part_0
-                   (lookup (unsafe-place-local-ref cell.3$1) sleep-until_0 <)))
+                   (lookup (unsafe-place-local-ref cell.3$2) sleep-until_0 <)))
               (if or-part_0 or-part_0 hash2610))
             t_0
             #t)
@@ -1957,7 +1957,7 @@
        sleep-until_0))
    (lambda (t_0 sleep-until_0)
      (let ((threads_0
-            (lookup (unsafe-place-local-ref cell.3$1) sleep-until_0 <)))
+            (lookup (unsafe-place-local-ref cell.3$2) sleep-until_0 <)))
        (begin
          (if threads_0
            (void)
@@ -1966,11 +1966,11 @@
             "thread not found among sleeping threads"))
          (let ((new-threads_0 (hash-remove threads_0 t_0)))
            (unsafe-place-local-set!
-            cell.3$1
+            cell.3$2
             (if (zero? (hash-count new-threads_0))
-              (delete (unsafe-place-local-ref cell.3$1) sleep-until_0 <)
+              (delete (unsafe-place-local-ref cell.3$2) sleep-until_0 <)
               (insert
-               (unsafe-place-local-ref cell.3$1)
+               (unsafe-place-local-ref cell.3$2)
                sleep-until_0
                new-threads_0
                <)))))))
@@ -2989,6 +2989,48 @@
       (mutex-release (unsafe-place-local-ref cell.1$9))
       (assert-pop-lock-level! 'custodian)
       (end-atomic/no-barrier-exit))))
+(define cell.2$6 (unsafe-make-place-local 0))
+(define lock-custodians-for-shutdown
+  (lambda ()
+    (begin
+      (lock-custodians)
+      (unsafe-place-local-set!
+       cell.2$6
+       (add1 (unsafe-place-local-ref cell.2$6))))))
+(define unlock-custodians-for-shutdown
+  (lambda ()
+    (begin
+      (unsafe-place-local-set!
+       cell.2$6
+       (sub1 (unsafe-place-local-ref cell.2$6)))
+      (unlock-custodians))))
+(define call-with-custodians-unlocked-for-shutdown
+  (lambda (thunk_0)
+    (let ((depth_0 (unsafe-place-local-ref cell.2$6)))
+      (begin
+        (unsafe-place-local-set! cell.2$6 0)
+        (letrec*
+         ((for-loop_0
+           (|#%name|
+            for-loop
+            (lambda (pos_0)
+              (if (< pos_0 depth_0)
+                (begin (unlock-custodians) (for-loop_0 (+ pos_0 1)))
+                (values))))))
+         (for-loop_0 0))
+        (void)
+        (|#%app| thunk_0)
+        (letrec*
+         ((for-loop_0
+           (|#%name|
+            for-loop
+            (lambda (pos_0)
+              (if (< pos_0 depth_0)
+                (begin (lock-custodians) (for-loop_0 (+ pos_0 1)))
+                (values))))))
+         (for-loop_0 0))
+        (void)
+        (unsafe-place-local-set! cell.2$6 depth_0)))))
 (define init-custodian-lock!
   (lambda () (unsafe-place-local-set! cell.1$9 (make-mutex))))
 (define finish_2379
@@ -3101,7 +3143,7 @@
         #t
         (custodian-shut-down?/other-pthread c_0)))))
 (define initial-place-root-custodian (create-custodian #f))
-(define cell.2$5 (unsafe-make-place-local initial-place-root-custodian))
+(define cell.3$1 (unsafe-make-place-local initial-place-root-custodian))
 (define immutable-prefab-struct-key
   (lambda (v_0)
     (let ((k_0 (prefab-struct-key v_0)))
@@ -4042,7 +4084,7 @@
             (eqv? n_0 0)))))))
 (define initial-place
   (let ((temp10_0 (make-mutex)))
-    (let ((root-custodian11_0 (unsafe-place-local-ref cell.2$5)))
+    (let ((root-custodian11_0 (unsafe-place-local-ref cell.3$1)))
       (let ((temp10_1 temp10_0))
         (make-place.1 #f #f temp10_1 root-custodian11_0)))))
 (define cell.1$2 (unsafe-make-place-local initial-place))
@@ -5467,7 +5509,7 @@
   (unsafe-make-place-local (|#%app| host:make-late-will-executor void #f)))
 (define 1/current-custodian
   (make-parameter
-   (unsafe-place-local-ref cell.2$5)
+   (unsafe-place-local-ref cell.3$1)
    (lambda (v_0)
      (begin
        (if (1/custodian? v_0)
@@ -5478,7 +5520,7 @@
 (define set-root-custodian!
   (lambda (c_0)
     (begin
-      (unsafe-place-local-set! cell.2$5 c_0)
+      (unsafe-place-local-set! cell.3$1 c_0)
       (1/current-custodian c_0)
       (unsafe-place-local-set!
        cell.1$7
@@ -5541,7 +5583,7 @@
 (define 1/unsafe-make-custodian-at-root
   (|#%name|
    unsafe-make-custodian-at-root
-   (lambda () (1/make-custodian (unsafe-place-local-ref cell.2$5)))))
+   (lambda () (1/make-custodian (unsafe-place-local-ref cell.3$1)))))
 (define do-custodian-register.1
   (|#%name|
    do-custodian-register
@@ -5779,7 +5821,7 @@
     (begin
       (start-atomic)
       (begin0
-        (do-custodian-shutdown-all (unsafe-place-local-ref cell.2$5) #t)
+        (do-custodian-shutdown-all (unsafe-place-local-ref cell.3$1) #t)
         (end-atomic)))))
 (define queued-shutdowns null)
 (define queue-custodian-shutdown!
@@ -5793,8 +5835,8 @@
 (define check-queued-custodian-shutdown
   (lambda ()
     (begin
-      (if (unsafe-place-local-ref cell.2$6)
-        (begin (unsafe-place-local-set! cell.2$6 #f) (collect-garbage))
+      (if (unsafe-place-local-ref cell.2$5)
+        (begin (unsafe-place-local-set! cell.2$5 #f) (collect-garbage))
         (void))
       (if (null? queued-shutdowns)
         #f
@@ -5862,9 +5904,9 @@
                         (values))))))
                  (for-loop_0 queued_0))
                 (void)
-                (unsafe-place-local-set! cell.2$6 #t)
+                (unsafe-place-local-set! cell.2$5 #t)
                 #t))))))))
-(define cell.2$6 (unsafe-make-place-local #f))
+(define cell.2$5 (unsafe-make-place-local #f))
 (define place-ensure-wakeup! (lambda () #f))
 (define place-wakeup-initial void)
 (define place-wakeup void)
@@ -5884,7 +5926,7 @@
           do-custodian-shutdown-all
           (lambda (c28_0 only-at-exit?27_0)
             (begin
-              (lock-custodians)
+              (lock-custodians-for-shutdown)
               (if (1/custodian-shut-down? c28_0)
                 (void)
                 (begin
@@ -5968,7 +6010,7 @@
                                     (remove-limit-custodian! c28_0)
                                     (set-custodian-memory-limits! c28_0 null)
                                     (|#%app| host:enable-interrupts))))))))))))
-              (unlock-custodians))))))
+              (unlock-custodians-for-shutdown))))))
     (case-lambda
      ((c_0) (do-custodian-shutdown-all_0 c_0 #f))
      ((c_0 only-at-exit?27_0)
@@ -7090,7 +7132,7 @@
         (lambda (thunk_0) (|#%app| thunk_0))
         host:call-as-asynchronous-callback)
       (lambda ()
-        (let ((root-custodian71_0 (unsafe-place-local-ref cell.2$5)))
+        (let ((root-custodian71_0 (unsafe-place-local-ref cell.3$1)))
           (do-make-thread.1
            #t
            unsafe-undefined
@@ -13214,7 +13256,8 @@
                         (void)
                         (begin
                           (drain-async-callbacks$1)
-                          (|#%app| sleep-this-place)
+                          (call-with-custodians-unlocked-for-shutdown
+                           sleep-this-place)
                           (lock-acquire (future*-lock f_0))
                           (loop_0)))))))))
              (loop_0)))))
@@ -13862,7 +13905,8 @@
                     (void)
                     (begin
                       (drain-async-callbacks$1)
-                      (|#%app| sleep-this-place)
+                      (call-with-custodians-unlocked-for-shutdown
+                       sleep-this-place)
                       (loop_0))))))))))
        (loop_0)))))
 (define futures-sync-for-shutdown
