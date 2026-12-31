@@ -2242,6 +2242,11 @@
 (let* ([s (bytes-append (make-bytes 40 (char->integer #\c)) #"ab")]
        [m (regexp-match-positions #px#"^(?:(?(?=a)ab|c))*([^abc])" s)])
   (test #f values m))
+;; a group in a lookahead is undone when a repeat gives up, also when the input is bytes
+(test '((0 . 1) #f) regexp-match-positions #px#"^(?:.(?=(b?))){2}|." #"b")
+(test '((0 . 1) #f) regexp-match-positions #px"^(?:.(?=(b?))){2}|." "b")
+;; a part that never backtracks can still match characters of different lengths in UTF-8
+(test '((0 . 2)) regexp-match-positions #px"(?>.)*a" "ba\u3BB\u3BB\u3BB\u3BB")
 
 (test #f regexp-match? #px"^\\p{C}$" "\U1F600")
 (test #t regexp-match? #px"^\\p{C}$" "\uE000")
