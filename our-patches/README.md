@@ -32,14 +32,14 @@ The first three come from work on Racket for iOS and Android.
 
 Seen in 9.4 (Windows) and 9.3 (Linux). Two are corrected, each with a test in `pkgs/racket-test-core/tests/racket/portlib.rktl`:
 
-1. `unsafe-socket->port` crashed or hung, since it handed the system's number on as rktio's own structure (issue 3). The test was run on Linux, not on Windows.
-2. `unsafe-poll-ctx-fd-wakeup` took a socket for a file on Windows and polled without sleeping (issue 4). Not run on Windows, the only system where it matters.
+1. `unsafe-socket->port` crashed or hung, since it handed the system's number on as rktio's own structure (issue 3). The test passes on Linux and Windows.
+2. `unsafe-poll-ctx-fd-wakeup` took a socket for a file on Windows and polled without sleeping (issue 4). On Windows, waiting for a second now takes no measurable processor time.
    `unsafe-fd->evt` with `#f` for `socket?` is corrected too: it waits for a pipe or another handle.
 
 Left:
 
 3. `unsafe-socket->semaphore` returns `#f` on Windows, which its documentation allows (issue 5). The trial script prints `#f` as no answer.
-4. With more than about 60 sockets or handles to wait for, Racket polls on Windows (issue 62).
+4. With more than about 60 sockets or handles to wait for, Racket polls on Windows: 100 idle connections kept one processor busy (issue 62).
 
 After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.scm` has to be made again; Racket's build notes say how.
 
