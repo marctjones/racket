@@ -1445,7 +1445,7 @@
                                            (date-minute d)
                                            (date-second d)
                                            (if (date*? d)
-                                               (inexact->exact (floor (* (date*-nanosecond d) 1000)))
+                                               (quotient (date*-nanosecond d) 1000000)
                                                0)))
 		(or (SystemTimeToVariantTime s)
 		    (error 'date "error converting date to COM date (~a)"
@@ -1464,7 +1464,7 @@
                        0
                        #f
                        0
-                       (* 1000 (SYSTEMTIME-wMilliseconds s))
+                       (* 1000000 (SYSTEMTIME-wMilliseconds s))
                        "UTC"))))
 
 (define _currency
