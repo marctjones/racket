@@ -25,5 +25,6 @@ SCHEME=${SCHEME:-$(find "$ROOT/racket/src/build/cs/c/ChezScheme" -path '*/bin/*/
 if [ -n "$SCHEME" ]; then
   BOOT=$(dirname "$SCHEME" | sed 's|/bin/|/boot/|')
   try "$SCHEME" -B "$BOOT/petite.boot" -B "$BOOT/scheme.boot" --script "$HERE/chez-strip-externals.ss" "$T"
+  try "$SCHEME" -B "$BOOT/petite.boot" -B "$BOOT/scheme.boot" --script "$HERE/chez-code-flags.ss"
 else echo "skip Chez Scheme test: no scheme found in racket/src/build"; fi
 exit $status

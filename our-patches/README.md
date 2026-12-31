@@ -4,13 +4,14 @@ The branch `main` starts at Racket 9.4 (`v9.4`). It holds patches that we keep f
 
 ## Patches
 
-They come from work on Racket for iOS and Android.
+The first three come from work on Racket for iOS and Android.
 
 | Files | What it does | How to turn it on |
 |---|---|---|
 | `racket/src/ChezScheme/s/{strip,pbchunk}.ss` | `strip-fasl-file` and pbchunk handle compiled code that refers to external values, and record types left out of it (that part is a fix, and always on). pbchunk can convert a range of the code only, to find a fault by halves. | `PBCHUNK_EXTERNALS=<n>`, `PBCHUNK_FROM`, `PBCHUNK_TO` |
 | `racket/collects/ffi/unsafe/private/ffi-lib.rkt` | `ffi-lib` loads another file in a library's place, and looks for a missing absolute path by its base name. The lookup by base name in Racket's library folders is always on. | `PLT_FFI_LIB_REDIRECT="name=path;folder"` |
 | `racket/collects/net/no-code-download.rkt` and its users | The package manager, git checkouts and PLaneT refuse to download code. | `code-download-disabled` as `#t` in `config.rktd` |
+| `racket/src/ChezScheme/s/compile.ss` | A fix, always on: a function's flags are written as one byte. Without it a build with checks (`racket/src/configure --enable-check`) stops. | |
 
 `our-patches/tests/run.sh` tests them after a build.
 
