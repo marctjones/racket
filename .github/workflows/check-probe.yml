@@ -30,4 +30,13 @@ jobs:
       - name: Run the probes
         shell: bash
         run: |
-          bash our-patches/check/gui-patch.sh /c/Racket 310-windows-clipboard
+          racket our-patches/check/dll-inherit.rkt
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: our-patches
+      - run: |
+          mkdir work && cd work && bash ../our-patches/check/dlopen-mac.sh
