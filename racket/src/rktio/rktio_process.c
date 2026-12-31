@@ -1393,7 +1393,12 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
     RKTIO_COPY_FOR_SUBPROCESS(to_subprocess, 0);
   } else if (rktio_make_os_pipe(rktio, to_subprocess,
                                 RKTIO_NO_INHERIT_INPUT | RKTIO_NO_INHERIT_OUTPUT)) {
-    if (stdout_fd) { RKTIO_CLOSE_SUBPROCESS_COPY(from_subprocess, 1); }
+    if (stdout_fd) {
+      RKTIO_CLOSE_SUBPROCESS_COPY(from_subprocess, 1);
+    } else {
+      RKTIO_CLOSE(from_subprocess[0]);
+      RKTIO_CLOSE(from_subprocess[1]);
+    }
     return NULL;
   }
 
@@ -1405,8 +1410,18 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
     err_subprocess[1] = from_subprocess[1];
   } else if (rktio_make_os_pipe(rktio, err_subprocess,
                                 RKTIO_NO_INHERIT_INPUT | RKTIO_NO_INHERIT_OUTPUT)) {
-    if (stdout_fd) { RKTIO_CLOSE_SUBPROCESS_COPY(from_subprocess, 1); }
-    if (stdin_fd) { RKTIO_CLOSE_SUBPROCESS_COPY(to_subprocess, 0); }
+    if (stdout_fd) {
+      RKTIO_CLOSE_SUBPROCESS_COPY(from_subprocess, 1);
+    } else {
+      RKTIO_CLOSE(from_subprocess[0]);
+      RKTIO_CLOSE(from_subprocess[1]);
+    }
+    if (stdin_fd) {
+      RKTIO_CLOSE_SUBPROCESS_COPY(to_subprocess, 0);
+    } else {
+      RKTIO_CLOSE(to_subprocess[0]);
+      RKTIO_CLOSE(to_subprocess[1]);
+    }
     return NULL;
   }
 

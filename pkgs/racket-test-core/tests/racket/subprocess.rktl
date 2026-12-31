@@ -789,6 +789,32 @@
   (subprocess-wait sp))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Check that a subprocess that cannot start for lack of descriptors
+;; doesn't leave its pipes open
+
+(unless (eq? 'windows (system-type))
+  (define prog
+    '(let ()
+       (define (open-one) (with-handlers ([exn:fail? (lambda (e) #f)]) (open-input-file "/dev/null")))
+       (define (open-all) (let ([p (open-one)]) (if p (cons p (open-all)) '())))
+       (define held (open-all))
+       (for ([n '(3 5)])
+         (for ([p (in-list held)] [i (in-range n)]) (close-input-port p))
+         (define failed? (with-handlers ([exn:fail? (lambda (e) #t)])
+                           (subprocess #f #f #f "/bin/sh") #f))
+         (define again (open-all))
+         (write (list failed? (- n (length again))))
+         (set! held (append again (list-tail held n))))))
+  (define-values (sp o i e)
+    (subprocess #f #f #f "/bin/sh" "-c" "ulimit -n 100; exec \"$0\" \"$@\"" self
+                "-l" "racket/base" "-e" (format "~s" prog)))
+  (close-output-port i)
+  (test "(#t 0)(#t 0)" read-line o)
+  (close-input-port o)
+  (close-input-port e)
+  (subprocess-wait sp))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Check that `--eval` and similar can set the namespace
 
 (let ()
