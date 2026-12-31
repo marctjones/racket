@@ -378,7 +378,7 @@
              (lambda (ssl flags)
                (X509_VERIFY_PARAM_set_hostflags (SSL_get0_param ssl) flags))))
   (define-ssl SSL_set1_host
-    (_fun _SSL* _string/latin-1 -> _void)
+    (_fun _SSL* _string/latin-1 -> _int)
     #:fail (lambda ()
              (lambda (ssl host)
                (X509_VERIFY_PARAM_set1_host (SSL_get0_param ssl)

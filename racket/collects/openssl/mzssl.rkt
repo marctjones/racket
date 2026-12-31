@@ -1424,13 +1424,22 @@ TO DO:
     (when verify-hostname?
       (unless hostname
         (error/ssl who "~a failed (hostname not provided for verification)"
-                   (if connect? "connect" "accept"))))
+                   (if connect? "connect" "accept")))
+      ;; OpenSSL would take an empty name to mean no check, and it would
+      ;; check only the part of the name before a nul character
+      (when (or (equal? hostname "")
+                (for/or ([c (in-string hostname)]) (eqv? c #\nul)))
+        (error/ssl who "~a failed (invalid hostname for verification)\n  hostname: ~e"
+                   (if connect? "connect" "accept")
+                   hostname)))
     (when (string? hostname)
       (SSL_set_tlsext_host_name ssl hostname)
       (when (and verify? verify-hostname?)
         ;; If verify? and verify-hostname? are true, then let OpenSSL
         ;; do hostname verification automatically during negotiation.
-        (SSL_set1_host ssl hostname)))
+        (unless (= 1 (SSL_set1_host ssl hostname))
+          (error/ssl who "~a failed (could not set hostname for verification)"
+                     (if connect? "connect" "accept")))))
     (when (pair? alpn)
       (unless (eq? connect/accept 'connect)
         (error who "#:alpn argument is supported only in connect mode~a"
