@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {sdk: iPhoneSimulator, name: iphonesimulator, min: -mios-simulator-version-min=16.0}
-          - {sdk: iPhoneOS, name: iphoneos, min: -miphoneos-version-min=16.0}
+          - {sdk: iPhoneSimulator, rust: aarch64-apple-ios-sim, name: iphonesimulator, min: -mios-simulator-version-min=16.0}
+          - {sdk: iPhoneOS, rust: aarch64-apple-ios, name: iphoneos, min: -miphoneos-version-min=16.0}
     name: ${{ matrix.sdk }}
     runs-on: macos-15
     timeout-minutes: 100
@@ -64,3 +64,24 @@ jobs:
           export DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
           xcrun simctl boot $DEVICE; xcrun simctl bootstatus $DEVICE | tail -2; xcrun simctl list devices booted
           our-patches/mobile-trial/run.sh $PWD/our-patches/mobile-trial/sim-racket.sh $PWD $PWD/pkgs/racket-test-core/tests/racket
+      - uses: actions/checkout@v7
+        if: always()
+        with: {repository: marctjones/rally, path: rally}
+      - name: Rally's Skia library
+        if: always()
+        timeout-minutes: 25
+        run: |
+          rustup target add ${{ matrix.rust }} 2>&1 | tail -1; cd rally/native/rally-skia; export IPHONEOS_DEPLOYMENT_TARGET=16.0
+          (time cargo build --release --locked --target ${{ matrix.rust }} -vv) > skia.log 2>&1 || { grep -v '^ *Running' skia.log | tail -50 | cut -c1-400; exit 1; }
+          grep -iE 'download|skia-binaries|from source' skia.log | head -8 | cut -c1-300; tail -4 skia.log
+          ls -l target/${{ matrix.rust }}/release/*.dylib; otool -l target/${{ matrix.rust }}/release/*.dylib | grep -A4 LC_BUILD_VERSION | head -6
+      - name: A frame from Racket in the Simulator
+        if: matrix.sdk == 'iPhoneSimulator'
+        timeout-minutes: 15
+        run: |
+          cp rally/native/rally-skia/smoke.rkt /tmp/run/smoke.rkt; cp rally/native/rally-skia/target/${{ matrix.rust }}/release/librally_skia.dylib /tmp/run/
+          echo '(let ([b (make-bytes 160000)]) (memcpy b px 160000) (with-output-to-file "/tmp/run/frame.raw" #:exists (quote truncate) (lambda () (void (write-bytes b)))))' >> /tmp/run/smoke.rkt
+          export RUNNER=/tmp/run/runner TREE=$PWD/racket BOOT=$(dirname $(find racket/src/build/cs/c/Racket.framework/Versions -name petite.boot | head -1)) ARG=/tmp/run/librally_skia.dylib
+          export BOOT=$PWD/$BOOT DEVICE=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print([x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v][0])")
+          our-patches/mobile-trial/sim-racket.sh /tmp/run/smoke.rkt
+          python3 our-patches/mobile-trial/frame-png.py /tmp/run/frame.raw
