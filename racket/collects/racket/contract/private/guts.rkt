@@ -376,15 +376,27 @@
     [(predicate-contract? x)
      (struct-copy predicate-contract x [name name])]
     [(eq-contract? x) (make-eq-contract (eq-contract-val x) name)]
-    [(equal-contract? x) (make-eq-contract (equal-contract-val x) name)]
+    [(equal-contract? x) (make-equal-contract (equal-contract-val x) name)]
     [(=-contract? x) (make-=-contract (=-contract-val x) name)]
     [(regexp/c? x) (make-regexp/c (regexp/c-reg x) name)]
     [else #f]))
 
 
+;; `coerce-simple-value` has one shared contract for each of these values,
+;; so a contract with another name has to be a new one
+(define (coerce-shared-value name x)
+  (cond
+    [(memq x (list null? empty? list? void? byte? char? symbol? string? boolean?
+                   identifier? pair? cons?))
+     (make-predicate-contract name x #f #t)]
+    [(or (null? x) (boolean? x)) (make-eq-contract x name)]
+    [(char? x) (make-equal-contract x name)]
+    [else #f]))
+
 (define (coerce-simple-value name x)
   (cond
     [(contract-struct? x) #f] ;; this has to come first, since some of these are procedure?.
+    [(and (not (name-default? name)) (coerce-shared-value name x)) => values]
     [(and (procedure? x) (procedure-arity-includes? x 1))
      (cond
        [(eq? x null?) list/c-empty]

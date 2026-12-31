@@ -355,3 +355,18 @@
   (test-chaperone-not-lost 'list? '(1 2 3))
 
   )
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/contract)])
+  (test/spec-passed/result
+   'flat-named-contract-twice
+   '(for/list ([v (list "abc" #"abc" +nan.0 (expt 10 30))]
+               [same (list (string #\a #\b #\c) (bytes 97 98 99) (- +inf.0 +inf.0) (* (expt 10 15) (expt 10 15)))])
+      ((flat-named-contract 'outer (flat-named-contract 'inner v)) same))
+   '(#t #t #t #t))
+  (test/spec-passed/result
+   'flat-named-contract-shared-values
+   '(for/list ([v (list string? pair? list? null? void? byte? char? symbol? boolean?
+                        '() #t #f #\a 'x "s" 5 real? integer?)])
+      (contract-name (flat-named-contract 'n v)))
+   (for/list ([i 18]) 'n)))
