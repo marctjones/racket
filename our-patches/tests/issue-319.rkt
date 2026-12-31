@@ -1,0 +1,16 @@
+#lang racket/base
+;; Issue 319: comparing instanceof/c contracts raised an arity error.
+(require racket/class racket/contract "check.rkt")
+(define c% (class object% (super-new)))
+(define i<%> (interface ()))
+(define is-sub (instanceof/c (subclass?/c c%)))
+(define-syntax-rule (same what e want) (check-equal what (raised (lambda () e)) (list want)))
+(same "stronger than integer?" (contract-stronger? (instanceof/c (subclass?/c c%)) integer?) #f)
+(same "the same contract" (contract-stronger? is-sub is-sub) #t)
+(same "equivalent, the same" (contract-equivalent? is-sub is-sub) #t)
+(same "equivalent, another" (contract-equivalent? is-sub (instanceof/c (implementation?/c i<%>))) #f)
+(define (widget/c) (instanceof/c (subclass?/c c%)))
+(define g (contract (-> (-> (widget/c))) (lambda () (lambda () (new c%))) 'm 'm))
+(define f (contract (-> (-> (widget/c))) (lambda () (g)) 'm 'm))
+(check "in a tail call" (pair? (raised (lambda () (object? ((f)))))))
+(finish)
