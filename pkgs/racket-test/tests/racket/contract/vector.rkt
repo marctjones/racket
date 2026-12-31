@@ -296,3 +296,27 @@
                                                      (exn-message x)))])
       (contract (vector/c any/c #:immutable #f) (vector-immutable 1) 'pos 'neg))
    #t))
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/contract)])
+  (test/neg-blame
+   'vectorof-flat-in-tail-call
+   '(let ()
+      (define g (contract (-> any/c (vectorof integer?)) (λ (x) (vector 1 2)) 'pos 'neg))
+      (define f (contract (-> any/c (vectorof integer? #:flat? #t)) (λ (x) (g x)) 'pos 'neg))
+      (vector-set! (f 1) 0 "s")))
+  (test/neg-blame
+   'vector/c-flat-in-tail-call
+   '(let ()
+      (define g (contract (-> any/c (vector/c integer?)) (λ (x) (vector 1)) 'pos 'neg))
+      (define f (contract (-> any/c (vector/c integer? #:flat? #t)) (λ (x) (g x)) 'pos 'neg))
+      (vector-set! (f 1) 0 "s")))
+  (ctest #f contract-stronger? (vectorof integer? #:flat? #t) (vectorof integer?))
+  (ctest #t contract-stronger? (vectorof integer?) (vectorof integer? #:flat? #t))
+  (ctest #f contract-equivalent? (vectorof integer?) (vectorof integer? #:flat? #t))
+  (ctest #t contract-equivalent? (vectorof integer? #:flat? #t) (vectorof integer? #:flat? #t))
+  (ctest #t contract-equivalent?
+         (vectorof integer? #:flat? #t #:immutable #t) (vectorof integer? #:immutable #t))
+  (ctest #f contract-stronger? (vector/c integer? #:flat? #t) (vector/c integer?))
+  (ctest #f contract-stronger? (vector/c integer? #:flat? #t) (vectorof integer?))
+  (ctest '(vectorof integer? #:eager 5) contract-name (vectorof integer? #:eager 5)))

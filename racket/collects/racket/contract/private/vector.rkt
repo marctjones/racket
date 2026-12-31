@@ -36,7 +36,8 @@
                    new-args))])))
 
 (define (vectorof-name c)
-  (let ([immutable (base-vectorof-immutable c)])
+  (let ([immutable (base-vectorof-immutable c)]
+        [eager (base-vectorof-eager c)])
     (apply build-compound-type-name 'vectorof 
            (contract-name (base-vectorof-elem c))
            (append
@@ -46,6 +47,9 @@
                 null)
             (if (not (eq? immutable 'dont-care))
                 (list '#:immutable immutable)
+                null)
+            (if (not (eq? eager #t))
+                (list '#:eager eager)
                 null)))))
 
 (define (check-vectorof elem-ctc immutable val blame neg-party first-order? raise-blame?)
@@ -103,6 +107,14 @@
     (λ (val)
       (check-vectorof elem-ctc immutable val #f #f #t #f))))
 
+;; a flat contract checks a vector once, and doesn't guard it against later
+;; changes, so only for immutable vectors it does as much as one that wraps
+(define (guards-as-much? this-flat? this-immutable that-flat? that-immutable)
+  (or (not this-flat?)
+      that-flat?
+      (and (equal? this-immutable #t)
+           (equal? that-immutable #t))))
+
 (define (vectorof-stronger this that)
   (define this-elem (base-vectorof-elem this))
   (define this-immutable (base-vectorof-immutable this))
@@ -111,6 +123,9 @@
      (define that-elem (base-vectorof-elem that))
      (define that-immutable (base-vectorof-immutable that))
      (cond
+       [(not (guards-as-much? (flat-vectorof? this) this-immutable
+                              (flat-vectorof? that) that-immutable))
+        #f]
        [(and (equal? this-immutable #t)
              (equal? that-immutable #t))
         (contract-struct-stronger? this-elem that-elem)]
@@ -126,6 +141,8 @@
     [(base-vectorof? that)
      (and (equal? (base-vectorof-immutable this)
                   (base-vectorof-immutable that))
+          (or (equal? (flat-vectorof? this) (flat-vectorof? that))
+              (equal? (base-vectorof-immutable this) #t))
           (contract-struct-equivalent? (base-vectorof-elem this)
                                        (base-vectorof-elem that)))]
     [else #f]))
@@ -418,6 +435,9 @@
      (define that-elems (base-vector/c-elems that))
      (define that-immutable (base-vector/c-immutable that))
      (cond
+       [(not (guards-as-much? (flat-vector/c? this) this-immutable
+                              (flat-vector/c? that) that-immutable))
+        #f]
        [(and (equal? this-immutable #t)
              (equal? that-immutable #t))
         (and (= (length this-elems) (length that-elems))
@@ -440,6 +460,9 @@
              (equal? that-immutable #t))
         (for/and ([this-elem (in-list this-elems)])
           (contract-struct-stronger? this-elem that-elem))]
+       [(not (guards-as-much? (flat-vector/c? this) this-immutable
+                              (flat-vectorof? that) that-immutable))
+        #f]
        [(or (equal? that-immutable 'dont-care)
             (equal? this-immutable that-immutable))
         (for/and ([this-elem (in-list this-elems)])
@@ -453,6 +476,8 @@
     [(base-vector/c? that)
      (and (equal? (base-vector/c-immutable this)
                   (base-vector/c-immutable that))
+          (or (equal? (flat-vector/c? this) (flat-vector/c? that))
+              (equal? (base-vector/c-immutable this) #t))
           (pairwise-equivalent-contracts? (base-vector/c-elems this)
                                           (base-vector/c-elems that)))]
     [else #f]))
