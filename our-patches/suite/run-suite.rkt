@@ -40,11 +40,22 @@
 (define modules
   '("tests/openssl/basic" "tests/openssl/https" "tests/zo-path" "tests/racket/contract/all"))
 
+;; Modules beside the core suite that neither all.rktl nor Racket's own workflows run: places, ffi, custodians,
+;; hash codes and more. Each runs with the time and arguments that it sets itself.
+(define extra-dir (path-only (collection-file-path "all.rkt" "tests/racket/contract")))
+(define extras
+  (for/list ([f (directory-list (build-path extra-dir 'up))]
+             #:when (regexp-match? #rx"[.]rkt$" (path->string f))
+             #:unless (member (path->string f) '("info.rkt" "test.rkt" "enter.rkt"))) ; enter.rkt needs the package pict
+    (format "tests/racket/~a" f)))
+
 (struct job (name args))
 (define all-jobs
   (append (for/list ([f core-files]) (job f (list "-l" "racket/base" "-l" "tests/racket/test" "--" f)))
           (for/list ([c collections])
             (job c (list "-l-" "raco" "test" "--timeout" "300" "-c" c)))
+          (for/list ([m extras])
+            (job m (list "-l-" "raco" "test" (path->string (simplify-path (build-path extra-dir 'up 'up 'up m))))))
           (for/list ([m modules])
             (job m (if (equal? m "tests/racket/contract/all") (list "-l" m) (list "-l-" "raco" "test" "-l" m))))))
 (define chosen
@@ -85,7 +96,7 @@
         'tests (or (last-number #rx"Performed ([0-9]+) expression tests")
                    (last-number #rx"([0-9]+) tests? passed"))
         'errors (last-number #rx"Errors were \\[([0-9]+)\\]")
-        'output (if (eqv? code 0) "" (let ([n (string-length text)]) (substring text (max 0 (- n 6000)))))))
+        'output (if (eqv? code 0) "" (let ([n (string-length text)]) (substring text (max 0 (- n 3000)))))))
 
 (define queue (make-semaphore jobs))
 (define printing (make-semaphore 1))

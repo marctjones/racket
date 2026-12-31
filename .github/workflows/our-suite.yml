@@ -20,6 +20,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
+      - name: Keep line ends as they are, some tests compare files
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - name: Build (Linux, macOS)
         if: runner.os != 'Windows'
@@ -40,10 +42,17 @@ jobs:
           racket -l- raco pkg install -i --auto --no-docs --skip-installed --link pkgs/racket-lib pkgs/base \
             pkgs/compiler-lib pkgs/zo-lib pkgs/at-exp-lib pkgs/sandbox-lib pkgs/net-lib pkgs/racket-index \
             pkgs/sequence-tools-lib pkgs/racket-test-core pkgs/racket-test pkgs/net-test
-      - name: Racket's own suite
-        shell: bash
+      - name: Racket's own suite (Linux, macOS)
+        if: runner.os != 'Windows'
         continue-on-error: true
         run: racket our-patches/suite/run-suite.rkt -t 1200 -o "results-${{ matrix.os }}.rktd"
+      - name: Racket's own suite (Windows, with Microsoft's compiler for the ffi tests)
+        if: runner.os == 'Windows'
+        shell: cmd
+        continue-on-error: true
+        run: |
+          call racket\src\worksp\msvcprep.bat x86_amd64
+          racket our-patches\suite\run-suite.rkt -t 1200 -o results-${{ matrix.os }}.rktd
       - name: Random tests
         if: always()
         shell: bash

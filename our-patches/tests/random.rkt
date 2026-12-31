@@ -3,7 +3,8 @@
 ;;   racket random.rkt [--seed <n>] [--seconds <s for each>] [<name> ...]
 ;; A failure prints the seed of its round; `--seed <that> --rounds 1` repeats that round alone.
 (require racket/cmdline racket/list racket/string racket/treelist racket/mutable-treelist racket/fasl racket/port
-         racket/vector json racket/math)
+         racket/vector json racket/math racket/set racket/generic racket/stream racket/dict racket/file racket/date racket/tcp
+         data/bit-vector data/queue file/ico (prefix-in is: data/integer-set))
 
 (define start-seed #f)
 (define seconds 3)
@@ -305,10 +306,247 @@
     (same "byte-pregexp" (regexp-match? (byte-pregexp (string->bytes/utf-8 (format "^(?:~a)$" src))) (string->bytes/utf-8 s)) expected src s)
     (same "pregexp on a port" (regexp-match? rx (open-input-string s)) expected src s)))
 
+;; ---------------------------------------- libraries that Racket's own suite hardly runs (see suite/coverage.rkt)
+
+(define-random-test "json entry points"
+  (define j (random-json 3))
+  (define b (jsexpr->bytes j))
+  (same "bytes->jsexpr" (bytes->jsexpr b) j b)
+  (same "write-json" (let ([o (open-output-bytes)]) (write-json j o) (get-output-bytes o)) b)
+  (same "read-json one after the other" (let ([in (open-input-bytes (bytes-append b #" " b))]) (list (read-json in) (read-json in) (eof-object? (read-json in)))) (list j j #t) b))
+
+(define-random-test "integer-set"
+  (define (numbers) (remove-duplicates (for/list ([_ (random 12)]) (random 20))))
+  (define (->set l) (for/fold ([s (is:make-range)]) ([n l]) (is:union s (is:make-range n))))
+  (define (->list s) (sort (is:foldr cons '() s) <))
+  (define a (numbers)) (define b (numbers)) (define sa (->set a)) (define sb (->set b))
+  (define (both f) (sort (filter f (range -3 25)) <))
+  (define (in? l) (lambda (n) (and (memv n l) #t)))
+  (define (check what got f) (same what (->list got) (both f) a b) (same (string-append what " is well formed") (is:well-formed-set? (is:integer-set-contents got)) #t a b))
+  (check "union" (is:union sa sb) (lambda (n) (or ((in? a) n) ((in? b) n))))
+  (check "intersect" (is:intersect sa sb) (lambda (n) (and ((in? a) n) ((in? b) n))))
+  (check "subtract" (is:subtract sa sb) (lambda (n) (and ((in? a) n) (not ((in? b) n)))))
+  (check "symmetric-difference" (is:symmetric-difference sa sb) (lambda (n) (not (eq? ((in? a) n) ((in? b) n)))))
+  (check "complement" (is:complement sa -3 24) (lambda (n) (not ((in? a) n))))
+  (define-values (i a-b b-a) (is:split sa sb))
+  (check "split, both" i (lambda (n) (and ((in? a) n) ((in? b) n))))
+  (check "split, first only" a-b (lambda (n) (and ((in? a) n) (not ((in? b) n)))))
+  (check "split, second only" b-a (lambda (n) (and ((in? b) n) (not ((in? a) n)))))
+  (same "count" (is:count sa) (length a) a)
+  (same "subset?" (and (is:subset? sa sb) #t) (andmap (in? b) a) a b)
+  (for ([n (range -3 25)]) (same "member?" (and (is:member? n sa) #t) ((in? a) n) n a))
+  (define parts (is:partition (list sa sb)))
+  (same "partition covers the union once" (sort (append-map ->list parts) <) (both (lambda (n) (or ((in? a) n) ((in? b) n)))) a b))
+
+(define-random-test "bit-vector"
+  (define l (build-list (random 200) (lambda (_) (zero? (random 2)))))
+  (define v (list->bit-vector l))
+  (same "bit-vector->list" (bit-vector->list v) l)
+  (same "bit-vector-popcount" (bit-vector-popcount v) (count values l) l)
+  (same "string" (string->bit-vector (bit-vector->string v)) v)
+  (same "in-bit-vector" (for/list ([b (in-bit-vector v)]) b) l)
+  (same "for/bit-vector" (for/bit-vector ([b l]) b) v)
+  (define from (random (add1 (length l)))) (define to (+ from (random (add1 (- (length l) from)))))
+  (same "bit-vector-copy" (bit-vector->list (bit-vector-copy v from to)) (take (drop l from) (- to from)) l from to)
+  (same "equal hash codes" (equal-hash-code (list->bit-vector l)) (equal-hash-code v) l)
+  (when (pair? l)
+    (define i (random (length l)))
+    (define w (bit-vector-copy v))
+    (bit-vector-set! w i (not (list-ref l i)))
+    (same "bit-vector-set!" (bit-vector->list w) (append (take l i) (list (not (list-ref l i))) (drop l (add1 i))) l i)
+    (same "the copy is separate" (bit-vector->list v) l i)
+    (same "differing vectors" (equal? v w) #f l i)))
+
+(define-random-test "queue"
+  (define q (make-queue)) (define l '())
+  (for ([i (random 60)])
+    (case (random 5)
+      [(0 1) (enqueue! q i) (set! l (append l (list i)))]
+      [(2) (enqueue-front! q i) (set! l (cons i l))]
+      [(3) (unless (null? l) (same "dequeue!" (dequeue! q) (car l)) (set! l (cdr l)))]
+      [(4) (define keep? (if (zero? (random 4)) even? (lambda (x) (not (= x (random 60)))))) (define gone (filter (lambda (x) (not (keep? x))) l))
+           (queue-filter! q (lambda (x) (not (memv x gone)))) (set! l (filter (lambda (x) (not (memv x gone))) l))])
+    (same "queue->list" (queue->list q) l)
+    (same "in-queue" (for/list ([x (in-queue q)]) x) l)
+    (same "queue-length" (queue-length q) (length l))
+    (same "queue-empty?" (queue-empty? q) (null? l))))
+
+;; sets: a list as a set, and a set with only a few methods, so that all others are the library's own
+(struct few (l)
+  #:methods gen:set
+  [(define (set-member? s x) (and (member x (few-l s)) #t))
+   (define (set-add s x) (if (member x (few-l s)) s (few (cons x (few-l s)))))
+   (define (set-remove s x) (few (remove x (few-l s))))
+   (define (set-first s) (car (few-l s)))
+   (define (set-empty? s) (null? (few-l s)))
+   (define (set-clear s) (few '()))
+   (define (set-copy-clear s) (few '()))])
+(define-random-test "generic sets"
+  (define (numbers) (remove-duplicates (for/list ([_ (random 9)]) (random 10))))
+  (define a (numbers)) (define b (numbers)) (define c (numbers))
+  (define (sorted s) (sort (set->list s) <))
+  (for ([make (list values few list->set list->mutable-set)] [name '(list few set mutable)])
+    (define (all what f) ; the same with real sets
+      (define (result f x y z) (with-handlers ([exn:fail? exn-message]) (f x y z)))
+      (same (format "~a on ~a" what name) (result f (make a) (make b) (make c)) (result f (list->set a) (list->set b) (list->set c)) a b c))
+    (unless (eq? name 'mutable)
+      (all "set-union" (lambda (a b c) (sorted (set-union a b c))))
+      (all "set-intersect" (lambda (a b c) (sorted (set-intersect a b c))))
+      (all "set-subtract" (lambda (a b c) (sorted (set-subtract a b c))))
+      (unless (eq? name 'few) (all "set-symmetric-difference" (lambda (a b c) (sorted (set-symmetric-difference a b c)))))
+      (all "set-add and set-remove" (lambda (a b c) (sorted (set-remove (set-add a 3) 4))))
+      (all "set-rest" (lambda (a b c) (if (set-empty? a) 0 (set-count (set-rest a))))))
+    (all "set-count" (lambda (a b c) (set-count a)))
+    (all "set-empty?" (lambda (a b c) (set-empty? a)))
+    (all "subset?" (lambda (a b c) (subset? a b)))
+    (all "proper-subset?" (lambda (a b c) (proper-subset? a b)))
+    (all "set=?" (lambda (a b c) (set=? a b)))
+    (all "set-map" (lambda (a b c) (sort (set-map a add1) <)))
+    (all "in-set" (lambda (a b c) (sort (for/list ([x (in-set a)]) x) <)))
+    (all "set->stream" (lambda (a b c) (sort (stream->list (set->stream a)) <)))))
+
+(define-random-test "symmetric difference of custom sets"
+  (define (numbers) (remove-duplicates (for/list ([_ (random 9)]) (random 10))))
+  (define a (numbers)) (define b (numbers))
+  (same "set-symmetric-difference" (sort (set->list (set-symmetric-difference (few a) (few b))) <)
+        (sort (set->list (set-symmetric-difference (list->set a) (list->set b))) <) a b))
+
+(define-random-test "dict"
+  (define keys (shuffle (range 12)))
+  (define al (for/list ([k (take keys (random 10))]) (cons k (random 100))))
+  (define (sorted d) (sort (dict->list d) < #:key car))
+  (define k (random 12))
+  (for ([d (list al (make-immutable-hash al) (make-hash al) (let ([h (make-weak-hasheqv)]) (for ([p al]) (hash-set! h (car p) (cdr p))) h))])
+    (same "dict-ref" (dict-ref d k 'none) (cond [(assv k al) => cdr] [else 'none]) d k)
+    (same "dict-count" (dict-count d) (length al) d)
+    (same "dict-has-key?" (dict-has-key? d k) (and (assv k al) #t) d k)
+    (same "dict-keys, dict-values" (map cons (dict-keys d) (dict-values d)) (dict->list d))
+    (same "in-dict" (sort (for/list ([(k v) (in-dict d)]) (cons k v)) < #:key car) (sorted al) d)
+    (same "dict-map" (sort (dict-map d (lambda (k v) k)) <) (sort (map car al) <) d)
+    (define set-1 (lambda (l) (cons (cons k 'new) (filter (lambda (p) (not (eqv? k (car p)))) l))))
+    (define without (filter (lambda (p) (not (eqv? k (car p)))) al))
+    (if (dict-mutable? d)
+        (begin (dict-set! d k 'new) (same "dict-set!" (sorted d) (sorted (set-1 al)) k)
+               (dict-remove! d k) (same "dict-remove!" (sorted d) (sorted without) k)
+               (dict-update! d k (lambda (x) (list x)) 'x) (same "dict-update!" (dict-ref d k) '(x) k))
+        (begin (same "dict-set" (sorted (dict-set d k 'new)) (sorted (set-1 al)) d k)
+               (same "dict-remove" (sorted (dict-remove d k)) (sorted without) d k)
+               (same "dict-update" (dict-ref (dict-update d k (lambda (x) (list x)) 'x) k) (list (dict-ref d k 'x)) d k)))))
+
+(define (check-icons w)
+  (define h (one-of (add1 (random 40)) (pick 16 32 48 256)))
+  (define argb (let ([b (make-bytes (* 4 w h))]) ; opaque or fully clear, which every depth can hold
+                 (for ([i (* w h)]) (when (positive? (random 4)) (bytes-set! b (* 4 i) 255) (for ([j '(1 2 3)]) (bytes-set! b (+ j (* 4 i)) (random 256))))) b))
+  (define ico (argb->ico w h argb #:depth 32))
+  (define o (open-output-bytes))
+  (write-icos (list ico ico) o)
+  (define back (read-icos (open-input-bytes (get-output-bytes o))))
+  (same "number of icons" (length back) 2)
+  (for ([i back])
+    (same "size and depth" (list (ico-width i) (ico-height i) (ico-depth i)) (list w h 32))
+    (same "pixels" (equal? (ico->argb i) argb) #t w h)))
+(define-random-test "icons" (check-icons (one-of (* 8 (add1 (random 8))) 256)))
+(define-random-test "icons of other widths" (check-icons (+ (* 8 (random 5)) 1 (random 7))))
+
+(define-random-test "files"
+  (define dir (make-temporary-file "random~a" 'directory))
+  (define lines (for/list ([_ (random 8)]) (regexp-replace* #rx"[\r\n]" (random-string) "")))
+  (define f (build-path dir "a.txt"))
+  (dynamic-wind
+   void
+   (lambda ()
+     (display-lines-to-file lines f)
+     (same "file->lines" (file->lines f) lines)
+     (same "file->bytes-lines" (file->bytes-lines f) (map string->bytes/utf-8 lines))
+     (define d (let loop () (let ([d (random-datum 3)]) (if (readable? d) d (loop)))))
+     (write-to-file (list d d) f #:exists 'truncate)
+     (same "file->value" (file->value f) (list d d))
+     (same "file->list" (file->list f) (list (list d d)))
+     (make-directory* (build-path dir "sub" "deep"))
+     (display-to-file "x" (build-path dir "sub" "deep" "b"))
+     (display-to-file "y" (build-path dir "sub" "c"))
+     (file-or-directory-modify-seconds f 1000000000)
+     (define to (string->path (string-append (path->string dir) "-copy")))
+     (copy-directory/files dir to #:keep-modify-seconds? #t)
+     (define (names d) (sort (for/list ([p (find-files values d #:skip-filtered-directory? #f)]) (path->string (let ([r (substring (path->string p) (string-length (path->string d)))]) (string->path (string-append "." r))))) string<?))
+     (same "copy-directory/files" (names to) (names dir))
+     (same "kept time" (file-or-directory-modify-seconds (build-path to "a.txt")) 1000000000)
+     (same "copied content" (file->bytes (build-path to "a.txt")) (file->bytes f))
+     (same "fold-files counts all" (fold-files (lambda (p kind n) (add1 n)) 0 to) 6)
+     (delete-directory/files to)
+     (same "deleted" (directory-exists? to) #f)
+     (define prefs (build-path dir "prefs"))
+     (define ascii (let loop () (let ([d (random-datum 3)]) (if (and (readable? d) (regexp-match? #px"^[[:ascii:]]*$" (format "~s" d))) d (loop)))))
+     (put-preferences '(one two) (list ascii 2) void prefs)
+     (put-preferences '(two) '(3) void prefs)
+     (same "preferences" (list (get-preference 'one (lambda () 'none) 'timestamp prefs) (get-preference 'two void 'timestamp prefs) (get-preference 'three (lambda () 'none) 'timestamp prefs)) (list ascii 3 'none)))
+   (lambda () (delete-directory/files dir))))
+
+(define-random-test "symbols without case"
+  (define s (string->symbol (random-string)))
+  (parameterize ([read-case-sensitive #f])
+    (define o (open-output-string))
+    (write s o)
+    (same "write and read" (read (open-input-string (get-output-string o))) s (get-output-string o))))
+
+(define-random-test "ports"
+  (define b (apply bytes (for/list ([_ (random 9000)]) (random 256))))
+  (define n (random (add1 (bytes-length b))))
+  (same "input-port-append" (port->bytes (input-port-append #t (open-input-bytes (subbytes b 0 n)) (open-input-bytes (subbytes b n)))) b n)
+  (same "make-limited-input-port" (port->bytes (make-limited-input-port (open-input-bytes b) n)) (subbytes b 0 n) n)
+  (define merged (port->bytes (merge-input (open-input-bytes (make-bytes n 1)) (open-input-bytes (make-bytes 50 2)))))
+  (same "merge-input keeps every byte" (list (for/sum ([x merged]) (if (= x 1) 1 0)) (for/sum ([x merged]) (if (= x 2) 1 0))) (list n 50))
+  (define-values (o1 o2) (values (open-output-bytes) (open-output-bytes)))
+  (define tee (combine-output o1 o2))
+  (write-bytes b tee) (close-output-port tee)
+  (same "combine-output, first" (get-output-bytes o1) b)
+  (same "combine-output, second" (get-output-bytes o2) b)
+  (define copy (peeking-input-port (open-input-bytes b)))
+  (same "peeking-input-port" (port->bytes copy) b)
+  (define peeked (let ([in (open-input-bytes b)]) (make-input-port/read-to-peek 'p (lambda (s) (define r (read-bytes-avail!* s in)) r) #f void)))
+  (define amount (min 100 (bytes-length b)))
+  (same "peek, then read" (list (peek-bytes amount 0 peeked) (port->bytes peeked)) (list (if (and (zero? amount) (positive? amount)) eof (subbytes b 0 amount)) b))
+  (define s (random-string))
+  (same "reencode-output-port and back" (let ([o (open-output-bytes)]) (define r (reencode-output-port o "UTF-16LE")) (write-string s r) (close-output-port r) (port->string (reencode-input-port (open-input-bytes (get-output-bytes o)) "UTF-16LE"))) s s)
+  (define line-ends (pick 'linefeed 'return-linefeed 'return))
+  (define end (case line-ends [(linefeed) "\n"] [(return-linefeed) "\r\n"] [else "\r"]))
+  (define ls (for/list ([_ (random 6)]) (build-string (random 5) (lambda (_) (pick #\a #\b)))))
+  (same "port->lines" (port->lines (open-input-string (string-append* (map (lambda (l) (string-append l end)) ls))) #:line-mode line-ends) ls line-ends))
+
+(define-random-test "dates"
+  (define t (- (random 4000000000) 0))
+  (define d (seconds->date t #f))
+  (same "date->seconds" (date->seconds d #f) t t)
+  (same "find-seconds" (find-seconds (date-second d) (date-minute d) (date-hour d) (date-day d) (date-month d) (date-year d) #f) t t)
+  (same "date->julian/scaliger" (date->julian/scaliger d) (+ 2440588 (quotient t 86400)) t)
+  (define local (seconds->date t #t))
+  (same "local time" (- (date->seconds local) t) (let ([r (- (date->seconds local) t)]) (if (memv r '(0 3600 -3600)) r 0)) t)
+  (parameterize ([date-display-format 'iso-8601])
+    (define (pad n) (string-append (if (< n 10) "0" "") (number->string n)))
+    (same "iso-8601" (date->string d #t) (format "~a-~a-~aT~a:~a:~a" (date-year d) (pad (date-month d)) (pad (date-day d)) (pad (date-hour d)) (pad (date-minute d)) (pad (date-second d))) t)))
+
+(define-random-test "command lines"
+  (define n (random 100)) (define words (for/list ([_ (random 4)]) (build-string (add1 (random 4)) (lambda (_) (pick #\a #\b)))))
+  (define flags (shuffle (append (if (zero? (random 2)) (list (list "-v")) '()) (list (pick (list "-n" (number->string n)) (list "--num" (number->string n)))) (for/list ([_ (random 3)]) (list "-l" (number->string (random 10)))))))
+  (define args (list->vector (append (append* flags) (pick '() (if (null? words) '() '("--"))) words)))
+  (define v? #f) (define num #f) (define ls '())
+  (define rest
+    (command-line #:program "p" #:argv args
+                  #:once-each [("-v" "--verbose") "say more" (set! v? #t)] [("-n" "--num") k "a number" (set! num (string->number k))]
+                  #:multi [("-l") x "several" (set! ls (cons (string->number x) ls))]
+                  #:args rest rest))
+  (same "command-line" (list v? num (reverse ls) rest)
+        (list (and (member '("-v") flags) #t) n (for/list ([f flags] #:when (equal? (car f) "-l")) (string->number (cadr f))) words) args)
+  (define refused (with-handlers ([exn:fail? exn-message]) (command-line #:program "p" #:argv (vector "-z") #:once-each [("-v") "say more" (void)] #:args () 'no)))
+  (same "an unknown flag is refused" (regexp-match? #rx"unknown switch: -z" (format "~a" refused)) #t refused))
+
 ;; ----------------------------------------
 
 ;; Faults that are known and still open: reported, but they don't make the run fail.
-(define known (hash "treelist" "issues 1, 17 and 18: some operations return a broken list"))
+(define known (hash "treelist" "issues 1, 17 and 18: some operations return a broken list"
+                    "symmetric difference of custom sets" "issue 150"
+                    "icons of other widths" "issue 151"
+                    "symbols without case" "issue 152"))
 (define failures 0)
 (define first-seed (or start-seed (modulo (current-milliseconds) 1000000000)))
 (for ([t (reverse tests)] #:when (or (null? names) (member (car t) names)))

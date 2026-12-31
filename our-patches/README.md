@@ -17,11 +17,13 @@ Chez Scheme for portable bytecode first, about a minute).
 
 ## More tests
 
-- `our-patches/tests/random.rkt` compares lists, hash tables, numbers, the compiler, fasl, JSON, UTF-8, regular expressions and more
+- `our-patches/tests/random.rkt` compares lists, hash tables, numbers, the compiler, fasl, JSON, UTF-8, regular expressions, sets, ports, files and more
   with simple models, on random values. A failure prints the seed that repeats it.
 - `our-patches/suite/run-suite.rkt` runs Racket's own suite, one result for each file. `compare.rkt` shows where two systems differ.
   The tag `suite-<n>` runs both on Linux, macOS and Windows (`.github/workflows/our-suite.yml`). Run it without `PLTADDONDIR`, which
   file.rktl does not expect.
+- `our-patches/suite/coverage.rkt` measures which lines of the libraries the suite runs. On 2026-12-31, on Linux x86_64, it was 77.4% of 73,073 lines.
+  It doesn't see macros while they run, or what is compiled into the runtime (expander, io, thread, Chez Scheme).
 
 ## Rules
 
