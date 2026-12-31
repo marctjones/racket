@@ -828,6 +828,21 @@
                            (p) in-hash-pairs in-weak-hash-pairs car)
 
 ;; ----------------------------------------
+;; Every character of a string, and every byte of a byte string or path,
+;; counts for `equal?`-based hashing
+
+(for ([n '(1 16 17 40 100 500)])
+  (define (codes make)
+    (hash-count (for/hash ([i n]) (values (equal-hash-code (make i)) #t))))
+  (define (changed-bytes i)
+    (define s (make-bytes n 97))
+    (bytes-set! s i 98)
+    s)
+  (test n codes (lambda (i) (bytes->string/latin-1 (changed-bytes i))))
+  (test n codes changed-bytes)
+  (test n codes (lambda (i) (bytes->path (changed-bytes i)))))
+
+;; ----------------------------------------
 ;; weak and ephemeron hash tables
 
 (unless (eq? 'cgc (system-type 'gc))
