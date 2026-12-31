@@ -2813,6 +2813,7 @@
 (define RKTIO_OPEN_INIT 8192)
 (define RKTIO_OPEN_OWN 16384)
 (define RKTIO_OPEN_REPLACE_PERMS 32768)
+(define RKTIO_OPEN_POLL_ONLY 262144)
 (define RKTIO_OPEN_TRACK_TERMINAL_OUTPUT 65536)
 (define RKTIO_OPEN_OVERLAPPED 131072)
 (define RKTIO_STDIN 0)
@@ -40941,7 +40942,7 @@
                            app_0
                            fd3_0
                            (bitwise-ior
-                            (if socket?1_0 128 0)
+                            (if socket?1_0 128 262144)
                             (if (eq? mode4_0 'read) 1 2))))))
                    (begin
                      (|#%app|
@@ -41192,7 +41193,7 @@
                         rktio_system_fd
                         (unsafe-place-local-ref cell.1)
                         system-fd2_0
-                        (if socket?1_0 128 0))))
+                        (if socket?1_0 128 262144))))
                   (let ((ready?_0
                          (if (eq? mode3_0 'read)
                            (eqv?

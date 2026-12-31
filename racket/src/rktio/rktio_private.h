@@ -239,6 +239,9 @@ void rktio_fdzero(rktio_poll_set_t *fd);
 
 #endif
 
+#ifdef RKTIO_SYSTEM_WINDOWS
+void rktio_poll_set_limit_sleep(rktio_poll_set_t *fds, int msec);
+#endif
 void rktio_merge_fd_sets(rktio_poll_set_t *fds, rktio_poll_set_t *src_fds);
 void rktio_clean_fd_set(rktio_poll_set_t *fds);
 int rktio_get_fd_limit(rktio_poll_set_t *fds);

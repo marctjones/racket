@@ -90,7 +90,7 @@
 
 (define (unsafe-poll-fd system-fd mode [socket? #t])
   (rktioly
-   (define fd (rktio_system_fd rktio system-fd (if socket? RKTIO_OPEN_SOCKET 0)))
+   (define fd (rktio_system_fd rktio system-fd (if socket? RKTIO_OPEN_SOCKET RKTIO_OPEN_POLL_ONLY)))
    (define ready?
      (case mode
        [(read) (eqv? (rktio_poll_read_ready rktio fd) RKTIO_POLL_READY)]
