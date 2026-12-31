@@ -39545,7 +39545,8 @@
                   (lambda ()
                     (begin
                       (if addr_0 (register-address-finalizer addr_0) (void))
-                      (let ((temp157_0 (lambda (thunk_0) thunk_0)))
+                      (let ((temp157_0
+                             (lambda (thunk_0) (begin (end-rktio) thunk_0))))
                         (do-udp-maybe-send-to-addr.1
                          #f
                          temp157_0
@@ -39652,7 +39653,7 @@
                                       "send failed")))
                                   (if (eqv? r_0 0)
                                     (if (not wait?53_0)
-                                      #f
+                                      (begin (end-rktio) #f)
                                       (begin
                                         (end-rktio)
                                         (unsafe-end-uninterruptible)
@@ -39703,14 +39704,18 @@
                                                  (let ((app_0
                                                         (symbol->string
                                                          who59_0)))
-                                                   (string-append
-                                                    app_0
-                                                    ": didn't send enough"
-                                                    "\n  requested bytes: "
-                                                    (number->string
-                                                     (- end64_0 start63_0))
-                                                    "\n  sent bytes: "
-                                                    r_0))))
+                                                   (let ((app_1
+                                                          (number->string
+                                                           (-
+                                                            end64_0
+                                                            start63_0))))
+                                                     (string-append
+                                                      app_0
+                                                      ": didn't send enough"
+                                                      "\n  requested bytes: "
+                                                      app_1
+                                                      "\n  sent bytes: "
+                                                      (number->string r_0))))))
                                             (|#%app|
                                              exn:fail:network
                                              app_0
@@ -39721,7 +39726,7 @@
                   who59_0
                   u60_0)))))))
         (loop_0))))))
-(define finish_2690
+(define finish_2644
   (make-struct-type-install-properties
    '(udp-send-evt)
    2
@@ -39752,7 +39757,7 @@
                           (let ((u_0 (udp-sending-evt-u self_0)))
                             (unbox (udp-s-box u_0)))
                           ps_0
-                          1))))
+                          2))))
                     (values #f self_0)))))))))))
    (current-inspector)
    #f
@@ -39769,11 +39774,11 @@
    #f
    '(2 . 0)
    'make-struct-type
-   (finish_2690 'proc)
-   (finish_2690 'arity)
+   (finish_2644 'proc)
+   (finish_2644 'arity)
    #f
    |#%system-inspector|))
-(define effect_2114 (finish_2690 struct:udp-sending-evt))
+(define effect_2114 (finish_2644 struct:udp-sending-evt))
 (define udp-sending-evt66.1
   (|#%name|
    udp-sending-evt
