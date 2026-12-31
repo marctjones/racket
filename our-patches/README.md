@@ -67,6 +67,7 @@ A new fix needs its `.rktd` file on `patch-notes`, and nothing in the workflow.
 
 ## First: sockets that are not Racket's own
 
+The first two are corrected in `patch/3-socket-ports` and `patch/4-fd-wakeup`, and are described here as they were in 9.4.
 Seen in 9.4 (Windows) and 9.3 (Linux). The source of the first two was the same on Racket's `master` on 2026-12-30.
 
 1. `unsafe-socket->port` crashes. `racket/src/io/unsafe/port.rkt` hands the system's number to `open-input-output-tcp`, which wants rktio's own structure.
