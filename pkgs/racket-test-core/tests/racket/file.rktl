@@ -2031,6 +2031,43 @@
   (close-input-port ci)
   (close-output-port co))
 
+;; Check that `tcp-accept` recovers from running out of file descriptors
+(unless (eq? 'windows (system-type))
+  (define prog
+    '(let ()
+       (define l (tcp-listen 0 100 #t "127.0.0.1"))
+       (define-values (a port b c) (tcp-addresses l #t))
+       (printf "~a\n" port)
+       (flush-output)
+       (define held
+         (let loop ([held '()])
+           (define r (with-handlers ([exn:fail:network? (lambda (x) #f)])
+                       (call-with-values (lambda () (tcp-accept l)) list)))
+           (if r (loop (cons r held)) held)))
+       (printf "failed\n")
+       (sleep 0.1) ; try to swap threads
+       (for ([p (in-list held)])
+         (close-input-port (car p))
+         (close-output-port (cadr p)))
+       (tcp-accept l)
+       (printf "accepted\n")))
+  (define-values (s o i e)
+    (subprocess #f #f 'stdout
+                "/bin/sh" "-c" "ulimit -n 64; exec \"$0\" -l racket/base -l racket/tcp -e \"$1\""
+                (path->string (find-exe)) (format "~s" prog)))
+  (define port (string->number (read-line o)))
+  (define conns (for/list ([j 80])
+                  (call-with-values (lambda () (tcp-connect "127.0.0.1" port)) list)))
+  (test "failed" read-line o)
+  (test "accepted" read-line o)
+  (subprocess-wait s)
+  (test 0 subprocess-status s)
+  (close-input-port o)
+  (close-output-port i)
+  (for ([c (in-list conns)])
+    (close-input-port (car c))
+    (close-output-port (cadr c))))
+
 ;;----------------------------------------------------------------------
 ;; Security guards:
 
