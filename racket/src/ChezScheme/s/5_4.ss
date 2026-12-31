@@ -839,25 +839,37 @@
             (s0 0)
             (list->string (reverse ac))))))
 
+    ; characters below limit stay as they are, so a string of only those
+    ; needs just a copy
+    (define-syntax normalize
+      (syntax-rules ()
+        [(_ s limit e)
+         (let ([n (string-length s)])
+           (let loop ([i 0])
+             (cond
+               [(fx= i n) (string-copy s)]
+               [(char<? (string-ref s i) limit) (loop (fx+ i 1))]
+               [else e])))]))
+
     (set-who! string-normalize-nfd
       (lambda (s)
         (unless (string? s) (string-error who s))
-        ($decompose s #t)))
+        (normalize s #\xC0 ($decompose s #t))))
 
     (set-who! string-normalize-nfkd
       (lambda (s)
         (unless (string? s) (string-error who s))
-        ($decompose s #f)))
+        (normalize s #\xA0 ($decompose s #f))))
 
     (set-who! string-normalize-nfc
       (lambda (s)
         (unless (string? s) (string-error who s))
-        ($compose ($decompose s #t))))
+        (normalize s #\x300 ($compose ($decompose s #t)))))
 
     (set-who! string-normalize-nfkc
       (lambda (s)
         (unless (string? s) (string-error who s))
-        ($compose ($decompose s #f))))
+        (normalize s #\xA0 ($compose ($decompose s #f)))))
   )
 
   (let ()

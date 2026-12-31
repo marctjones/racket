@@ -4501,6 +4501,16 @@
                       #t)
                     #f)))
               (end-atomic))))))))
+(define semaphore-try-wait/fast?
+  (lambda (s_0)
+    (let ((c_0 (semaphore-count s_0)))
+      (if (positive? c_0)
+        (if (current-future-can-take-lock?)
+          (if (unsafe-struct*-cas! s_0 2 c_0 (sub1 c_0))
+            (begin (memory-order-acquire) #t)
+            #f)
+          #f)
+        #f))))
 (define unsafe-semaphore-try-peek?
   (lambda (evt_0)
     (unsafe-semaphore-try-wait? (semaphore-peek-evt-sema evt_0) #f)))
@@ -10506,7 +10516,23 @@
 (define 1/sync/enable-break
   (|#%name|
    sync/enable-break
-   (lambda args_0 (do-sync.1 #t 'sync/enable-break #f args_0))))
+   (case-lambda
+    ((evt_0)
+     (if (if (1/semaphore? evt_0)
+           (if (not (|#%app| evt-impersonator? evt_0))
+             (semaphore-wait/no-pending-break? evt_0)
+             #f)
+           #f)
+       evt_0
+       (let ((temp79_0 (list evt_0)))
+         (do-sync.1 #t 'sync/enable-break #f temp79_0))))
+    (args_0 (do-sync.1 #t 'sync/enable-break #f args_0)))))
+(define semaphore-wait/no-pending-break?
+  (lambda (s_0)
+    (let ((t_0 (current-thread/in-racket)))
+      (if t_0
+        (if (not (thread-pending-break t_0)) (semaphore-try-wait/fast? s_0) #f)
+        #f))))
 (define 1/sync/timeout/enable-break
   (|#%name|
    sync/timeout/enable-break
@@ -11278,7 +11304,7 @@
                             (if (thread-descheduled? t_0)
                               (thread-reschedule! t_0)
                               (void)))))
-                       (let ((temp88_0
+                       (let ((temp92_0
                               (lambda ()
                                 (begin
                                   (set-syncing-wakeup! s_0 void)
@@ -11300,7 +11326,7 @@
                           void
                           t_0
                           timeout-at_0
-                          temp88_0))))))))))
+                          temp92_0))))))))))
           (retry_0))
          (end-atomic/no-barrier-exit))))))
 (define finish_2891
@@ -11476,9 +11502,9 @@
                (replacing-evt34.1
                 (lambda ()
                   (let ((s_0
-                         (let ((temp92_0
+                         (let ((temp96_0
                                 (evts->syncers 'replace-evt (list evt_0))))
-                           (make-syncing.1 #f temp92_0))))
+                           (make-syncing.1 #f temp96_0))))
                     (values
                      #f
                      (control-state-evt9.1
@@ -11490,11 +11516,11 @@
              orig-evt_0)))))))
 (define poll-nested-sync
   (lambda (ns_0 just-poll?_0 fast-only?_0 sched-info_0)
-    (let ((temp93_0 (nested-sync-evt-s ns_0)))
-      (let ((temp94_0
+    (let ((temp97_0 (nested-sync-evt-s ns_0)))
+      (let ((temp98_0
              (lambda (sched-info_1 polled-all?_0 no-wrappers?_0)
                (values polled-all?_0 ns_0))))
-        (let ((temp95_0
+        (let ((temp99_0
                (lambda (thunk_0)
                  (let ((next_0 (nested-sync-evt-next ns_0)))
                    (let ((orig-evt_0 (nested-sync-evt-orig-evt ns_0)))
@@ -11513,16 +11539,16 @@
                        'reset
                        void
                        'reset)))))))
-          (let ((temp94_1 temp94_0) (temp93_1 temp93_0))
+          (let ((temp98_1 temp98_0) (temp97_1 temp97_0))
             (sync-poll.1
              #f
              #f
-             temp94_1
+             temp98_1
              fast-only?_0
              just-poll?_0
              sched-info_0
-             temp95_0
-             temp93_1)))))))
+             temp99_0
+             temp97_1)))))))
 (define 1/current-evt-pseudo-random-generator
   (make-parameter
    (make-pseudo-random-generator)

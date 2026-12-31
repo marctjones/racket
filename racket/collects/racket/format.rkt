@@ -1,5 +1,6 @@
 #lang racket/base
-(require racket/contract/base
+(require (for-syntax racket/base)
+         racket/contract/base
          racket/list)
 
 ;; TO DO:
@@ -52,14 +53,17 @@
        #:rest list?
        string?))
 
+(provide
+ (rename-out
+  [checked-~a ~a]
+  [checked-~s ~s]
+  [checked-~v ~v]
+  [checked-~e ~e]
+  [checked-~.a ~.a]
+  [checked-~.s ~.s]
+  [checked-~.v ~.v]))
+
 (provide/contract
- [~a format/c]
- [~s format/c]
- [~v format/c]
- [~e format/c]
- [~.a format/c]
- [~.s format/c]
- [~.v format/c]
  [~r (->* (rational?)
           (#:notation (or/c 'positional 'exponential
                             (-> rational? (or/c 'positional 'exponential)))
@@ -174,14 +178,66 @@
                         #:right-padding right-padding))])
        who)]))
 
-(define ~a (%cat  ~a  (λ (v) (if (string? v) v (format "~a" v))) "" ""))
-(define ~s (%cat  ~s  (λ (v) (format "~s" v))))
-(define ~v (%cat  ~v  (λ (v) (format "~v" v))))
-(define ~e (%cat  ~e  (λ (v) (format "~e" v))))
+;; Defines `id` with `format/c` as its contract, and `checked-id` for
+;; export. The contract has nothing to check in a call without keywords,
+;; and checking takes much longer than formatting a small value, so
+;; `checked-id` expands to use `plain-id` for such a call.
+(define-syntax (define-cat stx)
+  (syntax-case stx ()
+    [(_ id fmt sep-arg ...)
+     (with-syntax ([(plain-id contracted-id checked-id)
+                    (for/list ([prefix (in-list '("plain-" "contracted-" "checked-"))])
+                      (datum->syntax #'id
+                                     (string->symbol (string-append prefix (symbol->string (syntax-e #'id))))
+                                     #'id))])
+       #'(begin
+           (define fmt-proc fmt)
+           (define id (%cat id fmt-proc sep-arg ...))
+           (define plain-id (%plain-cat fmt-proc sep-arg ...))
+           (define-module-boundary-contract contracted-id id format/c
+             #:name-for-blame id)
+           (define-syntax checked-id
+             (make-cat-transformer #'plain-id #'contracted-id))))]))
 
-(define ~.a (%cat ~.a (λ (v) (format "~.a" v)) "" ""))
-(define ~.s (%cat ~.s (λ (v) (format "~.s" v))))
-(define ~.v (%cat ~.v (λ (v) (format "~.v" v))))
+(define-syntax %plain-cat
+  (syntax-rules ()
+    [(_ fmt) (%plain-cat fmt " ")]
+    [(_ fmt sep) (%plain-cat fmt sep "...")]
+    [(_ fmt sep limit-marker)
+     (case-lambda
+       [() (string-append)]
+       [(v) (fmt v)]
+       [s (apply string-append
+                 (let ([s (map fmt s)])
+                   (if (equal? sep "")
+                       s
+                       (add-between s sep))))])]))
+
+(define-for-syntax (make-cat-transformer plain-id contracted-id)
+  (lambda (stx)
+    (define (at-use id)
+      (datum->syntax id (syntax-e id) stx stx))
+    (syntax-case stx ()
+      [(id arg ...)
+       (with-syntax ([proc (if (ormap (lambda (arg) (keyword? (syntax-e arg)))
+                                      (syntax->list #'(arg ...)))
+                               (datum->syntax contracted-id (syntax-e contracted-id) #'id #'id)
+                               (datum->syntax plain-id (syntax-e plain-id) #'id #'id))]
+                     [app (datum->syntax stx '#%app stx)])
+         (syntax/loc stx (app proc arg ...)))]
+      [(id . args)
+       (raise-syntax-error #f "bad syntax" stx)]
+      [id
+       (at-use contracted-id)])))
+
+(define-cat ~a  (λ (v) (if (string? v) v (format "~a" v))) "" "")
+(define-cat ~s  (λ (v) (format "~s" v)))
+(define-cat ~v  (λ (v) (format "~v" v)))
+(define-cat ~e  (λ (v) (format "~e" v)))
+
+(define-cat ~.a (λ (v) (format "~.a" v)) "" "")
+(define-cat ~.s (λ (v) (format "~.s" v)))
+(define-cat ~.v (λ (v) (format "~.v" v)))
 
 ;; ----
 
