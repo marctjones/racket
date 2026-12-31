@@ -1,0 +1,45 @@
+# Ours, not Racket's. Times many operations with the official Racket 9.4 on macOS and Windows, with Linux beside
+# them to compare. It runs when this branch is pushed with a change to the scripts.
+name: Second search for speed problems
+on:
+  push:
+    branches: [claude/project-thread-t8fvfg]
+    paths: ['our-patches/second-search/**', '.github/workflows/second-search.yml']
+permissions:
+  contents: read
+env:
+  BASE: https://download.racket-lang.org/releases/9.4/installers
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, windows-11-arm, macos-15]
+        group: [libraries, rest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: our-patches
+      - name: Install Racket
+        shell: bash
+        run: |
+          case "${{ matrix.os }}" in
+            macos-15) curl -sSfLo r.dmg $BASE/racket-9.4-aarch64-macosx-cs.dmg
+              hdiutil attach -quiet -mountpoint /tmp/rkt r.dmg; cp -Rp "/tmp/rkt/Racket v9.4" "$HOME/racket"; echo "$HOME/racket/bin" >> $GITHUB_PATH;;
+            ubuntu*) curl -sSfLo r.sh $BASE/racket-9.4-x86_64-linux-buster-cs.sh; sh r.sh --in-place --dest "$HOME/racket" > /dev/null; echo "$HOME/racket/bin" >> $GITHUB_PATH
+              sudo apt-get update -q; sudo apt-get install -yq xvfb libgtk-3-0t64 > /dev/null;;
+            windows-2022) curl -sSfLo r.exe $BASE/racket-9.4-x86_64-win32-cs.exe;;
+            windows-11-arm) curl -sSfLo r.exe $BASE/racket-9.4-arm64-win32-cs.exe;;
+          esac
+      - name: Install Racket (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait .\r.exe -ArgumentList '/S','/D=C:\Racket'
+          'C:\Racket' >> $env:GITHUB_PATH
+      - name: Measure
+        shell: bash
+        run: $([ "$RUNNER_OS" = Linux ] && echo xvfb-run -a) racket our-patches/second-search/run.rkt ${{ matrix.group }}

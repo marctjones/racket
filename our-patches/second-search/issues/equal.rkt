@@ -1,0 +1,11 @@
+#lang racket/base
+(define (ms f) (define t (current-inexact-monotonic-milliseconds)) (f) (- (current-inexact-monotonic-milliseconds) t))
+(define (simple a b) (if (pair? a) (and (pair? b) (equal? (car a) (car b)) (simple (cdr a) (cdr b))) (equal? a b)))
+(define (per n k f) (define (run) (ms (lambda () (for ([i (in-range k)]) (f))))) (define t (min (run) (run) (run)))
+  (define m (current-memory-use 'cumulative)) (run)
+  (values (/ (round (/ (* 1e7 t) (* n k))) 10) (quotient (- (current-memory-use 'cumulative) m) (* n k))))
+(for ([n '(10 30 40 100 1000 100000)])
+  (define a (build-list n values)) (define b (build-list n values)) (define k (quotient 1000000 n))
+  (define-values (t m) (per n k (lambda () (equal? a b)))) (define-values (t2 m2) (per n k (lambda () (simple a b))))
+  (define h (make-hash (list (cons a 1)))) (define-values (t3 m3) (per n k (lambda () (hash-ref h b))))
+  (printf "~a elements: equal? ~a ns and ~a bytes an element; element by element ~a ns; hash-ref with that key ~a ns\n" n t m t2 t3))

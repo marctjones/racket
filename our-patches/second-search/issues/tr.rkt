@@ -1,0 +1,12 @@
+#lang racket/base
+(define (ms f) (collect-garbage) (define t (current-inexact-monotonic-milliseconds)) (f) (round (- (current-inexact-monotonic-milliseconds) t)))
+(define ns (make-base-namespace)) (define (sy i) (string->symbol (format "x~a" i)))
+(parameterize ([current-namespace ns]) (dynamic-require 'typed/racket #f)
+ (define (base n) `(module m racket/base (define z 1) (define (f) ,@(for/list ([i n]) `(define (,(sy i) q) z)) z)))
+ (define (inner n) `(module m typed/racket/base (define z 1) (define (f) ,@(for/list ([i n]) `(define ,(sy i) z)) z)))
+ (define (outer n) `(module m typed/racket/base (define z 1) ,@(for/list ([i n]) `(define ,(sy i) z))))
+ (compile (inner 5)) (compile (outer 5))
+ (for ([n '(200 400 800 1600)])
+  (define e #f)
+  (printf "~a definitions in one body: racket/base compile ~a ms, expand ~a ms, expand the result again ~a ms\n" n (ms (lambda () (compile (base n)))) (ms (lambda () (set! e (expand (base n))))) (ms (lambda () (expand e)))))
+ (for ([n '(200 400 800)]) (printf "~a definitions, Typed Racket: in one body ~a ms, at module level ~a ms\n" n (ms (lambda () (compile (inner n)))) (ms (lambda () (compile (outer n)))))))

@@ -1,0 +1,13 @@
+#lang racket/base
+(require racket/format racket/list racket/set)
+(define (ms f) (define t (current-inexact-monotonic-milliseconds)) (f) (- (current-inexact-monotonic-milliseconds) t))
+(define-syntax-rule (T label n e) (let ([run (lambda () (ms (lambda () (for ([i (in-range n)]) e))))]) (printf "~a: ~a ns\n" label (/ (round (/ (* 1e7 (min (run) (run) (run))) n)) 10))))
+(define s (string-copy "abc"))
+(T "(~a string)" 300000 (~a s)) (T "(~a 12)" 300000 (~a 12)) (T "(~a string 'd 12)" 300000 (~a s 'd 12)) (T "(format ~a string)" 300000 (format "~a" s)) (T "(format ~a 12)" 300000 (format "~a" 12))
+(define sm (make-semaphore 1)) (define (f) 1) (set! f f)
+(T "call-with-semaphore" 300000 (call-with-semaphore sm f)) (T "wait and post in dynamic-wind" 300000 (dynamic-wind (lambda () (semaphore-wait sm)) f (lambda () (semaphore-post sm))))
+(define m0 (current-memory-use 'cumulative)) (for ([i 100000]) (call-with-semaphore sm f)) (printf "call-with-semaphore allocates ~a bytes\n" (quotient (- (current-memory-use 'cumulative) m0) 100000))
+(define as (make-string 100000 #\a)) 
+(T "nfc, 100,000 ASCII characters" 20 (string-normalize-nfc as)) (T "nfd" 20 (string-normalize-nfd as)) (T "loop that checks for ASCII" 20 (for/and ([c (in-string as)]) (char<? c #\u80)))
+(for ([n '(1000 2000 4000 8000)]) (define a (range n)) (define b (map - a)) (define (r f) (round (ms f)))
+ (printf "lists of ~a: set-union ~a, set-intersect ~a, set=? ~a, subset? ~a, through hash-based sets ~a ms\n" n (r (lambda () (set-union a b))) (r (lambda () (set-intersect a b))) (r (lambda () (set=? a (reverse a)))) (r (lambda () (subset? a (reverse a)))) (r (lambda () (set->list (set-union (list->set a) (list->set b)))))))

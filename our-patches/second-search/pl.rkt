@@ -1,0 +1,10 @@
+#lang racket/base
+(require racket/place racket/list racket/fasl)
+(define-syntax-rule (ms e) (let ([t (current-inexact-monotonic-milliseconds)]) e (- (current-inexact-monotonic-milliseconds) t)))
+(define (med f) (list-ref (sort (for/list ([i 5]) (f)) <) 2))
+(define-values (a b) (place-channel))
+(for ([n '(16000 64000 128000 256000 512000)])
+  (define l (range n)) (define v (list->vector l)) (define strs (map number->string l))
+  (define (go x) (define g (current-gc-milliseconds)) (define pt (med (lambda () (begin0 (ms (place-channel-put a x)) (place-channel-get b))))) (place-channel-put a x) (define gt (med (lambda () (begin0 (ms (place-channel-get b)) (place-channel-put a x))))) (place-channel-get b) (list (round pt) (round gt)))
+  (printf "~a integers: list allowed? ~a, list put/get ~a, vector put/get ~a, list as bytes with fasl, both ways ~a ms\n" n (round (med (lambda () (ms (place-message-allowed? l))))) (go l) (go v)
+   (round (med (lambda () (ms (begin (place-channel-put a (s-exp->fasl l)) (fasl->s-exp (place-channel-get b)))))))))

@@ -1,0 +1,13 @@
+#lang racket/base
+(require racket/future racket/fixnum ffi/unsafe/vm "h.rkt")
+(define (cons-work n) (let loop ([i 0] [s '()]) (if (fx= i n) (length s) (loop (fx+ i 1) (if (fx= 0 (fxand i 1023)) '() (cons i s))))))
+(define (fx n) (let loop ([i 0] [s 0]) (if (fx= i n) s (loop (fx+ i 1) (fxxor s i)))))
+(define (keep n) (let loop ([i 0] [h (hasheqv)]) (if (fx= i n) (hash-count h) (loop (fx+ i 1) (hash-set h (fxand i 16383) i)))))
+(define (vec n) (let loop ([i 0] [s 0]) (if (fx= i n) s (loop (fx+ i 1) (fx+ s (vector-length (make-vector 10 i)))))))
+(define-syntax-rule (best e) (min (ms e) (ms e) (ms e) (ms e) (ms e)))
+(for ([mb '(8 32)]) (vm-eval `(collect-trip-bytes ,(* mb 1024 1024)))
+ (for ([f (list fx cons-work keep vec)] [nm '(fixnums cons immutable-hash vectors)] [n '(50000000 20000000 500000 10000000)])
+  (define one (best (f n))) (define c0 (vm-eval '(collections)))
+  (define g0 (current-gc-milliseconds)) (define fut (best (for-each touch (for/list ([i 4]) (future (lambda () (f n)))))))
+  (define c1 (vm-eval '(collections))) (define g1 (current-gc-milliseconds)) (define thr (best (for-each thread-wait (for/list ([i 4]) (thread #:pool 'own (lambda () (f n)))))))
+  (printf "~a MB between collections, ~a: once ~a, 4 futures ~a (~a collections, ~a ms gc a run), 4 threads ~a\n" mb nm (round one) (round fut) (quotient (- c1 c0) 5) (quotient (- g1 g0) 5) (round thr))))

@@ -1,0 +1,12 @@
+#lang racket
+(require "h.rkt" racket/async-channel racket/control racket/date)
+(define id values)
+(S "nested dynamic-wind escape" 200 id (λ (n) (let/ec k (let loop ([n n]) (if (zero? n) (k 1) (dynamic-wind void (λ () (loop (sub1 n)) 1) void))))))
+(S "nested prompts abort" 200 id (λ (n) (let loop ([n n]) (if (zero? n) (abort-current-continuation (default-continuation-prompt-tag) void) (call-with-continuation-prompt (λ () (loop (sub1 n)) 1))))))
+(S "call/cc at depth" 200 id (λ (n) (let loop ([n n]) (if (zero? n) 0 (begin (call/cc void) (add1 (loop (sub1 n))))))))
+(S "call/comp at depth" 200 id (λ (n) (call-with-continuation-prompt (λ () (let loop ([n n]) (if (zero? n) 0 (begin (call-with-composable-continuation void) (add1 (loop (sub1 n))))))))))
+(S "marks list at depth" 200 id (λ (n) (let loop ([n n]) (if (zero? n) (length (continuation-mark-set->list (current-continuation-marks) 'k)) (with-continuation-mark 'k n (add1 (loop (sub1 n))))))))
+(S "marks first missing at depth" 200 id (λ (n) (let loop ([n n]) (if (zero? n) (for ([i 1000]) (continuation-mark-set-first #f 'zz)) (begin (with-continuation-mark 'k n (loop (sub1 n))) 1)))))
+(S "param read at depth, no marks" 200 id (λ (n) (let loop ([n n]) (if (zero? n) (for ([i 1000]) (current-output-port)) (begin (with-continuation-mark 'k n (loop (sub1 n))) 1)))))
+(S "async-channel" 1000 id (λ (n) (define c (make-async-channel)) (for ([i n]) (async-channel-put c i)) (for ([i n]) (async-channel-get c))))
+(S "logger receivers" 50 (λ (n) (define l (make-logger 'a)) (define rs (for/list ([i n]) (make-log-receiver l 'debug))) (cons l rs)) (λ (l) (for ([i 100]) (log-message (car l) 'debug "x" #f))))

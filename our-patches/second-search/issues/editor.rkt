@@ -1,0 +1,12 @@
+#lang racket/gui
+(require framework)
+(define (ms f) (define t (current-inexact-monotonic-milliseconds)) (f) (- (current-inexact-monotonic-milliseconds) t))
+(define (drain) (when (yield) (drain)))
+(define no-scan% (class racket:text% (super-new) (define/override (find-next-non-string-snip s) #f)))
+(for* ([n '(1000 4000 10000 20000)] [% (list racket:text% no-scan%)])
+  (define t (new %))
+  (send t insert (string-append* (for/list ([i n]) "(define (f x) (+ x 1)) ; hi\n")))
+  (send t freeze-colorer) (send t thaw-colorer) (drain)
+  (define (key p) (list-ref (sort (for/list ([i 15]) (ms (lambda () (send t insert "a" p) (drain)))) <) 7))
+  (define a (key 9)) (define b (key (- (send t last-position) 10)))
+  (printf "~a lines, ~a: near the top ~a ms, near the end ~a ms\n" n (if (eq? % no-scan%) "without the scan" "9.4") (~r a #:precision 1) (~r b #:precision 1)))
