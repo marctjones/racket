@@ -3,7 +3,8 @@
          racket/file
          racket/list
          racket/function
-	 "rename-dir.rkt")
+	 "rename-dir.rkt"
+         "print.rkt")
 
 (provide (all-defined-out))
 
@@ -42,7 +43,28 @@
       (string-append path ".CHECKSUM")
       (bytes->path (bytes-append (path->bytes path) #".CHECKSUM"))))
 
+;; Raises an error unless `path`, which is a list of path elements, stays
+;; within `pkg-dir`, including when links are followed
+(define (check-path-within pkg-dir path)
+  (define sub-path (apply build-path path))
+  (define (bad)
+    (pkg-error (string-append "path within the package source leads out of the source\n"
+                              "  path: ~a")
+               sub-path))
+  (unless (and (relative-path? sub-path)
+               (andmap path? (explode-path sub-path)))
+    (bad))
+  (let loop ([base (explode-path (normalize-path pkg-dir))]
+             [full (explode-path (normalize-path (build-path pkg-dir sub-path)))])
+    (cond
+      [(null? base) (void)]
+      [(and (pair? full) (equal? (car base) (car full))) (loop (cdr base) (cdr full))]
+      [else (bad)])))
+
+;; Makes the directory at `path` within `pkg-dir` the whole content of `pkg-dir`;
+;; deletes everything else in `pkg-dir`, and moves files out of `path`
 (define (lift-directory-content pkg-dir path)
+  (check-path-within pkg-dir path)
   (define orig-sub (let ([s (car path)])
                      (if (string? s)
                          (string->path s)
