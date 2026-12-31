@@ -1,0 +1,55 @@
+# 91: one refused certificate makes every HTTPS connection fail, and a valid one can be refused
+
+Issue #91. Branch `patch/91-refused-certificates`: `racket/collects/openssl/private/add-cert.rkt`.
+
+## Problem
+
+On Windows and macOS, Racket reads the system's trusted certificates and hands each to OpenSSL's function `d2i_X509`. That had two faults:
+
+1. **A refusal stopped everything.** OpenSSL returns a null pointer for a certificate that it can't read. Racket's declaration of the function said that this never happens, so it raised an error, and no checked HTTPS connection could be made at all. Installing packages failed too.
+2. **A valid certificate could be refused.** `d2i_X509` takes the address of a variable that holds the address of the bytes. A garbage collection updates addresses that Racket knows, but not that inner one. If one came just before the call, and other data had taken the old place, OpenSSL read the wrong bytes.
+
+This stopped the fork's own Windows checks with `X509*->C: argument is not non-null X509*' pointer`. Which of the two caused it is unknown, but the second also hit a valid certificate on Windows with the released 9.4.
+
+## Patch
+
+- A refused certificate gives `#f`. The code that reads the system's certificates already skips `#f`.
+- OpenSSL's queue of errors is emptied after a refusal, so that a later step doesn't report an old error as its own.
+- The bytes are copied to memory that the garbage collector doesn't move.
+
+## Tests, before and after
+
+`pkgs/racket-test/tests/openssl/bad-cert.rkt` tests both faults. `issue-91.rkt` does the same and measures.
+
+| | Without the patch | With the patch |
+|---|---|---|
+| Refused certificate, Linux and Windows | error | `#f`, and no error is left |
+| Valid certificate for 10 s while garbage is collected, Linux | refused 1 or 2 times in about 78,000, in each of 5 runs | never, in 3 runs |
+| The part of `bad-cert.rkt` for a valid certificate, Linux | fails in 5 of 5 runs | passes |
+
+How often a valid certificate is refused depends on when garbage collections come. One plain loop, without a second thread, showed it in 8 of 200 processes, always at the same call. Other loops never did.
+
+## Performance, before and after
+
+| | Before | After |
+|---|---|---|
+| Linux, one certificate (median of the runs, taking turns) | 124.7 µs (4 runs; a fifth stopped at the fault) | 124.4 µs (5 runs) |
+| Windows, one certificate | stopped at the fault | 47.3 µs |
+| Windows, all of the system's certificates, first time (1 run) | 49.9 ms | 117.9 ms |
+| Windows, the same, again (median of 9) | 40.0 ms | 38.1 ms |
+
+Copying a certificate of a few kilobytes is too fast to measure next to reading it. The slower first time on Windows is one run each, of the released Racket against our own build, which differ in more than this patch. It has not been explained. Linux doesn't use this code for connections: there, loading the certificates takes 16 ms with and without the patch.
+
+## Alternatives and tradeoffs
+
+- **Catch the error where the certificates are read.** It leaves OpenSSL's old error in the queue and does nothing about the second fault.
+- **Memory from `malloc` with `'raw`.** It doesn't move either, but has to be freed by hand, also when something goes wrong in between.
+- **Keep garbage collections out for the length of the call.** The address is stored before the call starts, so this is easy to get wrong.
+- **Log a refused certificate.** It would be useful, and is not done.
+
+The cost: a refused certificate is skipped without a word. A server that depends on that one certificate is then rejected, and nothing says why. That is the safe side: no connection is trusted that wasn't before. Emptying the queue also drops any older OpenSSL error of the same system thread.
+
+## Not tested
+
+- A system store that really holds a certificate that OpenSSL refuses. The tests call the function directly.
+- macOS, with `issue-91.rkt`.

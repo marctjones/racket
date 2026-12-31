@@ -11,11 +11,33 @@
   (define peek (get-ffi-obj "ERR_peek_error" libcrypto (_fun -> _ulong)))
   (write (list (d2i_X509 #"not a certificate") (peek))))
 
-(define (accepted) (write (X509*? (d2i_X509 der))))
+(define free (get-ffi-obj "X509_free" libcrypto (_fun _pointer -> _void)))
+
+;; A good certificate for 10 s, while garbage collections in another thread move its bytes and put others in their place
+(define black-box (let ([v #f]) (lambda (x) (set! v x))))
+(define (moved)
+  (define keep #f)
+  (define end (+ (current-inexact-milliseconds) 10000))
+  (void (thread (lambda ()
+                  (let loop ()
+                    (collect-garbage 'minor)
+                    (set! keep (for/list ([_ 200]) (make-bytes 1500 0)))
+                    (sleep)
+                    (loop)))))
+  (let loop ([n 0] [refused 0])
+    (cond
+      [(< (current-inexact-milliseconds) end)
+       (for ([_ (in-range (random 1000))]) (black-box _)) ; so that Racket switches threads at any point below
+       (define x (with-handlers ([exn:fail? (lambda (x) #f)]) (d2i_X509 (bytes-copy der))))
+       (when x (free x))
+       (loop (add1 n) (if x refused (add1 refused)))]
+      [else (printf "~a of ~a refused" refused n)])))
 
 (define (speed)
-  (define free (get-ffi-obj "X509_free" libcrypto (_fun _pointer -> _void)))
-  (define (us) (/ 1e6 (per-second 20000 (lambda () (free (d2i_X509 der))))))
+  (define (us)
+    (/ 1e6 (per-second 20000 (lambda ()
+                               (define x (with-handlers ([exn:fail? (lambda (x) #f)]) (d2i_X509 der)))
+                               (when x (free x))))))
   (us)
   (define l (sort (for/list ([_ 9]) (us)) <))
   (printf "~a us for a certificate (median of 9; ~a to ~a)" (round1 (list-ref l 4)) (round1 (car l)) (round1 (list-ref l 8))))
@@ -29,11 +51,11 @@
   (define l (sort (for/list ([_ 9]) (/ 1000.0 (per-second 1 go))) <))
   (printf "~a ms, then ~a ms (median of 9)" (round1 first-ms) (round1 (list-ref l 4))))
 
-(case-or-main here (list (cons "refused" refused) (cons "accepted" accepted) (cons "speed" speed) (cons "context" context))
+(case-or-main here (list (cons "refused" refused) (cons "moved" moved) (cons "speed" speed) (cons "context" context))
   (lambda (run)
     (define r (run "refused"))
     (check "a refused certificate gives #f and leaves no error" (equal? r "(#f 0)") r)
-    (define a (run "accepted"))
-    (check "a good certificate is accepted" (equal? a "#t") a)
+    (define m (run "moved" 60))
+    (check "a good certificate is accepted, whatever the garbage collector does" (regexp-match? #rx"^0 of" m) m)
     (report "speed" (run "speed" 60))
     (report "loading the system's certificates" (run "context" 60))))

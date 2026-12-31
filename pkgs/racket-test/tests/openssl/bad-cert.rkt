@@ -19,3 +19,25 @@
   (base64-decode
    (cadr (regexp-match #rx#"-----BEGIN CERTIFICATE-----(.*?)-----END" (file->bytes cacert.pem)))))
 (check-true (X509*? (d2i_X509 good-cert)))
+
+;; A certificate's bytes must stay in place while OpenSSL reads them, although garbage collections move other bytes
+(define X509_free (get-ffi-obj "X509_free" libcrypto (_fun _X509* -> _void)))
+(define garbage #f)
+(define work #f)
+(define collector
+  (thread (lambda ()
+            (let loop ()
+              (collect-garbage 'minor)
+              (set! garbage (for/list ([_ 200]) (make-bytes 1500 0)))
+              (sleep)
+              (loop)))))
+(define end (+ (current-inexact-milliseconds) 3000))
+(check-true
+ (let loop ()
+   ;; Random work, so that Racket switches threads at any point of `d2i_X509`
+   (for ([i (in-range (random 1000))]) (set! work i))
+   (or (> (current-inexact-milliseconds) end)
+       (let ([x (d2i_X509 (bytes-copy good-cert))])
+         (and x
+              (begin (X509_free x) (loop)))))))
+(kill-thread collector)
