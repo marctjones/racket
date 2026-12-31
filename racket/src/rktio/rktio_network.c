@@ -810,7 +810,8 @@ static void winsock_remember(rktio_socket_t s)
     } else
       new_size = 2 * wsr_size;
 
-    naya = malloc(sizeof(rktio_socket_t) * new_size);
+    /* unused slots must be zero */
+    naya = calloc(new_size, sizeof(rktio_socket_t));
     for (i = 0; i < wsr_size; i++) {
       naya[i] = wsr_array[i];
     }
@@ -882,6 +883,7 @@ void rktio_winsock_done(rktio_t *rktio)
     }
 
     wsr_size = 0;
+    if (wsr_array) free(wsr_array);
     wsr_array = NULL;
 
     WSACleanup();
@@ -949,7 +951,7 @@ int rktio_socket_close(rktio_t *rktio /* may be NULL */, rktio_fd_t *rfd, int se
   int err;
   UNREGISTER_SOCKET(s);
   err = closesocket(s);
-  if (!err && set_error)
+  if (err && set_error)
     get_socket_error();
   free(rfd);
 

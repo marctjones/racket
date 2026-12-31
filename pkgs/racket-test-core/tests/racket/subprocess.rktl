@@ -808,6 +808,33 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; Check that reading and writing pipes doesn't leave handles open
+(when (eq? 'windows (system-type))
+  (local-require ffi/unsafe
+                 racket/port)
+  (define kernel32 (ffi-lib "kernel32"))
+  (define this-process ((get-ffi-obj "GetCurrentProcess" kernel32 (_fun -> _intptr))))
+  (define GetProcessHandleCount
+    (get-ffi-obj "GetProcessHandleCount" kernel32
+                 (_fun _intptr (n : (_ptr o _uint32)) -> _bool -> n)))
+  (define (count-handles)
+    (collect-garbage)
+    (sleep 0.2) ; lets threads finish
+    (GetProcessHandleCount this-process))
+  (define (run n)
+    (for ([i (in-range n)])
+      (define-values (sp o i e) (subprocess #f #f #f cat))
+      (write-bytes #"hello" i)
+      (close-output-port i)
+      (test #"hello" port->bytes o)
+      (close-input-port o)
+      (close-input-port e)
+      (subprocess-wait sp)))
+  (run 5)
+  (define before (count-handles))
+  (run 20)
+  (test #t < (- (count-handles) before) 20))
+
 (for ([f (list tmpfile tmpfile2)] #:when (file-exists? f)) (delete-file f))
 
 (let ()
