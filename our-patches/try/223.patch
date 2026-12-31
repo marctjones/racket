@@ -1,0 +1,36 @@
+diff --git a/pkgs/racket-test/tests/racket/com-index.rkt b/pkgs/racket-test/tests/racket/com-index.rkt
+new file mode 100644
+index 0000000000..19fc263799
+--- /dev/null
++++ b/pkgs/racket-test/tests/racket/com-index.rkt
+@@ -0,0 +1,14 @@
++#lang racket/base
++(require rackunit
++         ffi/com)
++
++;; Setting a property that takes an index; this object takes its arguments in boxes
++(when (eq? 'windows (system-type))
++  (define d (com-create-instance "Scripting.Dictionary"))
++  (com-set-property! d (list "Item" (box "a")) (box "first"))
++  (check-equal? (com-get-property d (list "Item" (box "a"))) "first")
++  (com-set-property! d (list "Item" (box "a")) (box "second"))
++  (check-equal? (com-get-property d (list "Item" (box "a"))) "second")
++  (com-set-property! d (list "Key" (box "a")) (box "b"))
++  (check-equal? (com-get-property d (list "Item" (box "b"))) "second")
++  (com-release d))
+diff --git a/racket/collects/ffi/unsafe/com.rkt b/racket/collects/ffi/unsafe/com.rkt
+index 3aab366569..75f317c6cd 100644
+--- a/racket/collects/ffi/unsafe/com.rkt
++++ b/racket/collects/ffi/unsafe/com.rkt
+@@ -1895,8 +1895,10 @@
+                                prop-put-long
+                                #f)
+                            count 
++                           ;; only the new value is a named argument,
++                           ;; not an index that comes before it
+                            (if (= inv-kind INVOKE_PROPERTYPUT)
+-                               count
++                               (min count 1)
+                                0))
+           (ctype-sizeof _DISPPARAMS))
+   (values count

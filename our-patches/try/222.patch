@@ -1,0 +1,63 @@
+diff --git a/pkgs/racket-test/tests/racket/com-array.rkt b/pkgs/racket-test/tests/racket/com-array.rkt
+new file mode 100644
+index 0000000000..9ef026a0f6
+--- /dev/null
++++ b/pkgs/racket-test/tests/racket/com-array.rkt
+@@ -0,0 +1,18 @@
++#lang racket/base
++(require rackunit
++         ffi/com)
++
++;; Arrays whose size is given as `?`; this object takes its arguments in boxes
++(when (eq? 'windows (system-type))
++  (define d (com-create-instance "Scripting.Dictionary"))
++  (define (through v type)
++    (com-invoke d "RemoveAll")
++    (com-invoke d "Add" (box "k") (box (type-describe v type)))
++    (com-get-property d (list "Item" (box "k"))))
++  (check-equal? (through (vector 1 2 3) '(array 3 int)) (vector 1 2 3))
++  (check-equal? (through (vector 1 2 3) '(array ? int)) (vector 1 2 3))
++  (check-equal? (through (vector 1 "b") '(array ? any)) (vector 1 "b"))
++  (define v2 (vector (vector 1 2 3) (vector 4 5 6)))
++  (for ([type '((array 2 (array 3 int)) (array 2 (array ? int)) (array ? (array ? int)))])
++    (check-equal? (through v2 type) v2))
++  (com-release d))
+diff --git a/racket/collects/ffi/unsafe/com.rkt b/racket/collects/ffi/unsafe/com.rkt
+index 3aab366569..527d6585de 100644
+--- a/racket/collects/ffi/unsafe/com.rkt
++++ b/racket/collects/ffi/unsafe/com.rkt
+@@ -1701,9 +1701,15 @@
+   (make-ctype _pointer
+               (lambda (v)
+                 (define base-vt (to-vt base))
+-                (define dims (if (equal? given-dims '(?))
+-                                 (list (vector-length v))
+-                                 given-dims))
++                ;; for `?`, use the size of the vector, or of the first
++                ;; vector at that level
++                (define dims (let loop ([dims given-dims] [v v])
++                               (cond
++                                 [(null? dims) null]
++                                 [else
++                                  (define len (if (vector? v) (vector-length v) 0))
++                                  (cons (if (eq? (car dims) '?) len (car dims))
++                                        (loop (cdr dims) (and (positive? len) (vector-ref v 0))))])))
+                 (define sa (SafeArrayCreate base-vt
+                                             (length dims)
+                                             (for/list ([d (in-list dims)])
+@@ -1795,12 +1801,10 @@
+     (_box/permanent (to-ctype (cadr type) #t #:mode '(in out)))]
+    [(eq? 'array (car type))
+     (define-values (dims base)
+-      (let loop ([t type] [?-ok? #t])
++      (let loop ([t type])
+         (cond
+-         [(and (pair? t) (eq? 'array (car t)) (or ?-ok? (number? (cadr t))))
+-          (define-values (d b) (if (number? (cadr t))
+-                                   (loop (caddr t) #f)
+-                                   (values null (cadr t))))
++         [(and (pair? t) (eq? 'array (car t)))
++          (define-values (d b) (loop (caddr t)))
+           (values (cons (cadr t) d) b)]
+          [else
+           (values null t)])))

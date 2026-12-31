@@ -1,0 +1,65 @@
+diff --git a/pkgs/racket-test/tests/racket/com-busy.rkt b/pkgs/racket-test/tests/racket/com-busy.rkt
+new file mode 100644
+index 0000000000..e2f81606fa
+--- /dev/null
++++ b/pkgs/racket-test/tests/racket/com-busy.rkt
+@@ -0,0 +1,25 @@
++#lang racket/base
++(require rackunit
++         ffi/unsafe
++         ffi/unsafe/atomic
++         ffi/unsafe/com
++         ffi/winapi)
++
++;; When a COM server is busy, a call is tried again, also in atomic mode
++(when (eq? 'windows (system-type))
++  (define RPC_E_CALL_REJECTED -2147418111)
++  (define calls 0)
++  (define keep (box null))
++  (define server
++    (cast (lambda ()
++            (set! calls (add1 calls))
++            (if (calls . <= . 2) RPC_E_CALL_REJECTED 0))
++          (_fun #:abi winapi #:keep keep -> _int32)
++          _pointer))
++  (define call (cast server _pointer (_hfun -> server 'done)))
++  (parameterize ([current-hfun-retry-delay 0.05])
++    (check-equal? (call) 'done)
++    (check-equal? calls 3)
++    (set! calls 0)
++    (check-equal? (call-as-atomic call) 'done)
++    (check-equal? calls 3)))
+diff --git a/racket/collects/ffi/unsafe/private/win32.rkt b/racket/collects/ffi/unsafe/private/win32.rkt
+index 3fa14ff904..fcaafbceb2 100644
+--- a/racket/collects/ffi/unsafe/private/win32.rkt
++++ b/racket/collects/ffi/unsafe/private/win32.rkt
+@@ -1,6 +1,7 @@
+ #lang racket/base
+ (require ffi/unsafe
+          ffi/unsafe/define
++         ffi/unsafe/atomic
+          ffi/winapi)
+ (provide (protect-out (all-defined-out)))
+ 
+@@ -48,7 +49,11 @@
+    [(HRESULT-retry? r)
+     (cond
+      [(count . < . (current-hfun-retry-count))
+-      (sleep (current-hfun-retry-delay))
++      (define delay (current-hfun-retry-delay))
++      ;; COM calls are usually made in atomic mode, where `sleep` isn't allowed
++      (if (in-atomic-mode?)
++          (Sleep (inexact->exact (ceiling (* 1000 delay))))
++          (sleep delay))
+       (retry (add1 count))]
+      [else
+       (windows-error (format "~a: failed after ~a retries" who count) r)])]
+@@ -212,6 +217,8 @@
+ (define RPC_E_CALL_REJECTED #x80010001)
+ (define RPC_E_SERVERCALL_RETRYLATER #x8001010A)
+ 
++(define-kernel Sleep (_wfun _DWORD -> _void))
++
+ (define-kernel FormatMessageW (_wfun _DWORD _pointer
+                                      _HRESULT _DWORD
+                                      _pointer _DWORD
