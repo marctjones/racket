@@ -936,6 +936,18 @@
         [((~seq) ... n:nat ...) 'ok])
      ns)
     #rx"nullable ellipsis-head pattern|ellipsis-head pattern matched an empty sequence")
+  (tcerr "nullable, ...+"
+    (eval
+     '(syntax-parse #'(1 2)
+        [((~optional x:nat) ...+) 'ok])
+     ns)
+    #rx"nullable ellipsis-head pattern|ellipsis-head pattern matched an empty sequence")
+  (tcerr "nullable, +inf.0"
+    (eval
+     '(syntax-parse #'(1 a)
+        [((~between (~optional x:nat) 1 +inf.0) ...) 'ok])
+     ns)
+    #rx"nullable ellipsis-head pattern|ellipsis-head pattern matched an empty sequence")
   (tcerr "nullable (dynamic)"
     (eval
      '(let ()

@@ -527,7 +527,7 @@
     (define unbounded-iterations?
       (cond [(rep:once? repc) #f]
             [(rep:optional? repc) #f]
-            [(rep:bounds? repc) (eq? (rep:bounds-max repc) +inf.0)]
+            [(rep:bounds? repc) (eqv? (rep:bounds-max repc) +inf.0)]
             [else #t]))
     (when (and (eq? nullable 'yes) unbounded-iterations?)
       (when #f (wrong-syntax head-stx "nullable ellipsis-head pattern"))
