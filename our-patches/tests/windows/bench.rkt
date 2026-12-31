@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Times what our Windows patches touch, on whichever Racket runs this file. Needs only what an unpatched Racket has.
 ;; Prints a line `(name value unit)` for each, or for one that this Racket can't do `(name #f reason)`.
-;; bench.rkt runs everything; the other end of a connection is a process of its own.
+;; bench.rkt runs everything; the other end of a connection is a process of its own. `bench.rkt close` takes longer over two
+;; of them, for differences that are too small to see otherwise; run it by turns with each Racket.
 (require racket/tcp racket/list racket/file racket/port compiler/find-exe)
 
 (define windows? (eq? 'windows (system-type)))
@@ -30,7 +31,7 @@
 ;; ----------------------------------------
 ;; The client: sends lines and waits for each answer, and then sends or takes a lot
 
-(define (client kind where)
+(define (client kind where trips)
   (define-values (in out)
     (case kind
       [("tcp") (tcp-connect "127.0.0.1" (string->number where))]
@@ -64,11 +65,11 @@
       [else (write-bytes line out) (flush-output out) (loop)])))
 
 ;; median of three clients, each a process
-(define (measure name kind where accept)
+(define (measure name kind where accept #:trips [trips trips])
   (define results
     (for/list ([_ (in-range 3)])
       (define-values (sp o i e)
-        (run-racket (current-error-port) here "client" kind where))
+        (run-racket (current-error-port) here "client" kind where (number->string trips)))
       (define-values (in out) (accept))
       (serve in out)
       (begin0 (read o)
@@ -84,6 +85,24 @@
   (define start (current-process-milliseconds))
   (sleep 2)
   (/ (- (current-process-milliseconds) start) 2))
+
+(define (time-opens f n)
+  (show "open a file for both directions, and close"
+        (median (for/list ([_ (in-range 5)])
+                  (/ (* 1000 (time-ms (for ([_ (in-range n)])
+                                        (define-values (in out) (open-input-output-file f #:exists 'update))
+                                        (close-input-port in)
+                                        (close-output-port out))))
+                     n)))
+        'us))
+
+(define (run-close)
+  (define l (tcp-listen 0 4 #t "127.0.0.1"))
+  (define-values (_h port _h2 _p2) (tcp-addresses l #t))
+  (measure "TCP" "tcp" (number->string port) (lambda () (tcp-accept l)) #:trips 20000)
+  (define f (make-temporary-file))
+  (time-opens f 5000)
+  (delete-file f))
 
 (define (run)
   (writeln (list 'racket (version) (system-type 'vm) (system-type)))
@@ -113,14 +132,7 @@
     (subprocess-wait sp)
     (close-input-port o))
   (define f (make-temporary-file))
-  (show "open a file for both directions, and close"
-        (median (for/list ([_ (in-range 5)])
-                  (/ (* 1000 (time-ms (for ([_ (in-range 500)])
-                                        (define-values (in out) (open-input-output-file f #:exists 'update))
-                                        (close-input-port in)
-                                        (close-output-port out))))
-                     500)))
-        'us)
+  (time-opens f 500)
   (show "write a file"
         (median (for/list ([_ (in-range 5)])
                   (/ 104.9 (/ (time-ms (call-with-output-file f #:exists 'truncate
@@ -148,7 +160,8 @@
 (let ([args (vector->list (current-command-line-arguments))])
   (cond
     [(null? args) (run) (exit 0)]
-    [(equal? (car args) "client") (client (cadr args) (caddr args))]
+    [(equal? (car args) "client") (client (cadr args) (caddr args) (string->number (cadddr args)))]
+    [(equal? (car args) "close") (run-close) (exit 0)]
     [(equal? (car args) "echo")
      (let loop ()
        (define line (read-bytes 6))

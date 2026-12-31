@@ -1,7 +1,7 @@
 name: Our Windows patches, before and after
 
 # Builds Racket without our patches and with them, on one machine. Shows that each fault is there without them and gone
-# with them, and times both. The results are explained in our-patches/windows-pipes-and-sockets.md.
+# with them, and times both. The results are explained in our-patches/fixes/issue-*.md.
 on:
   workflow_dispatch:
   pull_request:
@@ -74,4 +74,15 @@ jobs:
           unpatched\racket\racket.exe patched\our-patches\tests\windows\bench.rkt
           echo == with our patches, run %%i
           patched\racket\racket.exe %LIBS% patched\our-patches\tests\windows\bench.rkt
+        )
+    - name: The smallest differences, eight times by turns
+      if: ${{ !cancelled() && steps.before.outcome != 'skipped' }}
+      timeout-minutes: 20
+      shell: cmd
+      run: |
+        for %%i in (1 2 3 4 5 6 7 8) do (
+          echo == without our patches, %%i
+          unpatched\racket\racket.exe patched\our-patches\tests\windows\bench.rkt close
+          echo == with our patches, %%i
+          patched\racket\racket.exe %LIBS% patched\our-patches\tests\windows\bench.rkt close
         )
