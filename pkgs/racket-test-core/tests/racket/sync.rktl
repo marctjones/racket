@@ -1,7 +1,8 @@
 
 (load-relative "loadtest.rktl")
 
-(require ffi/unsafe/schedule)
+(require ffi/unsafe/schedule
+         racket/tcp)
 
 (Section 'synchronization)
 
@@ -1703,6 +1704,42 @@
 ;; ----------------------------------------
 
 (test #t <= starting-monotonic-time (current-inexact-monotonic-milliseconds))
+
+;; ----------------------------------------
+;; Waiting for many sockets at once uses no processor time, and each of them ends the wait. Windows can wait for
+;; at most 64 handles in one call, so use more than that.
+
+(let ()
+  (define l (tcp-listen 0 100 #t "127.0.0.1"))
+  (define-values (la port ra rp) (tcp-addresses l #t))
+  (define got (make-channel))
+  (define connections
+    (for/list ([n (in-range 80)])
+      (define-values (ci co) (tcp-connect "127.0.0.1" port))
+      (define-values (si so) (tcp-accept l))
+      (list (thread (lambda ()
+                      (let loop ()
+                        (define b (read-byte ci))
+                        (channel-put got (if (eof-object? b) 'end n))
+                        (unless (eof-object? b) (loop)))))
+            ci co si so)))
+  (sync (system-idle-evt))
+  (define start (current-process-milliseconds))
+  (sleep 1)
+  (test #t < (- (current-process-milliseconds) start) 250)
+  (for ([c (in-list connections)]
+        [n (in-naturals)])
+    (define so (list-ref c 4))
+    (write-byte 65 so)
+    (flush-output so)
+    (test n sync/timeout 10 got))
+  (for ([c (in-list connections)])
+    (close-output-port (list-ref c 4))
+    (test 'end sync/timeout 10 got)
+    (close-input-port (list-ref c 1))
+    (close-output-port (list-ref c 2))
+    (close-input-port (list-ref c 3)))
+  (tcp-close l))
 
 ;; ----------------------------------------
 
