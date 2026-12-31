@@ -2847,6 +2847,12 @@
     (test 'link file-or-directory-type tf)
     (delete-file tf)
 
+    ;; a target that doesn't fit in the first buffer that is tried
+    (let ([long-target (apply build-path (for/list ([i 12]) (make-string 50 #\d)))])
+      (make-file-or-directory-link long-target tf)
+      (test long-target resolve-path tf)
+      (delete-file tf))
+
     (make-file-or-directory-link (path->directory-path "other") tf)
     (test #t link-exists? tf)
     (test (if (eq? (system-type) 'windows) 'directory-link 'link) file-or-directory-type tf)
