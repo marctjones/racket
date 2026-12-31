@@ -2701,6 +2701,7 @@
 (define 1/thread-dead-evt thread-dead-evt)
 (define 1/current-thread current-thread)
 (define 1/thread-resume thread-resume)
+(define 1/sleep sleep)
 (define 1/make-semaphore make-semaphore)
 (define 1/semaphore-post semaphore-post)
 (define 1/semaphore-wait semaphore-wait)
@@ -2778,6 +2779,8 @@
 (define end-atomic unsafe-end-atomic)
 (define start-uninterruptible unsafe-start-uninterruptible)
 (define end-uninterruptible unsafe-end-uninterruptible)
+(define let-other-threads-run
+  (lambda () (if (|#%app| in-atomic-mode?) (void) (sleep 0))))
 (define check-current-custodian.1
   (|#%name|
    check-current-custodian
@@ -8585,6 +8588,12 @@
         (if old-offset_0
           (set-core-port-offset! in_0 (+ amt_0 old-offset_0))
           (void))))))
+(define MAX-TRANSFER-SIZE 4194304)
+(define limit-transfer-end
+  (lambda (start_0 end_0)
+    (if (fx> (fx- end_0 start_0) 4194304) (fx+ start_0 4194304) end_0)))
+(define let-other-threads-run/transferred
+  (lambda (n_0) (if (fx>= n_0 1048576) (let-other-threads-run) (void))))
 (define fd-close.1
   (|#%name|
    fd-close
@@ -8925,13 +8934,16 @@
                                         (fd-input-port-is-converted this-id_0)
                                         start155_0))))
                                  (let ((app_9 (unsafe-place-local-ref cell.1)))
-                                   (|#%app|
-                                    rktio_read_in_r
-                                    app_9
-                                    (fd-input-port-fd this-id_0)
-                                    dest-bstr154_0
-                                    start155_0
-                                    end156_0)))))
+                                   (let ((app_10 (fd-input-port-fd this-id_0)))
+                                     (|#%app|
+                                      rktio_read_in_r
+                                      app_9
+                                      app_10
+                                      dest-bstr154_0
+                                      start155_0
+                                      (limit-transfer-end
+                                       start155_0
+                                       end156_0)))))))
                           (if (vector? n_0)
                             (begin
                               (begin
@@ -9420,13 +9432,16 @@
                        (lambda (v_0) #f))
                       (let ((n_0
                              (let ((app_4 (unsafe-place-local-ref cell.1)))
-                               (|#%app|
-                                rktio_write_in_r
-                                app_4
-                                (fd-output-port-fd this-id_0)
-                                src-bstr513_0
-                                src-start514_0
-                                src-end515_0))))
+                               (let ((app_5 (fd-output-port-fd this-id_0)))
+                                 (|#%app|
+                                  rktio_write_in_r
+                                  app_4
+                                  app_5
+                                  src-bstr513_0
+                                  src-start514_0
+                                  (limit-transfer-end
+                                   src-start514_0
+                                   src-end515_0))))))
                         (if (vector? n_0)
                           (if no-escape?519_0
                             (lambda ()
@@ -12998,28 +13013,30 @@
              ((loop_0
                (|#%name|
                 loop
-                (lambda (got_0)
-                  (let ((v_1
-                         (let ((temp78_0 (+ start_0 got_0)))
-                           (read-some-bytes!.1
-                            #t
-                            #f
-                            #t
-                            #t
-                            #f
-                            #f
-                            who_0
-                            in_0
-                            bstr_0
-                            temp78_0
-                            end_0))))
-                    (if (eof-object? v_1)
-                      got_0
-                      (let ((new-got_0 (+ got_0 v_1)))
-                        (if (= new-got_0 amt_0)
-                          amt_0
-                          (loop_0 new-got_0)))))))))
-             (loop_0 v_0))))))))
+                (lambda (got_0 last-got_0)
+                  (begin
+                    (let-other-threads-run/transferred last-got_0)
+                    (let ((v_1
+                           (let ((temp78_0 (+ start_0 got_0)))
+                             (read-some-bytes!.1
+                              #t
+                              #f
+                              #t
+                              #t
+                              #f
+                              #f
+                              who_0
+                              in_0
+                              bstr_0
+                              temp78_0
+                              end_0))))
+                      (if (eof-object? v_1)
+                        got_0
+                        (let ((new-got_0 (+ got_0 v_1)))
+                          (if (= new-got_0 amt_0)
+                            amt_0
+                            (loop_0 new-got_0 v_1))))))))))
+             (loop_0 v_0 v_0))))))))
 (define 1/read-byte
   (let ((read-byte_0
          (|#%name|
@@ -14940,7 +14957,12 @@
                     bstr_0
                     i_0
                     end_0)))
-              (loop_0 (fx+ n_0 i_0))))))))
+              (let ((new-i_0 (fx+ n_0 i_0)))
+                (begin
+                  (if (fx< new-i_0 end_0)
+                    (let-other-threads-run/transferred n_0)
+                    (void))
+                  (loop_0 new-i_0)))))))))
      (loop_0 start_0))))
 (define 1/write-bytes
   (|#%name|
@@ -35536,6 +35558,7 @@
       ((in_0) (sha256-bytes_0 in_0 0 #f))
       ((in_0 start_0 end8_0) (sha256-bytes_0 in_0 start_0 end8_0))
       ((in_0 start7_0) (sha256-bytes_0 in_0 start7_0 #f))))))
+(define CHUNK-SIZE 1048576)
 (define sha
   (lambda (who_0 in_0 start_0 end_0 p_0 sz_0 init_0 update_0 final_0)
     (begin
@@ -35602,12 +35625,19 @@
               (|#%app| init_0 p_0)
               (begin
                 (if (bytes? in_0)
-                  (|#%app|
-                   update_0
-                   p_0
-                   in_0
-                   start_0
-                   (if end_0 end_0 (unsafe-bytes-length in_0)))
+                  (let ((stop_0 (if end_0 end_0 (unsafe-bytes-length in_0))))
+                    (letrec*
+                     ((loop_0
+                       (|#%name|
+                        loop
+                        (lambda (start_1)
+                          (let ((next_0 (min stop_0 (+ start_1 1048576))))
+                            (begin
+                              (|#%app| update_0 p_0 in_0 start_1 next_0)
+                              (if (< next_0 stop_0)
+                                (begin (let-other-threads-run) (loop_0 next_0))
+                                (void))))))))
+                     (loop_0 start_0)))
                   (let ((buffer-size_0
                          (min 256 (if end_0 (- end_0 start_0) 256))))
                     (let ((buffer_0 (make-bytes buffer-size_0)))
