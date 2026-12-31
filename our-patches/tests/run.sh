@@ -7,7 +7,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 status=0
 try() { "$@" || status=1; }
 
-mkdir "$T/lib" "$T/on" "$T/off" "$T/addon"
+mkdir "$T/lib" "$T/on" "$T/off" "$T/damaged" "$T/addon"
 echo 'int our_patches_stub(void) { return 42; }' > "$T/stub.c"
 cc -shared -fPIC -o "$T/lib/Zz" "$T/stub.c" || exit 1
 try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/ffi-redirect.rkt" none
@@ -24,6 +24,8 @@ echo '#hash((catalogs . ()) (code-download-disabled . #t))' > "$T/on/config.rktd
 echo '#hash((catalogs . ()))' > "$T/off/config.rktd"
 try env PLTCONFIGDIR="$T/on" "$RACKET" "$HERE/no-code-download.rkt" on
 try env PLTCONFIGDIR="$T/off" "$RACKET" "$HERE/no-code-download.rkt" off
+echo '#hash((catalogs . ())' > "$T/damaged/config.rktd"
+try env PLTCONFIGDIR="$T/damaged" "$RACKET" "$HERE/no-code-download-damaged.rkt"
 
 try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-specials.rkt"
 try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-pieces.rkt"
