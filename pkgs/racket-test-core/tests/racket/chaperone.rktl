@@ -4106,5 +4106,26 @@
   (test (equal-hash-code a) equal-hash-code b))
 
 ;; ----------------------------------------
+;; `hash-copy` keeps the key comparison
+
+(let ()
+  (define keys (list (expt 10 30) 2.5))
+  (for ([make (in-list (list make-hash make-hashalw make-hasheqv
+                             make-weak-hash make-weak-hashalw make-weak-hasheqv
+                             make-ephemeron-hash make-ephemeron-hashalw make-ephemeron-hasheqv))])
+    (define ht (make))
+    (for ([key (in-list keys)]) (hash-set! ht key 'yes))
+    (define copy (hash-copy (chaperone-hash ht
+                                            (lambda (ht k) (values k (lambda (ht k v) v)))
+                                            (lambda (ht k v) (values k v))
+                                            (lambda (ht k) k)
+                                            (lambda (ht k) k))))
+    (for ([same? (in-list (list hash-equal? hash-equal-always? hash-eqv? hash-weak? hash-ephemeron?))])
+      (test (same? ht) same? copy))
+    (test 'yes hash-ref copy (expt 10 (string->number "30")) #f)
+    (test 'yes hash-ref copy (string->number "2.5") #f)
+    (test 2 length keys)))
+
+;; ----------------------------------------
 
 (report-errs)
