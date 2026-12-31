@@ -533,6 +533,34 @@
   (try-add-to-group #f)
   (try-add-to-group #t))
 
+(when (eq? 'windows (system-type))
+  ;; Killing a group ends processes that were added to it, as well as
+  ;; those that its processes started, even if the first one has ended
+  (define (check-group-kill first-stays?)
+    (define-values (p1 o1 i1 e1)
+      (subprocess #f #f #f 'new self
+                  "-e"
+                  (format "~s" `(let-values ([(p o i e) (subprocess (current-output-port) (current-input-port) (current-error-port)
+                                                                    ,(path->string cat))])
+                                  (when ,first-stays? (subprocess-wait p))))))
+    (define-values (p2 o2 i2 e2) (subprocess #f #f #f p1 cat))
+    ;; shows that the process started by `p1` is running:
+    (write-string "x\n" i1)
+    (flush-output i1)
+    (test "x" read-line o1)
+    (unless first-stays?
+      (test p1 sync p1))
+    (test 'running subprocess-status p2)
+    (subprocess-kill p1 #t)
+    ;; the output ends when all processes that share it have ended:
+    (test eof sync/timeout 10 (read-line-evt o1))
+    (test p1 sync/timeout 10 p1)
+    (test p2 sync/timeout 10 p2)
+    (for-each close-input-port (list o1 e1 o2 e2))
+    (for-each close-output-port (list i1 i2)))
+  (check-group-kill #t)
+  (check-group-kill #f))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Check status result
 

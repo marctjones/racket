@@ -98,7 +98,7 @@ control in an interactive shell, since job control is based on process
 groups.} See @racket[subprocess-kill] for details. If @racket[group]
 is a subprocess, then that subprocess must have been created with
 @racket['new], and the new subprocess will be added to the group;
-adding to the group will succeed only on Unix and Mac OS, and only in
+adding to the group will succeed only in
 the same cases that @racket[subprocess-kill] would have an effect
 (i.e., the subprocess is not known to have terminated), otherwise it
 will fail silently.
@@ -249,7 +249,8 @@ current platform:
        unknown).}
 
  @item{@racket[force?] is true, a group, on Windows: Terminates
-       the process if the process still running.}
+       all processes in the group (independent of whether the immediate
+       subprocess has terminated).}
 
  @item{@racket[force?] is false, a group, on Unix or Mac OS: The
        same as when @racket[force?] is @racket[#t], but when the group

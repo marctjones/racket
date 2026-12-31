@@ -51,6 +51,7 @@ struct rktio_process_t {
 #endif
 #ifdef RKTIO_SYSTEM_WINDOWS
   int got_time;
+  HANDLE group_job; /* for the first process of a group */
 #endif
 };
 
@@ -925,6 +926,15 @@ static int do_subprocess_kill(rktio_t *rktio, rktio_process_t *sp, int as_kill)
   return 0;
 #endif
 #if defined(RKTIO_SYSTEM_WINDOWS)  
+  if (as_kill && sp->group_job) {
+    /* includes processes that the original process started, even
+       if the original process has ended */
+    if (TerminateJobObject(sp->group_job, 1))
+      return 1;
+    get_windows_error();
+    return 0;
+  }
+
   if (as_kill || sp->is_group) {
     DWORD w;
 
@@ -994,6 +1004,8 @@ void rktio_process_forget(rktio_t *rktio, rktio_process_t *sp)
 
 #ifdef RKTIO_SYSTEM_WINDOWS
   CloseHandle(sp->handle);
+  if (sp->group_job)
+    CloseHandle(sp->group_job);
 #endif
 
   free(sp);
@@ -1159,7 +1171,7 @@ static void close_inherited_handle(HANDLE dest)
 static intptr_t do_spawnv(rktio_t *rktio,
                           const char *command, int argc, const char * const *argv,
 			  int exact_cmdline, intptr_t sin, intptr_t sout, intptr_t serr, int *pid,
-			  int new_process_group, int chain_termination_here_to_child,
+			  int new_process_group, HANDLE group_job, int chain_termination_here_to_child,
                           void *env, const char *wd,
                           int disable_inherit)
 {
@@ -1232,6 +1244,8 @@ static intptr_t do_spawnv(rktio_t *rktio,
     cr_flag = 0;
   if (new_process_group)
     cr_flag |= CREATE_NEW_PROCESS_GROUP;
+  if (use_jo || group_job)
+    cr_flag |= CREATE_SUSPENDED; /* until the process is in its job */
   cr_flag |= CREATE_UNICODE_ENVIRONMENT;
 
   cmdline_w = WIDE_PATH_copy(cmdline, &rktio->err);
@@ -1274,6 +1288,10 @@ static intptr_t do_spawnv(rktio_t *rktio,
                         startup, &info)) {
     if (use_jo)
       AssignProcessToJobObject(rktio->process_job_object, info.hProcess);
+    if (group_job)
+      AssignProcessToJobObject(group_job, info.hProcess);
+    if (use_jo || group_job)
+      ResumeThread(info.hThread);
     CloseHandle(info.hThread);
     *pid = info.dwProcessId;
     free(cmdline_w);
@@ -1353,6 +1371,7 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
   rktio_process_t *subproc;
 #if defined(RKTIO_SYSTEM_WINDOWS)
   intptr_t spawn_status;
+  HANDLE group_job = NULL;
 #else
   rktio_const_string_t *new_argv;
   int close_after_len;
@@ -1452,6 +1471,9 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
 
     pid = 0;
 
+    if (new_process_group)
+      group_job = CreateJobObjectW(NULL, NULL);
+
     spawn_status = do_spawnv(rktio,
                              command, argc, (const char * const *)argv,
 			     windows_exact_cmdline,
@@ -1460,6 +1482,7 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
 			     err_subprocess[1],
 			     &pid,
                              new_process_group,
+                             (group_proc ? group_proc->group_job : group_job),
                              windows_chain_termination_to_child,
                              env, current_directory,
                              flags & RKTIO_PROCESS_NO_INHERIT_FDS);
@@ -1472,6 +1495,7 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
     }
 
     if (spawn_status == -1) {
+      if (group_job) CloseHandle(group_job);
       if (env) free(env);
       if (!stdin_fd) {
         RKTIO_CLOSE(to_subprocess[0]);
@@ -1790,6 +1814,9 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
   subproc->handle = (void *)sc;
 #endif
   subproc->pid = pid;
+#ifdef RKTIO_SYSTEM_WINDOWS
+  subproc->group_job = group_job;
+#endif
   subproc->is_group = new_process_group;
   subproc->in_group = (new_process_group || group_proc);
 
