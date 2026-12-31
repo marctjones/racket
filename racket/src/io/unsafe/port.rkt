@@ -53,6 +53,7 @@
                                             (bitwise-ior RKTIO_OPEN_READ
                                                          RKTIO_OPEN_WRITE
                                                          RKTIO_OPEN_SOCKET
+                                                         RKTIO_OPEN_INIT ; => non-blocking
                                                          RKTIO_OPEN_OWN)))
                           (string->symbol (bytes->string/utf-8 name))
                           #:close? (not (memq 'no-close mode)))))

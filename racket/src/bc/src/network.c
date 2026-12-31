@@ -1606,7 +1606,7 @@ void scheme_socket_to_ports(intptr_t s, const char *name, int takeover,
   Scheme_Object *v;
   rktio_fd_t *rfd;
 
-  rfd = rktio_system_fd(scheme_rktio, s, RKTIO_OPEN_READ | RKTIO_OPEN_WRITE | RKTIO_OPEN_SOCKET | RKTIO_OPEN_OWN);
+  rfd = rktio_system_fd(scheme_rktio, s, RKTIO_OPEN_READ | RKTIO_OPEN_WRITE | RKTIO_OPEN_SOCKET | RKTIO_OPEN_INIT | RKTIO_OPEN_OWN);
 
   tcp = make_tcp_port_data(rfd, 2);
   if (!takeover)

@@ -41105,7 +41105,7 @@
                      rktio_system_fd
                      (unsafe-place-local-ref cell.1)
                      system-fd_0
-                     16515)
+                     24707)
                     (end-rktio)))))
            (let ((temp14_0 (string->symbol (1/bytes->string/utf-8 name_0))))
              (let ((temp15_0 (not (memq 'no-close mode_0))))
