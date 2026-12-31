@@ -810,6 +810,27 @@
 
 (for ([f (list tmpfile tmpfile2)] #:when (file-exists? f)) (delete-file f))
 
+;; Try no environment variables at all, where Windows gets a block with
+;; two terminators; `cmd` itself adds some variables
+(when (eq? 'windows (system-type))
+  (local-require racket/port)
+  (define (get-variables names)
+    (define env (make-environment-variables))
+    (for ([name (in-list names)])
+      (environment-variables-set! env name #"x"))
+    (define-values (sp o i e)
+      (parameterize ([current-environment-variables env])
+        (subprocess #f #f #f (find-executable-path "cmd.exe") "/c" "set")))
+    (close-output-port i)
+    (define lines (port->lines o))
+    (subprocess-wait sp)
+    (close-input-port o)
+    (close-input-port e)
+    (remove "RKTTEST=x" lines))
+  (define own (get-variables '(#"RKTTEST")))
+  (for ([i 20])
+    (test own get-variables '())))
+
 (let ()
   (local-require ffi/unsafe/atomic)
   (when (in-atomic-mode?)
