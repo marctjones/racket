@@ -1,0 +1,87 @@
+# Ours, not Racket's. Packs Racket for Android, tries the packed files in the emulator, and publishes them once as an experimental release.
+# A release that is there already is never changed, so its checksums hold: for a new one, change TAG.
+name: Racket for Android, as a download
+on:
+  push:
+    branches: [claude/project-thread-mz2gc0]
+    paths: ['.github/workflows/android-release.yml', 'our-patches/android/**']
+permissions:
+  contents: read
+concurrency:
+  group: android-release
+  cancel-in-progress: true
+env:
+  TAG: android-9.4-1
+jobs:
+  pack:
+    strategy:
+      matrix:
+        include: [{cpu: x86_64, mach: ta6le}, {cpu: aarch64, mach: tarm64le}]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v4
+        with: {path: racket, key: 'android-${{ matrix.cpu }}-9.4-1', fail-on-cache-miss: true}
+      - name: Pack
+        run: |
+          B=racket/src/build/cs/c; K=racket-9.4-android-${{ matrix.cpu }}; mkdir -p $K/{lib,include,boot,licenses}
+          cp racket/lib/libracketcs.a $K/lib/; cp racket/include/{chezscheme,racketcs,racketcsboot}.h $K/include/
+          for f in petite scheme racket; do cp $B/$f-v.boot $K/boot/$f.boot; done
+          cp -R racket/collects racket/etc $K/; cat $K/etc/config.rktd
+          cp our-patches/android/README.md $K/
+          cp LICENSE.txt $K/licenses/; cp racket/src/LICENSE-{MIT,APACHE}.txt $K/licenses/
+          for f in LICENSE NOTICE zlib/LICENSE zlib/README lz4/lib/LICENSE; do [ -f racket/src/ChezScheme/$f ] && cp racket/src/ChezScheme/$f $K/licenses/ChezScheme-$(echo $f | tr / -); done; ls $K/licenses
+          curl -sSfL -o r.sh https://download.racket-lang.org/installers/9.4/racket-minimal-9.4-x86_64-linux-cs.sh
+          sh r.sh --in-place --dest $PWD/official > /dev/null; official/bin/racket --version
+          mkdir -p mod hostzo && cp our-patches/mobile-trial/embed.rkt mod/
+          if [ ${{ matrix.mach }} = tarm64le ]; then
+            ls -l $B/*xpatch*; mkdir $K/cross; cp $B/{compile,library}-xpatch.tarm64le $K/cross/
+            official/bin/racket -MCR $PWD/hostzo: --cross-compiler tarm64le $PWD/$K/cross -l racket/base -l compiler/cm -e '(managed-compile-zo "mod/embed.rkt")'
+          else official/bin/racket -l racket/base -l compiler/cm -e '(managed-compile-zo "mod/embed.rkt")'; fi
+          find mod; head -c 40 mod/compiled/embed_rkt.zo | strings; grep -c ${{ matrix.mach }} mod/compiled/embed_rkt.zo || true
+          T=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
+          $T/${{ matrix.cpu }}-linux-android30-clang -O2 -fPIC -I$K/include our-patches/mobile-trial/embed.c $K/lib/libracketcs.a -Wl,--export-dynamic -Wl,-z,max-page-size=16384 -llog -lz -lm -ldl -o embed
+          tar czf $K.tar.gz $K; du -sh $K/*; ls -l $K.tar.gz; sha256sum $K.tar.gz
+          mkdir try; cp -R mod/compiled embed try/; echo '#lang not-this-file' > try/embed.rkt; tar cf try.tar try
+      - uses: actions/upload-artifact@v4
+        with: {name: 'pack-${{ matrix.cpu }}', path: "racket-9.4-android-*.tar.gz\ntry.tar"}
+  try:
+    needs: pack
+    strategy:
+      matrix:
+        image: ['system-images;android-30;default;x86_64', 'system-images;android-35;google_apis_ps16k;x86_64']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: pack-x86_64}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
+          yes | sdkmanager --install emulator platform-tools '${{ matrix.image }}' > /dev/null
+          export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $ANDROID_AVD_HOME
+          echo no | avdmanager create avd -n t -k '${{ matrix.image }}'
+          emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > emu.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -30 emu.log; exit 1; }
+          adb push racket-9.4-android-x86_64.tar.gz try.tar /data/local/tmp/ | tail -1; adb logcat -c
+          adb shell 'cd /data/local/tmp && tar xzf racket-9.4-android-x86_64.tar.gz && tar xf try.tar && cp -R try/* racket-9.4-android-x86_64/ && export PLT_COMPILED_FILE_CHECK=exists TMPDIR=$PWD HOME=$PWD && try/embed $PWD/racket-9.4-android-x86_64; echo "exit $?"'
+          adb logcat -d -s RacketTrial -v time | cut -c1-300 | tee out.txt
+          grep -q 'parallel thread: 499999500000' out.txt
+  publish:
+    needs: try
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'pack-*', path: got}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          if gh release view $TAG > /dev/null 2>&1; then echo "$TAG is there already"; gh release view $TAG; exit 0; fi
+          mv got/*/racket-9.4-android-*.tar.gz .; sha256sum racket-9.4-android-*.tar.gz | tee SHA256SUMS
+          { echo 'Experimental. A build of this personal fork, not by the Racket project.'; echo; sed 1,2d our-patches/android/README.md; } > notes.md
+          gh release create $TAG --prerelease --latest=false --target $GITHUB_SHA --title 'Racket 9.4 for Android, experimental 1' --notes-file notes.md racket-9.4-android-*.tar.gz SHA256SUMS
+          gh release view $TAG --json url,isPrerelease,assets --jq '.url,.isPrerelease,(.assets[]|.name,.url)'
