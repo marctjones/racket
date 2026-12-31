@@ -9,6 +9,7 @@
          "lock.rkt"
          "parameter.rkt"
          "write.rkt"
+         "transfer.rkt"
          "check.rkt")
 
 (provide write-byte
@@ -52,7 +53,10 @@
       [(fx= i end) (fx- i start)]
       [else
        (define n (write-some-bytes who out bstr i end #:buffer-ok? #t))
-       (loop (fx+ n i))])))
+       (define new-i (fx+ n i))
+       (when (new-i . fx< . end)
+         (let-other-threads-run/transferred n))
+       (loop new-i)])))
 
 (define/who write-bytes
   (case-lambda

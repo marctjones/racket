@@ -1828,6 +1828,30 @@
   (kill-thread c)
   (close-all))
 
+;; --------------------
+;; Hashing a large byte string lets other threads run
+
+(let ([bstr (make-bytes 100000000 97)])
+  (for ([hash-bytes (in-list (list sha1-bytes sha224-bytes sha256-bytes))])
+    (define done? #f)
+    (define turns 0)
+    (define t (thread (lambda ()
+                        (let loop ()
+                          (sleep 0)
+                          (set! turns (add1 turns))
+                          (unless done? (loop))))))
+    (sleep 0)
+    (define before turns)
+    (hash-bytes bstr)
+    (test #t > (- turns before) 10)
+    (set! done? #t)
+    (thread-wait t))
+  ;; pieces don't change the result
+  (for* ([n (in-list '(0 1 1048575 1048576 1048577 3000000))]
+         [hash-bytes (in-list (list sha1-bytes sha224-bytes sha256-bytes))])
+    (define s (subbytes bstr 0 n))
+    (test (hash-bytes (open-input-bytes s)) hash-bytes s)))
+
 ; --------------------
 
 (report-errs)
