@@ -1,0 +1,5 @@
+#hash((name . "waiting on many Windows processes writes past an array")
+      (before . plain)
+      (tests . (("tests/issue-132.rkt")))
+      (timings . ())
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

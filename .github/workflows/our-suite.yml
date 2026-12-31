@@ -58,9 +58,6 @@ jobs:
         if: always()
         shell: bash
         run: racket our-patches/tests/random.rkt --seconds 20
-      - name: Tests of our patches
-        if: always() && runner.os != 'Windows'
-        run: our-patches/tests/run.sh && our-patches/tests/pbchunk.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,6 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+        part: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     env:
@@ -120,18 +118,25 @@ jobs:
         run: |
           call all\racket\src\worksp\msvcprep.bat x86_amd64
           for %%d in (plain main all) do if not exist %%d\built (pushd %%d && nmake cs-base RACKETCS_SUFFIX= && echo built> built && popd) || exit /b 1
+      - name: Racket's OpenSSL library, which a base build on macOS lacks
+        if: runner.os == 'macOS'
+        run: |
+          for d in plain main all; do
+            $d/racket/bin/racket -l- raco pkg config -i --set catalogs "$CATALOG"
+            $d/racket/bin/racket -l- raco pkg install -i --auto --no-docs --skip-installed racket-lib
+          done
       - name: Tests and timings (Linux, macOS)
         if: runner.os != 'Windows'
-        run: plain/racket/bin/racket all/our-patches/fixes/all-fixes.rkt --plain plain --main main --all all --system "${{ matrix.os }}" -o "fixes-${{ matrix.os }}.rktd"
+        run: plain/racket/bin/racket all/our-patches/fixes/all-fixes.rkt --plain plain --main main --all all --part ${{ matrix.part }}/3 --system "${{ matrix.os }}" -o "fixes-${{ matrix.os }}-${{ matrix.part }}.rktd"
       - name: Tests and timings (Windows, with Microsoft's compiler)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           call all\racket\src\worksp\msvcprep.bat x86_amd64
-          plain\racket\Racket.exe all\our-patches\fixes\all-fixes.rkt --plain plain --main main --all all --system ${{ matrix.os }} -o fixes-${{ matrix.os }}.rktd
+          plain\racket\Racket.exe all\our-patches\fixes\all-fixes.rkt --plain plain --main main --all all --part ${{ matrix.part }}/3 --system ${{ matrix.os }} -o fixes-${{ matrix.os }}-${{ matrix.part }}.rktd
       - uses: actions/upload-artifact@v4
         with:
-          name: fixes-${{ matrix.os }}
+          name: fixes-${{ matrix.os }}-${{ matrix.part }}
           path: fixes-*.rktd
   fixes-table:
     needs: fixes

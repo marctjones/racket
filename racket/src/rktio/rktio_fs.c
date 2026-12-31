@@ -229,10 +229,10 @@ static char *UNC_readlink(rktio_t *rktio, rktio_err_t *err, const char *fn)
     if (DeviceIoControl(h, mzFSCTL_GET_REPARSE_POINT, NULL, 0, buffer, size,
 			    &got, NULL))
       break;
-    else if (GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
+    else if ((GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+             || (GetLastError() == ERROR_MORE_DATA)) {
       size *= 2;
       free(buffer);
-      buffer = (char *)malloc(size);
     } else {
       rktio_get_windows_error(err);
       CloseHandle(h);
@@ -316,7 +316,7 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
      Also, stat() doesn't distinguish between the ability to
      list a directory's content and whether the directory exists. 
      So, we use GetFileAttributesExW(). */
-  char *copy;
+  char *copy, *resolved = NULL;
   WIN32_FILE_ATTRIBUTE_DATA fad;
   int len, must_be_dir = 0;
   int same_path = 0; /* to give up on cyclic links */
@@ -338,6 +338,12 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
 
   copy = malloc(len+3); /* leave room to add `\.` */
   memcpy(copy, dirname, len+1);
+
+  if (resolved && !resolved_path) {
+    /* only `copy` is used from here on */
+    free(resolved);
+    resolved = NULL;
+  }
 
   if (!rktio->windows_nt_or_later
       || ((len >= 4)
@@ -428,6 +434,7 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
 	*islink = 1;
         if (isdir)
           *isdir = (GET_FF_ATTRIBS(fad) & FF_A_DIR);
+	free(copy);
 	return 1;
       } else {
 	/* Resolve a link by opening the link and then getting
@@ -469,9 +476,12 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
 
         CloseHandle(h);
 
-        dirname = NARROW_PATH_copy(dest);
+	if (resolved)
+	  free(resolved);
+        resolved = NARROW_PATH_copy(dest);
+	dirname = resolved;
 	if (resolved_path)
-	  *resolved_path = dirname;
+	  *resolved_path = resolved;
 
 	same_path = !strcmp(dirname, copy);
 
@@ -1050,7 +1060,10 @@ int rktio_rename_file(rktio_t *rktio, const char *dest, const char *src, int exi
   if (!src_w) return 0;
 
   dest_w = WIDE_PATH_temp(dest);
-  if (!dest_w) return 0;
+  if (!dest_w) {
+    free(src_w);
+    return 0;
+  }
 
   if (MoveFileExW(src_w, dest_w, (exists_ok ? MOVEFILE_REPLACE_EXISTING : 0))) {
     free(src_w);
@@ -1072,7 +1085,6 @@ int rktio_rename_file(rktio_t *rktio, const char *dest, const char *src, int exi
     get_windows_error();
   } else if (errid == ERROR_ALREADY_EXISTS) {
     set_racket_error(RKTIO_ERROR_EXISTS);
-    return 0;    
   } else
     get_windows_error();
   
@@ -1603,7 +1615,7 @@ struct rktio_directory_list_t {
 static rktio_directory_list_t *do_directory_list_start(rktio_t *rktio, const char *filename, rktio_err_t *err)
 /* path must be normalized */
 {
-  char *pattern;
+  char *pattern, *resolved = NULL;
   int len;
   FF_HANDLE_TYPE hfile;
   FF_TYPE info;
@@ -1653,32 +1665,50 @@ static rktio_directory_list_t *do_directory_list_start(rktio_t *rktio, const cha
   }
 
   wp = WIDE_PATH_copy(pattern, err);
-  if (!wp) return NULL;
+  free(pattern);
+  if (!wp) {
+    if (resolved) free(resolved);
+    return NULL;
+  }
 
   hfile = FIND_FIRST(wp, &info);
   if (FIND_FAILED(hfile)) {
-    int err_val;
+    int err_val, isdir;
     err_val = GetLastError();
     free(wp);  
-    if ((err_val == ERROR_DIRECTORY)) {
+    if (err_val == ERROR_DIRECTORY) {
       /* check for symbolic link */
-      const char *resolved;
-      if (UNC_stat(rktio, &rktio->err, filename, NULL, NULL, NULL, NULL, NULL, &resolved, RKTUS_NO_SET)) {
-	if (resolved) {
-	  filename = (char *)resolved;
+      const char *next_resolved;
+      if (UNC_stat(rktio, err, filename, NULL, NULL, NULL, NULL, NULL, &next_resolved, RKTUS_NO_SET)) {
+	if (next_resolved) {
+	  if (resolved) free(resolved);
+	  resolved = (char *)next_resolved;
+	  filename = resolved;
 	  goto retry;
 	}
       }
     }
-    rktio_get_windows_error(err);
-    return NULL;
-  }
+    if ((err_val != ERROR_FILE_NOT_FOUND)
+        || !UNC_stat(rktio, err, filename, NULL, &isdir, NULL, NULL, NULL, NULL, RKTUS_NO_SET)
+        || !isdir) {
+      if (resolved) free(resolved);
+      rktio_set_windows_error(err, err_val);
+      return NULL;
+    }
+    /* Not even "." is in the root of an empty drive */
+    hfile = INVALID_HANDLE_VALUE;
+  } else
+    free(wp);
 
-  free(wp);
+  if (resolved) free(resolved);
 
   dl = malloc(sizeof(rktio_directory_list_t));
-  memcpy(&dl->info, &info, sizeof(info));
   dl->hfile = hfile;
+  if (hfile != INVALID_HANDLE_VALUE) {
+    memcpy(&dl->info, &info, sizeof(info));
+    dl->first_ready = 1;
+  } else
+    dl->first_ready = 0;
 
   return dl;
 }
@@ -1686,7 +1716,8 @@ static rktio_directory_list_t *do_directory_list_start(rktio_t *rktio, const cha
 char *rktio_directory_list_step(rktio_t *rktio, rktio_directory_list_t *dl)
 /* empty-strng result (don't deallocate) means done */
 {
-  while (dl->first_ready || FIND_NEXT(dl->hfile, &dl->info)) {
+  while (dl->first_ready
+         || ((dl->hfile != INVALID_HANDLE_VALUE) && FIND_NEXT(dl->hfile, &dl->info))) {
     dl->first_ready = 0;
     if ((GET_FF_NAME(dl->info)[0] == '.')
 	&& (!GET_FF_NAME(dl->info)[1] || ((GET_FF_NAME(dl->info)[1] == '.')
@@ -1704,7 +1735,8 @@ char *rktio_directory_list_step(rktio_t *rktio, rktio_directory_list_t *dl)
 
 void rktio_directory_list_stop(rktio_t *rktio, rktio_directory_list_t *dl)
 {
-  FIND_CLOSE(dl->hfile);
+  if (dl->hfile != INVALID_HANDLE_VALUE)
+    FIND_CLOSE(dl->hfile);
   free(dl);
 }
 

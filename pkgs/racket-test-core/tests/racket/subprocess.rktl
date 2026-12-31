@@ -50,6 +50,17 @@
   (close-input-port (car p))
   (close-input-port (cadddr p)))
 
+;; On Windows, 259 is a valid exit code as well as the code that is
+;; reported for a process that is still running
+(when (eq? 'windows (system-type))
+  (define-values (sp o i e)
+    (subprocess #f #f #f (find-executable-path "cmd.exe") "/c" "exit" "259"))
+  (test sp sync/timeout 30 sp)
+  (test 259 subprocess-status sp)
+  (close-input-port o)
+  (close-output-port i)
+  (close-input-port e))
+
 ;; Generate output to stderr as well as stdout
 
 (define (nosuchfile-test dash nosuchfile)
@@ -808,7 +819,55 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; Check that reading and writing pipes doesn't leave handles open
+(when (eq? 'windows (system-type))
+  (local-require ffi/unsafe
+                 racket/port)
+  (define kernel32 (ffi-lib "kernel32"))
+  (define this-process ((get-ffi-obj "GetCurrentProcess" kernel32 (_fun -> _intptr))))
+  (define GetProcessHandleCount
+    (get-ffi-obj "GetProcessHandleCount" kernel32
+                 (_fun _intptr (n : (_ptr o _uint32)) -> _bool -> n)))
+  (define (count-handles)
+    (collect-garbage)
+    (sleep 0.2) ; lets threads finish
+    (GetProcessHandleCount this-process))
+  (define (run n)
+    (for ([i (in-range n)])
+      (define-values (sp o i e) (subprocess #f #f #f cat))
+      (write-bytes #"hello" i)
+      (close-output-port i)
+      (test #"hello" port->bytes o)
+      (close-input-port o)
+      (close-input-port e)
+      (subprocess-wait sp)))
+  (run 5)
+  (define before (count-handles))
+  (run 20)
+  (test #t < (- (count-handles) before) 20))
+
 (for ([f (list tmpfile tmpfile2)] #:when (file-exists? f)) (delete-file f))
+
+;; Try no environment variables at all, where Windows gets a block with
+;; two terminators; `cmd` itself adds some variables
+(when (eq? 'windows (system-type))
+  (local-require racket/port)
+  (define (get-variables names)
+    (define env (make-environment-variables))
+    (for ([name (in-list names)])
+      (environment-variables-set! env name #"x"))
+    (define-values (sp o i e)
+      (parameterize ([current-environment-variables env])
+        (subprocess #f #f #f (find-executable-path "cmd.exe") "/c" "set")))
+    (close-output-port i)
+    (define lines (port->lines o))
+    (subprocess-wait sp)
+    (close-input-port o)
+    (close-input-port e)
+    (remove "RKTTEST=x" lines))
+  (define own (get-variables '(#"RKTTEST")))
+  (for ([i 20])
+    (test own get-variables '())))
 
 (let ()
   (local-require ffi/unsafe/atomic)

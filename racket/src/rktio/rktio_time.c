@@ -443,6 +443,7 @@ rktio_date_t *rktio_seconds_to_date(rktio_t *rktio, rktio_timestamp_t seconds, i
       } else {
 	  TIME_ZONE_INFORMATION tz;
 	if (rktio_system_time_is_dst(&localTime, &tz)) {
+	  dst = 1;
 	  tzoffset = (tz.Bias + tz.DaylightBias) * -60;
 	  tzn = NARROW_PATH_copy(tz.DaylightName);
 	} else {

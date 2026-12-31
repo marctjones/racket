@@ -2003,6 +2003,28 @@
 
 (arity-test tcp-port? 1 1)
 
+;; On Windows, a second listener must not be able to share a port and
+;; take connections, but a closed listener can be replaced right away,
+;; even without `reuse?`
+(when (eq? 'windows (system-type))
+  (for* ([reuse? (in-list '(#t #f))]
+         [host (in-list '("127.0.0.1" #f))])
+    (define l (tcp-listen 0 5 reuse? host))
+    (define port (listen-port l))
+    (err/rt-test (tcp-listen port 5 #t "127.0.0.1") exn:fail:network?)
+    (err/rt-test (tcp-listen port 5 #t host) exn:fail:network?)
+    (define-values (ci co) (tcp-connect "127.0.0.1" port))
+    (define-values (si so) (tcp-accept l))
+    (close-output-port so)
+    (close-input-port si)
+    (test eof read-byte ci)
+    (tcp-close l)
+    (define l2 (tcp-listen port 5 reuse? host))
+    (test #t tcp-listener? l2)
+    (tcp-close l2)
+    (close-output-port co)
+    (close-input-port ci)))
+
 ;; Check that `tcp-accept-evt' uses the right custodian
 (for ([thread (in-list thread-procs)])
   (define l (tcp-listen 0 5 #t))
@@ -2825,6 +2847,12 @@
     (test 'link file-or-directory-type tf)
     (delete-file tf)
 
+    ;; a target that doesn't fit in the first buffer that is tried
+    (let ([long-target (apply build-path (for/list ([i 12]) (make-string 50 #\d)))])
+      (make-file-or-directory-link long-target tf)
+      (test long-target resolve-path tf)
+      (delete-file tf))
+
     (make-file-or-directory-link (path->directory-path "other") tf)
     (test #t link-exists? tf)
     (test (if (eq? (system-type) 'windows) 'directory-link 'link) file-or-directory-type tf)
@@ -3092,6 +3120,24 @@
     (delete-file link-file-path)))
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; On Windows, check that the first entry in the root of a drive is not
+;; missing. Unlike other directories, a root has no "." as its first entry.
+(when (eq? 'windows (system-type))
+  (define root (let-values ([(base name dir?) (split-path (find-system-path 'sys-dir))])
+                 (let loop ([p base])
+                   (define-values (base name dir?) (split-path p))
+                   (if (path? base) (loop base) p))))
+  (define-values (sp o i e)
+    (subprocess #f #f #f (find-executable-path "cmd.exe") "/c" "dir" "/a" "/b" (path->string root)))
+  (close-output-port i)
+  (define names (let loop ()
+                  (define l (read-line o 'any))
+                  (if (eof-object? l) null (cons (string->path l) (loop)))))
+  (close-input-port o)
+  (close-input-port e)
+  (for ([i 20])
+    (test (sort names path<?) sort (directory-list root) path<?)))
 
 (delete-directory/files work-dir)
 

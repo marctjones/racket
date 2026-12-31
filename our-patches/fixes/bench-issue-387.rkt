@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures what the patch for issue 387 changed: calls of inner methods. For before-after.rkt.
+(require racket/class)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define a% (class object% (super-new) (define/pubment (m x) (inner x m x))))
+(define b% (class a% (super-new) (define/augment (m x) (inner x m x))))
+(define c% (class b% (super-new) (define/augment (m x) x)))
+(define b (new b%)) (define c (new c%))
+(measure "inner, the default" 3000000 (send b m 1))
+(measure "inner, a method" 3000000 (send c m 1))

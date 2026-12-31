@@ -1,0 +1,18 @@
+#lang racket/base
+;; Measures what the patch for issue 320 changed: comparing class/c contracts. For before-after.rkt.
+(require racket/class racket/contract)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define (mk) (class/c [m (->m integer? any)] [n (->m integer? any)] (field [f integer?]) (init [i integer?])))
+(define a (mk)) (define b (mk))
+(define p (class/c [m (->m integer? any)]))
+(measure "stronger, the same members" 50000 (contract-stronger? a b))
+(measure "stronger, more members" 50000 (contract-stronger? a p))
+(measure "equivalent, the same members" 50000 (contract-equivalent? a b))
+(measure "make a contract" 20000 (mk))

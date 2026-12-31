@@ -1,0 +1,15 @@
+#lang racket/base
+;; Measures what the patch for issue 406 changed: making and using interfaces with contracts and defaults. For before-after.rkt.
+(require racket/class racket/contract)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define i<%> (interface () a [hello #:public (lambda () (a))])) (define o (new (class* object% (i<%>) (super-new) (define/public (a) 1))))
+(measure "make an interface with a contract" 30000 (interface () [m (->m integer? integer?)]))
+(measure "make an interface with a default" 30000 (interface () a [hello #:public (lambda () (a))]))
+(measure "call a default that calls a method" 1000000 (send o hello))

@@ -1,0 +1,26 @@
+#lang racket/base
+;; Issue 278: struct/dc contracts on different fields counted as equivalent.
+(require racket/contract "check.rkt")
+(struct p (a b))
+(define a (struct/dc p [a integer?])) (define b (struct/dc p [b integer?]))
+(define a+b (struct/dc p [a integer?] [b string?])) (define b+a (struct/dc p [b string?] [a integer?]))
+(define a3 (struct/dc p [a (<=/c 3)])) (define a5 (struct/dc p [a (<=/c 5)] ))
+(define-syntax-rule (stronger x y want) (check-equal (format "stronger: ~s ~s" 'x 'y) (contract-stronger? x y) want))
+(define-syntax-rule (equiv x y want) (check-equal (format "equivalent: ~s ~s" 'x 'y) (contract-equivalent? x y) want))
+(stronger a a+b #f) (stronger a+b a #t) (stronger a b #f) (stronger b a #f)
+(stronger a (struct/dc p [a integer?]) #t) (stronger a3 a5 #t) (stronger a5 a3 #f)
+(stronger a+b b+a #t) (stronger b+a a+b #t) (stronger b+a a #t)
+(equiv a b #f) (equiv a a+b #f) (equiv a+b a #f) (equiv a+b b+a #t) (equiv a (struct/dc p [a integer?]) #t)
+;; a contract that is wrongly taken for redundant is dropped
+(define-syntax-rule (lazy-checked name first-ctc second-ctc)
+  (let* ([f (for/fold ([f (lambda (x) x)]) ([i 12]) (contract (-> any/c first-ctc) f 'pos 'neg))])
+    (check name (string? (raised (lambda () ((contract (-> any/c second-ctc) f 'pos 'neg) (p 1 2))))))))
+(lazy-checked "12 wrappers: field b is checked" a (struct/dc p [b string?]))
+(lazy-checked "12 wrappers: a second field is checked" a (struct/dc p [a integer?] [b string?]))
+;; the same through a tail call between two functions with the same parties
+(define g (contract (-> any/c (struct/dc p [a integer?] [b string?])) (lambda (x) ((values p) 1 2)) 'm 'm))
+(define f (contract (-> any/c (struct/dc p [a integer?])) (lambda (x) (g x)) 'm 'm))
+(check "tail call: field b is checked" (string? (raised (lambda () (p-b (f 1))))))
+(define (inv n) (struct/dc p [a integer?] [b integer?] #:inv (a b) (< a b n)))
+(stronger (inv 5) (inv 5) #t) (stronger (inv 5) (inv 6) #f) (stronger (struct/dc p [a integer?] [b integer?]) (inv 5) #f)
+(finish)

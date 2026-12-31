@@ -1,0 +1,5 @@
+#hash((name . "a date with a fraction of a second can't be passed to COM")
+      (before . plain)
+      (tests . (("tests/issue-224.rkt")))
+      (timings . (("fixes/bench-com.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

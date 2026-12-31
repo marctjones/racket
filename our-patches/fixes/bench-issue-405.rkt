@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures what the patch for issue 405 changed: making a class with an interface that its superclass has. For before-after.rkt.
+(require racket/class)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define g<%> (interface () [hello #:public (lambda () 1)])) (define plain<%> (interface () hello))
+(define base% (class* object% (g<%>) (super-new)))
+(define own% (class object% (super-new) (define/public (hello) 1)))
+(measure "the superclass has the default" 30000 (class* base% (g<%>) (super-new)))
+(measure "an interface without a default" 30000 (class* own% (plain<%>) (super-new)))
+(measure "override a default" 30000 (class* object% (g<%>) (super-new) (define/override (hello) 2)))

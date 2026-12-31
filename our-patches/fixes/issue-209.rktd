@@ -1,0 +1,5 @@
+#hash((name . "a bad memory access in C code ends Racket on Windows x64")
+      (before . plain)
+      (tests . (("tests/issue-209.rkt")))
+      (timings . (("fixes/bench-issue-209.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

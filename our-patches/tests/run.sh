@@ -6,6 +6,16 @@ RACKET=${RACKET:-$ROOT/racket/bin/racket}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 status=0
 try() { "$@" || status=1; }
+# Whether a test belongs to a fix that this checkout has. fixes/issue-<n>.rktd names the tests of fix n, and
+# all-patches.txt the branches. A test that no such file names always runs.
+have() {
+  files=$(grep -lF "\"tests/$1.rkt\"" "$HERE"/../fixes/issue-*.rktd) || return 0
+  for f in $files; do
+    n=${f##*/issue-}; n=${n%.rktd}
+    if grep -q "^patch/$n-" "$HERE/../all-patches.txt"; then return 0; fi
+  done
+  echo "left out: $1, its fix is not in all-patches.txt"; return 1
+}
 
 mkdir "$T/lib" "$T/on" "$T/off" "$T/damaged" "$T/addon"
 echo 'int our_patches_stub(void) { return 42; }' > "$T/stub.c"
@@ -31,12 +41,16 @@ try env PLTCONFIGDIR="$T/damaged" "$RACKET" "$HERE/no-code-download-damaged.rkt"
 
 try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-specials.rkt"
 try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-pieces.rkt"
-for f in "$HERE"/issue-*.rkt; do try env PLTADDONDIR="$T/addon" "$RACKET" "$f"; done
+for f in "$HERE"/issue-*.rkt; do
+  t=$(basename "$f" .rkt); if have "$t"; then try env PLTADDONDIR="$T/addon" "$RACKET" "$f"; fi
+done
 
 # speed and memory; these have limits on time that are far above what the patched build needs
 for t in regexp-needed-text regexp-lookbehind-replace string-trim hash-long-vector hash-long-string hash-keys \
-         string-caches regexp-caches print-long-data; do
-  try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/$t.rkt"
+         string-caches regexp-caches print-long-data \
+         eq-hash-code-many regexp-long-string hash-empty-out remove-star-long in-hash-speed treelist-build \
+         json-strings string-to-number-digits locale-paths require-leak large-hash-others-run; do
+  if have "$t"; then try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/$t.rkt"; fi
 done
 
 # the Chez Scheme that the build made for this machine

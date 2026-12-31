@@ -1,0 +1,32 @@
+#lang racket/base
+;; Issue 72: writing a JSON string with many characters to escape is fast
+(require racket/include json)
+(define test-name "json-strings")
+(include "check.rktl")
+(define lines (make-string 8000 #\newline))
+(define (best f) (for/fold ([t +inf.0]) ([i 9])
+                   (define s (current-inexact-milliseconds))
+                   (for ([i 20]) (f))
+                   (min t (- (current-inexact-milliseconds) s))))
+(define ratio (/ (best (lambda () (jsexpr->string lines))) (best (lambda () (regexp-match-positions* #rx"\n" lines)))))
+(check (format "writing newlines takes ~a times as long as finding them" (real->decimal-string ratio 2)) (< ratio 0.5))
+;; Same text as the definition with a regexp
+(define (escape m)
+  (define ch (string-ref m 0))
+  (define (u n) (string-append "\\u" (let ([s (number->string n 16)]) (string-append (make-string (- 4 (string-length s)) #\0) s))))
+  (define n (char->integer ch))
+  (case ch
+    [(#\backspace) "\\b"] [(#\newline) "\\n"] [(#\return) "\\r"] [(#\page) "\\f"] [(#\tab) "\\t"] [(#\\) "\\\\"] [(#\") "\\\""]
+    [else (if (< n #x10000) (u n)
+              (let ([n (- n #x10000)]) (string-append (u (+ #xD800 (arithmetic-shift n -10))) (u (+ #xDC00 (bitwise-and n #x3FF))))))]))
+(define (expected s enc)
+  (string-append "\"" (regexp-replace* (if (eq? enc 'all) #rx"[\0-\37\\\"\177-\U10FFFF]" #rx"[\0-\37\\\"\177]") s escape) "\""))
+(define (compare s)
+  (for ([enc '(control all)])
+    (check-equal (format "~a" enc) (jsexpr->string s #:encode enc) (expected s enc)))
+  (check-equal "read again" (string->jsexpr (jsexpr->string s)) s))
+(for ([i (in-range 0 #x3000)] #:when (zero? (modulo i 64)))
+  (compare (build-string 64 (lambda (j) (integer->char (+ i j))))))
+(for-each compare (list "" "plain" "\"" "\\" "a\"b" "\uFFFF\U10000\U10FFFF" (string #\rubout #\nul #\~ #\u80)))
+(check-equal "keys" (jsexpr->string (hasheq '|a"b| 1)) "{\"a\\\"b\":1}")
+(finish)

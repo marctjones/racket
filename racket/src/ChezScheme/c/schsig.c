@@ -641,11 +641,63 @@ static BOOL WINAPI handle_signal(DWORD dwCtrlType) {
   return(FALSE);
 }
 
-#if defined(_M_ARM64) && !defined(PORTABLE_BYTECODE)
+#if defined(_WIN64) && !defined(PORTABLE_BYTECODE)
+/* Windows finds a `__try` by unwinding the stack, but the frames of
+   generated code have no unwind info. Windows takes such a frame for
+   a leaf function's, so the `__try` in "scheme.c" is found when
+   generated code directly below it goes wrong and has nothing on the
+   C stack, but not when a C function that it calls goes wrong, for
+   example. Then, the process would end. A vectored handler is called
+   before any unwinding. */
+# define USE_VECTORED_FAULT_HANDLER
+#endif
+
+#ifdef USE_VECTORED_FAULT_HANDLER
+
+# ifdef _M_AMD64
+/* A vectored handler is also called before a `__try` that is meant to
+   catch the exception, such as the one in `IsBadReadPtr`. Check for
+   such a frame among the C frames that are more recent than any
+   generated code. */
+static IBOOL c_code_may_handle(CONTEXT ctx /* a copy, since unwinding changes it */) {
+  int depth;
+
+  for (depth = 0; depth < 256; depth++) {
+    PRUNTIME_FUNCTION func;
+    ULONG64 image_base;
+
+    if (ctx.Rip == 0)
+      return 0;
+    func = RtlLookupFunctionEntry(ctx.Rip, &image_base, NULL);
+    if (func != NULL) {
+      PVOID handler_data;
+      ULONG64 frame;
+      if (RtlVirtualUnwind(UNW_FLAG_EHANDLER, image_base, ctx.Rip, func, &ctx,
+                           &handler_data, &frame, NULL)
+          != NULL)
+        return 1;
+    } else {
+      PVOID module_base;
+      if (RtlPcToFileHeader((PVOID)ctx.Rip, &module_base) == NULL)
+        return 0; /* generated code */
+      /* a leaf function, which has not changed the stack pointer */
+      ctx.Rip = *(ULONG64 *)ctx.Rsp;
+      ctx.Rsp += 8;
+    }
+  }
+
+  return 0;
+}
+# else
+#  define c_code_may_handle(ctx) 0
+# endif
+
 static LONG WINAPI fault_handler(LPEXCEPTION_POINTERS e) {
   if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
     ptr tc = get_thread_context();
     if (tc == (ptr)0) /* not a Scheme thread */
+      return EXCEPTION_CONTINUE_SEARCH;
+    if (c_code_may_handle(*e->ContextRecord))
       return EXCEPTION_CONTINUE_SEARCH;
     if (THREAD_GC(tc)->during_alloc)
       S_error_abort("nonrecoverable invalid memory reference");
@@ -658,9 +710,7 @@ static LONG WINAPI fault_handler(LPEXCEPTION_POINTERS e) {
 
 static void init_signal_handlers(void) {
   SetConsoleCtrlHandler(handle_signal, TRUE);
-#if defined(_M_ARM64) && !defined(PORTABLE_BYTECODE)
-  /* On Arm64, the absence of unwind info means that the `__try`...`__catch`
-     in "scheme.c" doesn't get a chance to handle exceptions. */
+#ifdef USE_VECTORED_FAULT_HANDLER
   AddVectoredExceptionHandler(TRUE, fault_handler);
 #endif
 }

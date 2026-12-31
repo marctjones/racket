@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures what the patch for issue 383 changed: opt/c with predicate/c. For before-after.rkt.
+(require racket/contract)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define c (opt/c (-> integer? (-> any/c boolean?))))
+(define f (contract c (lambda (x) even?) 'pos 'neg))
+(define g (contract predicate/c (lambda (x) #t) 'pos 'neg))
+(measure "make the contract" 300000 (opt/c (-> integer? (-> any/c boolean?))))
+(measure "get a predicate, opt/c" 300000 (f 1))
+(measure "call a predicate, predicate/c" 3000000 (g 1))

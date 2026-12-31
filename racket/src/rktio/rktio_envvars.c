@@ -422,7 +422,10 @@ void *rktio_envvars_to_block(rktio_t *rktio, rktio_envvars_t *envvars)
     }
   }
 
-  r = (wchar_t *)malloc((len + 1) * sizeof(wchar_t));
+  /* The block ends with an empty string after the last variable's
+     terminator. When there are no variables, Windows still expects
+     two terminators. */
+  r = (wchar_t *)malloc((len + 2) * sizeof(wchar_t));
 
   len = 0;
 
@@ -442,6 +445,7 @@ void *rktio_envvars_to_block(rktio_t *rktio, rktio_envvars_t *envvars)
     }
   }
   r[len] = 0;
+  r[len+1] = 0;
 
   return r;
 #endif

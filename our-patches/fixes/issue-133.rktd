@@ -1,0 +1,5 @@
+#hash((name . "date-dst? is always #f on Windows")
+      (before . plain)
+      (tests . (("tests/issue-133.rkt")))
+      (timings . (("fixes/bench-windows-calls.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

@@ -1,0 +1,21 @@
+#lang racket/base
+;; Issue 224: a date with a fraction of a second couldn't be passed to COM.
+;; A Scripting.Dictionary takes its arguments in boxes.
+(require ffi/com racket/date "check.rkt")
+(define d (com-create-instance "Scripting.Dictionary"))
+(define n 0)
+(define (through v)
+  (set! n (add1 n))
+  (raised (lambda ()
+            (com-invoke d "Add" (box n) (box v))
+            (define r (com-get-property d (list "Item" (box n))))
+            (list (date-year r) (date-month r) (date-day r) (date-hour r) (date-minute r) (date-second r)))))
+(define (make ns) (date* 56 34 12 31 12 2026 4 364 #f 0 ns "UTC"))
+(check-equal "a date without a fraction" (through (date 56 34 12 31 12 2026 4 364 #f 0)) '((2026 12 31 12 34 56)))
+(for ([ns '(0 1000 66000 1000000 400000000 999999999)])
+  (define r (through (make ns)))
+  (check (format "~a ns: ~a" ns (short r))
+         (member r '(((2026 12 31 12 34 56)) ((2026 12 31 12 34 57))))))
+(check "the current date" (list? (through (current-date))))
+(com-release d)
+(finish)

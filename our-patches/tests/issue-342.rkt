@@ -1,0 +1,17 @@
+#lang racket/base
+;; Issue 342: objects with an object/c contract were equal? to the original but hashed differently.
+(require racket/class racket/contract racket/set "check.rkt")
+(define c% (class object% (inspect #f) (init-field x) (super-new) (define/public (m) x)))
+(define (wrap o) (contract (object/c [m (->m integer?)]) o 'pos 'neg))
+(define o (new c% [x 1])) (define ow (wrap o)) (define ow2 (wrap (new c% [x 1]))) (define oww (contract (object/c [m (->m any/c)]) ow 'p 'n))
+(for ([a (list o ow ow2 oww)] [i 4] #:when #t [b (list o ow ow2 oww)] [j 4])
+  (check (format "~a and ~a: equal? and the same hash codes" i j)
+         (and (equal? a b) (= (equal-hash-code a) (equal-hash-code b)) (= (equal-secondary-hash-code a) (equal-secondary-hash-code b)))))
+(check-equal "hash-ref" (hash-ref (hash o 'found) ow 'not-found) 'found)
+(check-equal "set-member?" (set-member? (set ow) ow2) #t)
+(define other (new c% [x 2]))
+(check "another object" (and (not (equal? o other)) (not (= (equal-hash-code o) (equal-hash-code (wrap other))))))
+(define opaque% (class object% (super-new) (define/public (m) 1)))
+(define p (new opaque%)) (define pw (wrap p))
+(check "not inspectable: equal? and the hash code agree" (or (not (equal? p pw)) (= (equal-hash-code p) (equal-hash-code pw))))
+(finish)

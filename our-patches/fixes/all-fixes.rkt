@@ -4,7 +4,7 @@
 ;; and Windows; needs a C compiler. Any Racket can run it.
 ;;
 ;;   racket all-fixes.rkt --plain <checkout> --main <checkout> --all <checkout> -o <results.rktd>
-;;                        [--system <name>] [--rounds <n>] [<fix> ...]
+;;                        [--system <name>] [--rounds <n>] [--part <k>/<n>] [<fix> ...]
 ;;
 ;; The checkouts are Racket 9.4, `main` and `all-patches`, each built with `make base`.
 ;;
@@ -33,6 +33,8 @@
 (define out-file #f)
 (define rounds 11)
 (define system-name (format "~a ~a" (system-type 'os*) (system-type 'arch)))
+(define part 1)
+(define parts 1)
 (define names
   (command-line
    #:once-each
@@ -42,6 +44,10 @@
    [("-o") file "where the results go" (set! out-file (path->complete-path file))]
    [("--system") name "what to call this system" (set! system-name name)]
    [("--rounds") n "how often each timing runs (default 11)" (set! rounds (string->number n))]
+   [("--part") k/n "run only every n-th fix, from the k-th on, to share the work between machines"
+               (let ([l (map string->number (string-split k/n "/"))])
+                 (set! part (first l))
+                 (set! parts (second l)))]
    #:args fix fix))
 (define windows? (eq? 'windows (system-type)))
 (define scratch-root (make-temporary-file "all-fixes~a" 'directory))
@@ -204,9 +210,15 @@
 
 (define (file-name f) (let-values ([(dir name dir?) (split-path f)]) name))
 (define fixes
-  (for/list ([f (in-list (directory-list here #:build? #t))]
-             #:when (regexp-match? #rx"(issue-[0-9]+|whole)[.]rktd$" (path->string f))
-             #:when (or (null? names) (ormap (lambda (n) (regexp-match? (string-append "(^|-)" (regexp-quote n) "[.]") (path->string (file-name f)))) names)))
+  (for/list ([f (in-list
+                 (for/list ([f (in-list (directory-list here #:build? #t))]
+                            #:when (regexp-match? #rx"(issue-[0-9]+|whole)[.]rktd$" (path->string f))
+                            #:when (or (null? names)
+                                       (for/or ([n (in-list names)])
+                                         (regexp-match? (string-append "(^|-)" (regexp-quote n) "[.]") (path->string (file-name f))))))
+                   f))]
+             [i (in-naturals)]
+             #:when (= (modulo i parts) (sub1 part)))
     f))
 (define result
   (dynamic-wind void

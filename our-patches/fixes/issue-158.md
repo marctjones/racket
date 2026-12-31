@@ -69,8 +69,13 @@ What stays as it was:
   stripping works, but loading then asks for that many values and stops with "incompatible fasl graph external vector length".
 - The writer still declares all outside values for every entry it writes, also those that use none. The loader accepts that.
 
+## Other systems
+
+On 2026-12-31 the test and timing above also ran on GitHub's machines, on `main` and on `all-patches`: Linux x86_64 and arm64, macOS 15 (arm64) and Windows Server 2022.
+On all four the test fails before and passes after, and none of the 4 timings changed by more than the noise. pbchunk was tested on all but Windows.
+
 ## Not tested
 
-- The comparison of before and after ran on Linux x86_64 only, and of Chez Scheme's suite only `misc.ms` was run on both builds. The tests with the fix also run on Linux arm64 and macOS, in the workflow "Compare systems".
-- Windows: neither test script runs there.
+- pbchunk on Windows: its test needs a Unix shell and C compiler.
 - The time that pbchunk takes.
+- Of Chez Scheme's own suite, only `misc.ms` was run on both builds, on Linux x86_64.
