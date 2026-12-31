@@ -4,15 +4,18 @@ The branch `main` starts at Racket 9.4 (`v9.4`). It holds patches that we keep f
 
 ## Patches
 
-They come from work on Racket for iOS and Android.
+The first three come from work on Racket for iOS and Android.
 
 | Files | What it does | How to turn it on |
 |---|---|---|
 | `racket/src/ChezScheme/s/{strip,pbchunk}.ss` | `strip-fasl-file` and pbchunk handle compiled code that refers to external values, and record types left out of it (that part is a fix, and always on). pbchunk can convert a range of the code only, to find a fault by halves. | `PBCHUNK_EXTERNALS=<n>`, `PBCHUNK_FROM`, `PBCHUNK_TO` |
 | `racket/collects/ffi/unsafe/private/ffi-lib.rkt` | `ffi-lib` loads another file in a library's place, and looks for a missing absolute path by its base name. The lookup by base name in Racket's library folders is always on. | `PLT_FFI_LIB_REDIRECT="name=path;folder"` |
 | `racket/collects/net/no-code-download.rkt` and its users | The package manager, git checkouts and PLaneT refuse to download code. | `code-download-disabled` as `#t` in `config.rktd` |
+| `racket/src/rktio`, `racket/src/io/unsafe`, `ffi/unsafe/port` | Windows pipes that are read and written at once, and waiting for a handle that isn't a socket (issues 6 and 12). | Always on; `'overlapped` for `unsafe-file-descriptor->port` |
+| `pkgs/unix-socket*` | A copy of the library `racket/unix-socket`, with support for Windows (issue 78). | Install the package from `pkgs` |
+| `pkgs/named-pipe*` | `racket/named-pipe`: Windows named pipes, as client and server (issue 60). | Install the package from `pkgs` |
 
-`our-patches/tests/run.sh` tests them after a build.
+`our-patches/tests/run.sh` tests the first three after a build. The workflow `our-windows.yml` builds Racket CS on Windows and tests the others there.
 
 ## Rules
 
@@ -31,22 +34,20 @@ Seen in 9.4 (Windows) and 9.3 (Linux). Two are corrected, each with a test in `p
 
 1. `unsafe-socket->port` crashed or hung, since it handed the system's number on as rktio's own structure (issue 3). The test was run on Linux, not on Windows.
 2. `unsafe-poll-ctx-fd-wakeup` took a socket for a file on Windows and polled without sleeping (issue 4). Not run on Windows, the only system where it matters.
-   `unsafe-fd->evt` with `#f` for `socket?` is still wrong there: it hands a file's handle to the same function.
+   `unsafe-fd->evt` with `#f` for `socket?` is corrected too: it waits for a pipe or another handle.
 
 Left:
 
-3. `unsafe-socket->semaphore` gave no answer within 15 seconds on Windows (issue 5). Not looked into.
+3. `unsafe-socket->semaphore` returns `#f` on Windows, which its documentation allows (issue 5). The trial script prints `#f` as no answer.
+4. With more than about 60 sockets or handles to wait for, Racket polls on Windows (issue 62).
 
 After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.scm` has to be made again; Racket's build notes say how.
 
 ## Then
 
-4. Unix domain sockets on Windows (10 version 1803 and later) for the library `racket/unix-socket`. It lives in a repository of its own, not in this one.
-   `windows-sockets-trial/winsock.rkt` is a layer that worked on Windows Server 2025 without any change to Racket, and `windows-results.txt` is what
-   the trial printed. With 1 and 2 corrected most of it should no longer be needed.
-5. Named pipes on Windows, as server and client. Racket's ports use blocking reads and writes in a system thread, and a pipe that is
-   used both ways needs overlapped ones. One attempt with `open-input-output-file` on a pipe hung, and the cause was not found.
-6. To find out: a call to the socket of a program that had just been killed was accepted once on Windows (`stale.rkt`, corrected and not run since).
+`windows-sockets-trial` is the trial that came before `pkgs/unix-socket*` and `pkgs/named-pipe*`. It is kept for its measurements in `windows-results.txt`.
+
+To find out: a call to the socket of a program that had just been killed was accepted once on Windows (`stale.rkt`, corrected and not run since).
 
 ## Other faults, seen in 9.4
 
