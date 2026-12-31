@@ -21186,27 +21186,57 @@
 (define detect-graph
   (lambda (v_0 mode_0 config_0)
     (let ((print-graph?_0 (1/print-graph)))
-      (if (quick-no-graph? v_0 100 mode_0 print-graph?_0 config_0)
+      (if (quick-no-graph? v_0 2000000 1000 mode_0 print-graph?_0 config_0)
         #f
         (let ((ht_0 (make-hasheq)))
           (build-graph v_0 ht_0 print-graph?_0 mode_0 config_0))))))
+(define MAX-QUICK-STEPS 2000000)
+(define MAX-QUICK-DEPTH 1000)
 (define quick-no-graph?
-  (lambda (v_0 fuel_0 mode_0 print-graph?_0 config_0)
+  (lambda (v_0 fuel_0 depth_0 mode_0 print-graph?_0 config_0)
     (letrec*
      ((quick-no-graph?_0
        (|#%name|
         quick-no-graph?
-        (lambda (v_1 fuel_1)
+        (lambda (v_1 fuel_1 depth_1)
           (if (let ((or-part_0 (not fuel_1)))
-                (if or-part_0 or-part_0 (zero? fuel_1)))
+                (if or-part_0
+                  or-part_0
+                  (let ((or-part_1 (zero? fuel_1)))
+                    (if or-part_1 or-part_1 (zero? depth_1)))))
             #f
             (if (pair? v_1)
               (if (not print-graph?_0)
-                (let ((app_0 (cdr v_1)))
-                  (quick-no-graph?_0
-                   app_0
-                   (let ((app_1 (car v_1)))
-                     (quick-no-graph?_0 app_1 (sub1 fuel_1)))))
+                (if (list? v_1)
+                  (letrec*
+                   ((loop_0
+                     (|#%name|
+                      loop
+                      (lambda (v_2 fuel_2)
+                        (if (let ((or-part_0 (not fuel_2)))
+                              (if or-part_0 or-part_0 (zero? fuel_2)))
+                          #f
+                          (if (null? v_2)
+                            fuel_2
+                            (let ((app_0 (cdr v_2)))
+                              (loop_0
+                               app_0
+                               (let ((app_1 (car v_2)))
+                                 (let ((app_2 (sub1 fuel_2)))
+                                   (quick-no-graph?_0
+                                    app_1
+                                    app_2
+                                    (sub1 depth_1))))))))))))
+                   (loop_0 v_1 fuel_1))
+                  (let ((app_0 (cdr v_1)))
+                    (let ((app_1
+                           (let ((app_1 (car v_1)))
+                             (let ((app_2 (sub1 fuel_1)))
+                               (quick-no-graph?_0
+                                app_1
+                                app_2
+                                (sub1 depth_1))))))
+                      (quick-no-graph?_0 app_0 app_1 (sub1 depth_1)))))
                 #f)
               (if (vector? v_1)
                 (if (not print-graph?_0)
@@ -21229,7 +21259,10 @@
                                   (if (not fuel_3)
                                     fuel_3
                                     (let ((fuel_4
-                                           (quick-no-graph?_0 e_0 fuel_3)))
+                                           (quick-no-graph?_0
+                                            e_0
+                                            fuel_3
+                                            (sub1 depth_1))))
                                       (next-k-proc_0 fuel_4)))))
                               fuel_3)))))
                        (for-loop_0 fuel_2 0))))
@@ -21237,7 +21270,8 @@
                 (if (if (box? v_1) (config-get config_0 1/print-box) #f)
                   (if (not print-graph?_0)
                     (let ((app_0 (unbox v_1)))
-                      (quick-no-graph?_0 app_0 (sub1 fuel_1)))
+                      (let ((app_1 (sub1 fuel_1)))
+                        (quick-no-graph?_0 app_0 app_1 (sub1 depth_1))))
                     #f)
                   (if (if (hash? v_1)
                         (if (not (hash-weak? v_1))
@@ -21265,11 +21299,15 @@
                                       (let ((fuel_4
                                              (let ((val_0
                                                     (hash-ref v_1 k_0 #f)))
-                                               (quick-no-graph?_0
-                                                val_0
-                                                (quick-no-graph?_0
-                                                 k_0
-                                                 fuel_3)))))
+                                               (let ((app_0
+                                                      (quick-no-graph?_0
+                                                       k_0
+                                                       fuel_3
+                                                       (sub1 depth_1))))
+                                                 (quick-no-graph?_0
+                                                  val_0
+                                                  app_0
+                                                  (sub1 depth_1))))))
                                         (next-k-proc_0 fuel_4)))))
                                 fuel_3)))))
                          (for-loop_0 fuel_2 (hash-iterate-first v_1))))
@@ -21286,9 +21324,12 @@
                                 (if (= i_0 (stencil-vector-length v_1))
                                   fuel_2
                                   (let ((app_0
-                                         (quick-no-graph?_0
-                                          (stencil-vector-ref v_1 i_0)
-                                          fuel_2)))
+                                         (let ((app_0
+                                                (stencil-vector-ref v_1 i_0)))
+                                           (quick-no-graph?_0
+                                            app_0
+                                            fuel_2
+                                            (sub1 depth_1)))))
                                     (loop_0 app_0 (add1 i_0)))))))))
                          (loop_0 (sub1 fuel_1) 0))
                         #f)
@@ -21296,10 +21337,17 @@
                         (if (not print-graph?_0)
                           (if (not (eq? mode_0 0))
                             (let ((app_0 (unsafe-mcdr v_1)))
-                              (quick-no-graph?_0
-                               app_0
-                               (let ((app_1 (unsafe-mcar v_1)))
-                                 (quick-no-graph?_0 app_1 (sub1 fuel_1)))))
+                              (let ((app_1
+                                     (let ((app_1 (unsafe-mcar v_1)))
+                                       (let ((app_2 (sub1 fuel_1)))
+                                         (quick-no-graph?_0
+                                          app_1
+                                          app_2
+                                          (sub1 depth_1))))))
+                                (quick-no-graph?_0
+                                 app_0
+                                 app_1
+                                 (sub1 depth_1))))
                             #f)
                           #f)
                         (if (if (1/custom-write? v_1)
@@ -21312,11 +21360,15 @@
                             (if (not print-graph?_0)
                               (if (prefab-struct-key v_1)
                                 (let ((app_0 (struct->vector v_1)))
-                                  (quick-no-graph?_0 app_0 (sub1 fuel_1)))
+                                  (let ((app_1 (sub1 fuel_1)))
+                                    (quick-no-graph?_0
+                                     app_0
+                                     app_1
+                                     (sub1 depth_1))))
                                 #f)
                               #f)
                             fuel_1)))))))))))))
-     (quick-no-graph?_0 v_0 fuel_0))))
+     (quick-no-graph?_0 v_0 fuel_0 depth_0))))
 (define finish_2175
   (make-struct-type-install-properties
    '(as-constructor)
