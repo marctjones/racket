@@ -1327,6 +1327,7 @@ plus1 arg list construction: build-plus-one-arity-function/real
      any/c->boolean-contract]
     [(and (andmap chaperone-contract? regular-doms)
           (andmap (λ (x) (chaperone-contract? (kwd-info-ctc x))) kwd-infos)
+          (or (not rest-ctc) (chaperone-contract? rest-ctc))
           (andmap chaperone-contract? (or rngs '())))
      (make--> (length raw-regular-doms)
               regular-doms kwd-infos rest-ctc

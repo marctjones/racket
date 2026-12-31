@@ -755,6 +755,27 @@
    '->*-opt-optional5
    '((contract (->* () integer? #:post #t) (lambda x 1) 'pos 'neg)))
 
+  (contract-eval '(require (only-in racket/contract/parametric new-∀/c)))
+  (test/spec-passed/result
+   '->*-impersonator-rest1
+   '(unbox ((contract (let ([a (new-∀/c 'a)]) (->* (integer?) #:rest (listof a) a))
+                      (λ (n . r) (car r)) 'pos 'neg)
+            1 (box 2) (box 3)))
+   2)
+  (test/spec-passed/result
+   '->*-impersonator-rest2
+   '((contract (let ([a (new-∀/c 'a)]) (->* (integer?) #:rest (listof a) any))
+               (λ (n . r) (map box? r)) 'pos 'neg)
+     1 (box 2) (box 3))
+   '(#f #f))
+  (test/spec-passed/result
+   '->*-impersonator-rest3
+   '(let ([a (new-∀/c 'a)])
+      (list (impersonator-contract? (->* (integer?) #:rest (listof a) any))
+            (impersonator-contract? (-> integer? a ... any))
+            (chaperone-contract? (->* (integer?) #:rest (listof integer?) any))))
+   '(#t #t #t))
+
   (test/pos-blame
    '->*-opt-vs-mand1
    '(contract (->* (integer?) (symbol? boolean?) number?)
