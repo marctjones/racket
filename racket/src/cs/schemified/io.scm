@@ -40933,11 +40933,12 @@
         poll-ctx_0
         (lambda (ps_0)
           (let ((rfd_0
-                 (|#%app|
-                  rktio_system_fd
-                  (unsafe-place-local-ref cell.1)
-                  fd_0
-                  (if (eq? mode_0 'read) 1 2))))
+                 (let ((app_0 (unsafe-place-local-ref cell.1)))
+                   (|#%app|
+                    rktio_system_fd
+                    app_0
+                    fd_0
+                    (bitwise-ior 128 (if (eq? mode_0 'read) 1 2))))))
             (begin
               (|#%app|
                rktio_poll_add
