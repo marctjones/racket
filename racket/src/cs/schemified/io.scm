@@ -31151,7 +31151,7 @@
                                            (begin
                                              (if (vector? r_0)
                                                (begin
-                                                 (unsafe-end-uninterruptible)
+                                                 (end-rktio)
                                                  (report-error_0 r_0))
                                                (void))
                                              (|#%app|
