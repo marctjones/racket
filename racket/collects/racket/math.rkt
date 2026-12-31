@@ -68,7 +68,7 @@
     ;; we assume that neither xi nor eta can be exact 0
     (let* ((xi  (real-part xi+ieta))
            (eta (imag-part xi+ieta)))
-      (if (< (/ (flasinh 1.7976931348623157e308) 4.0) (abs xi))
+      (if (< 177.0 (abs xi)) ;; asinh of the largest flonum, divided by 4
           (make-rectangular (flcopysign 1.0 (exact->inexact xi))     ;; xi cannot be exact 0
                              (flcopysign 0.0 (exact->inexact eta)))   ;; eta cannot be exact 0
           (let* ((t (tan eta))                                    ;; sin(eta)/cos(eta) can't be exact 0, so can't be exact

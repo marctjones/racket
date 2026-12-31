@@ -329,6 +329,9 @@
 (test 0 tanh 0)
 (test #t double=? tanh+1 (tanh 1))
 (test 1.0 tanh 20)
+(test #t < (magnitude (- (tanh 400.0+1.0i) 1.0)) 1e-12)
+(test #t < (magnitude (- (tanh -800.0+2.0i) -1.0)) 1e-12)
+(test #t < (magnitude (- (tanh 170.0+1.0i) 1.0)) 1e-12)
 (test #t flonum? (tanh (inexact->exact 1/100000000000)))
 
 #reader "maybe-single.rkt"
