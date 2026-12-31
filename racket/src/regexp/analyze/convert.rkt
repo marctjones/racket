@@ -41,14 +41,10 @@
     (struct-copy rx:maybe rx
                  [rx (convert (rx:maybe-rx rx))])]
    [(rx:conditional? rx)
-    (define new-rx1 (convert (rx:conditional-rx1 rx)))
-    (define new-rx2 (convert (rx:conditional-rx2 rx)))
     (struct-copy rx:conditional rx
                  [tst (convert (rx:conditional-tst rx))]
-                 [rx1 new-rx1]
-                 [rx2 new-rx2]
-                 [needs-backtrack? (or (needs-backtrack? new-rx1)
-                                       (needs-backtrack? new-rx2))])]
+                 [rx1 (convert (rx:conditional-rx1 rx))]
+                 [rx2 (convert (rx:conditional-rx2 rx))])]
    [(rx:lookahead? rx)
     (struct-copy rx:lookahead rx
                  [rx (convert (rx:lookahead-rx rx))])]
@@ -59,7 +55,7 @@
     (define new-rx (convert (rx:cut-rx rx)))
     (struct-copy rx:cut rx
                  [rx new-rx]
-                 [needs-backtrack? (needs-backtrack? rx)])]
+                 [needs-backtrack? (needs-backtrack? new-rx)])]
    [else rx]))
 
 (define (range->alts args)

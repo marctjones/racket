@@ -2235,6 +2235,14 @@
 (test #t regexp-match? "(?<=b(?(?=a)|c))a$" "ba")
 (test #t regexp-match? "(?<=b(?(?=a)|c))a$" "bca")
 
+;; Repeated groups that match different lengths, or set groups that must be undone
+(test '((0 . 3)) regexp-match-positions #px"^(?:(?(?=a)ab|c))*" "cab")
+(test '((0 . 2) (1 . 2)) regexp-match-positions #px"^(?:(?(?=a)ab|c))*([^c])" "cab")
+(test '((0 . 3) (0 . 1)) regexp-match-positions #px"^(?:(?=(.))a)*ab" "aab")
+(let* ([s (bytes-append (make-bytes 40 (char->integer #\c)) #"ab")]
+       [m (regexp-match-positions #px#"^(?:(?(?=a)ab|c))*([^abc])" s)])
+  (test #f values m))
+
 (test #f regexp-match? #px"^\\p{C}$" "\U1F600")
 (test #t regexp-match? #px"^\\p{C}$" "\uE000")
 (test #t regexp-match? #px"^\\p{Co}$" "\uE000")
