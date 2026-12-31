@@ -109,7 +109,7 @@
        [(= v amt) v]
        [else
         (let loop ([got v])
-          (define v (peek-some-bytes! who in bstr got amt (+ got skip) #:copy-bstr? #f #:special-ok? #f))
+          (define v (peek-some-bytes! who in bstr (+ start got) end (+ got skip) #:copy-bstr? #f #:special-ok? #f))
           (cond
            [(eof-object? v)
             got]
