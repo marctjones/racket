@@ -2125,6 +2125,10 @@
               [override-ht (or override-ht (for/hasheq ([name (in-list new-override-names)])
                                              (values name #t)))])
           (cond
+            [(and (hash-ref override-ht var #f)
+                  (hash-ref (class-method-ht super) var #f))
+             ;; overrides the superclass's method, so the default isn't used
+             (values names override-names methods overrides public-ht override-ht defaults)]
             [(hash-ref override-ht var #f)
              => (lambda (impl)
                   (cond
@@ -2145,13 +2149,14 @@
              (obj-error 'class* "method has conflicting default implementations in among superinterfaces"
                         "method name" (as-write var)
                         #:intf-name (interface-name intf))]
-            [(and super
-                  (hash-ref (class-method-ht super) var #f))
+            [(hash-ref (class-method-ht super) var #f)
              (cond
-               [(implementation? super intf)
-                (values names override-names methods overrides public-ht override-ht (hash-set defaults var intf))]
+               [(for/or ([super-intf (in-hash-keys (interface-all-implemented (class-self-interface super)))])
+                  (eq? def (hash-ref (interface-defaults super-intf) var #f)))
+                ;; the superclass got this same default, and may have overridden it
+                (values names override-names methods overrides public-ht override-ht defaults)]
                [else
-                (obj-error 'class* "method implmentation in both superclass and superinterface"
+                (obj-error 'class* "method implementation in both superclass and superinterface"
                            "method name" (as-write var)
                            #:intf-name (interface-name intf))])]
             [else

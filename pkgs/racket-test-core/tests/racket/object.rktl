@@ -2513,7 +2513,19 @@
                    (super-new)
                    (define/override (m1 arg) (+ arg 1)))
                  exn:fail?
-                 #rx"method implmentation in both superclass and superinterface"))
+                 #rx"method implementation in both superclass and superinterface"))
+
+  (let ()
+    (define more<%> (interface (i<%>) more))
+    (define changed% (class cn% (super-new) (define/override (m2 arg) 'changed)))
+    (define-syntax-rule (try-m2 super% body ...)
+      (send (new (class* super% (more<%>) (super-new) (define/public (more) 1) body ...)) m2 10))
+    (test (list 11 10) (lambda () (try-m2 cn%)))
+    (test 'changed (lambda () (try-m2 changed%)))
+    (test '(sub changed) (lambda () (try-m2 changed% (define/override (m2 arg) (list 'sub (super m2 arg))))))
+    (define own%
+      (class object% (super-new) (define/public (m1 arg) arg) (define/public (m2 arg) 'own)))
+    (test '(sub own) (lambda () (try-m2 own% (define/override (m2 arg) (list 'sub (super m2 arg)))))))
 
   (define i2<%>
     (interface (i<%>)
