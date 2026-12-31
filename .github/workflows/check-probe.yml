@@ -1,0 +1,32 @@
+# Ours, not Racket's. Runs the independent checker's probes (issue 431) with the official Racket 9.4
+# on real Windows. It runs only when this branch is pushed.
+name: Independent check probes
+on:
+  push:
+    branches: [claude/project-thread-mjw6la]
+permissions:
+  contents: read
+env:
+  BASE: https://download.racket-lang.org/releases/9.4/installers
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: our-patches
+      - name: Install Racket
+        shell: pwsh
+        run: |
+          curl.exe -sSfLo r.exe $env:BASE/racket-9.4-x86_64-win32-cs.exe
+          Start-Process -Wait .\r.exe -ArgumentList '/S','/D=C:\Racket'
+          'C:\Racket' >> $env:GITHUB_PATH
+      - name: Run the probes
+        shell: bash
+        run: for f in our-patches/check/*.rkt; do echo "== $f"; racket "$f" || echo "exit code $?"; done
