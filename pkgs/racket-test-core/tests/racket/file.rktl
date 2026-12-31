@@ -3115,6 +3115,24 @@
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; On Windows, check that the first entry in the root of a drive is not
+;; missing. Unlike other directories, a root has no "." as its first entry.
+(when (eq? 'windows (system-type))
+  (define root (let-values ([(base name dir?) (split-path (find-system-path 'sys-dir))])
+                 (let loop ([p base])
+                   (define-values (base name dir?) (split-path p))
+                   (if (path? base) (loop base) p))))
+  (define-values (sp o i e)
+    (subprocess #f #f #f (find-executable-path "cmd.exe") "/c" "dir" "/a" "/b" (path->string root)))
+  (close-output-port i)
+  (define names (let loop ()
+                  (define l (read-line o 'any))
+                  (if (eof-object? l) null (cons (string->path l) (loop)))))
+  (close-input-port o)
+  (close-input-port e)
+  (for ([i 20])
+    (test (sort names path<?) sort (directory-list root) path<?)))
+
 (delete-directory/files work-dir)
 
 (report-errs)
