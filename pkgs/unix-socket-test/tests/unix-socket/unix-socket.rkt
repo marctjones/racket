@@ -222,7 +222,8 @@
                  (channel-put chan 'no-exn))))
      (check-equal? (channel-get chan) 'ready)
      (custodian-shutdown-all c2)
-     (check-equal? (channel-get chan) 'exn))))
+     (check-equal? (channel-get chan) 'exn)
+     (delete-socket-file tmp))))
 
 (test-case* "accept-evt in shutdown custodian"
   (call-in-custodian
@@ -234,7 +235,8 @@
      (custodian-shutdown-all c2)
      (thread (lambda () (unix-socket-connect tmp)))
      (check-exn #rx"the custodian has been shut down"
-                (lambda () (sync ae))))))
+                (lambda () (sync ae)))
+     (delete-socket-file tmp))))
 
 ;; ============================================================
 ;; Load, and what the peer notices
