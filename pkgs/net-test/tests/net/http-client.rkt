@@ -602,4 +602,7 @@
              (lambda () (get-body (chunked #"5\r\nhello\r\n-3\r\nabc\r\n0\r\n\r\n"))))
   (check-early (get-body #"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc"))
   (check-equal? (get-body #"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc") #"abc")
-  (check-equal? (get-body #"HTTP/1.0 200 OK\r\n\r\nabc") #"abc"))
+  (check-equal? (get-body #"HTTP/1.0 200 OK\r\n\r\nabc") #"abc")
+  ;; no body, but the length that another response would have
+  (check-equal? (get-body #"HTTP/1.1 304 Not Modified\r\nContent-Length: 10\r\n\r\n") #"")
+  (check-equal? (get-body #"HTTP/1.1 204 No Content\r\nContent-Length: 10\r\n\r\n") #""))

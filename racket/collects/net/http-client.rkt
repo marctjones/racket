@@ -217,7 +217,7 @@
     (cons top (http-conn-headers! hc))))
 
 (define BUFFER-SIZE 1024)
-(define (copy-bytes in out count)
+(define (copy-bytes in out count #:short-ok? [short-ok? #f])
   (define buffer (make-bytes BUFFER-SIZE))
   (let loop ([count count])
     (when (positive? count)
@@ -230,17 +230,21 @@
         [(not (eof-object? r))
          (write-bytes buffer out 0 r)
          (loop (- count r))]
-        [(= count +inf.0) (void)] ; no length was given, so the end of the input is the end
+        [(or short-ok?
+             (= count +inf.0)) ; no length was given, so the end of the input is the end
+         (void)]
         [else (raise-ended-early)]))))
 
 (define (http-conn-response-port/rest! hc)
   (http-conn-response-port/length! hc +inf.0 #:close? #t))
 
-(define (http-conn-response-port/length! hc n #:close? [close? #f])
+(define (http-conn-response-port/length! hc n
+                                         #:close? [close? #f]
+                                         #:short-ok? [short-ok? #f])
   (make-conn-response-port
    hc close?
    (lambda (in out)
-     (copy-bytes in out n))))
+     (copy-bytes in out n #:short-ok? short-ok?))))
 
 (define (http-conn-response-port/chunked! hc #:close? [close? #f])
   (make-conn-response-port
@@ -470,7 +474,12 @@
               headers)
        =>
        (λ (count)
-         (values (http-conn-response-port/length! hc count #:close? close?)
+         (values (http-conn-response-port/length! hc count
+                                                  #:close? close?
+                                                  ;; a response such as "304 Not Modified" has no
+                                                  ;; body, and may give the length that another
+                                                  ;; response would have
+                                                  #:short-ok? (no-content? status))
                  close?))]
       ;; Perform this check after the previous two in case the server
       ;; side returns an empty-but-chunked body, an explicit content
