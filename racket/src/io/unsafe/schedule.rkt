@@ -33,16 +33,18 @@
                  [else
                   (values #f evt)])]))))
 
-(define (unsafe-poll-ctx-fd-wakeup poll-ctx fd mode)
+(define (unsafe-poll-ctx-fd-wakeup poll-ctx fd mode [socket? #t])
   (when poll-ctx
     (sandman-poll-ctx-add-poll-set-adder! poll-ctx
                                           ;; in atomic and in rktio, must not start nested rktio
                                           (lambda (ps)
                                             (define rfd (rktio_system_fd rktio
                                                                          fd
-                                                                         (case mode
-                                                                           [(read) RKTIO_OPEN_READ]
-                                                                           [else RKTIO_OPEN_WRITE])))
+                                                                         (bitwise-ior
+                                                                          (if socket? RKTIO_OPEN_SOCKET 0)
+                                                                          (case mode
+                                                                            [(read) RKTIO_OPEN_READ]
+                                                                            [else RKTIO_OPEN_WRITE]))))
                                             (rktio_poll_add rktio rfd ps (case mode
                                                                            [(read) RKTIO_POLL_READ]
                                                                            [else RKTIO_POLL_WRITE]))

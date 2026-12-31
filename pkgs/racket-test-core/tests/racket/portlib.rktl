@@ -7,7 +7,8 @@
 
 (require racket/port
          ffi/unsafe
-         ffi/unsafe/port)
+         ffi/unsafe/port
+         ffi/unsafe/schedule)
 
 (define thread-procs (list thread
                            (lambda (thunk) (thread #:pool 'own thunk))))
@@ -1553,6 +1554,56 @@
            (test #f unsafe-port->socket o)
            (close-input-port i)
            (close-output-port o)])))))
+
+;; --------------------------------------------------
+;; Waiting for a system-level socket sleeps, instead of polling it all the time, and ends when there is something to read
+
+(let ()
+  (define l (tcp-listen 0 4 #t "127.0.0.1"))
+  (define-values (la lp ra rp) (tcp-addresses l #t))
+  (define-values (ci co) (tcp-connect "127.0.0.1" lp))
+  (define-values (si so) (tcp-accept l))
+  (define s (unsafe-port->socket ci))
+  ;; Count polls well before the timeout only: in the last millisecond, which is
+  ;; too short for a sleep on Windows, the scheduler polls until time is up.
+  (define polls 0)
+  (define start (current-inexact-monotonic-milliseconds))
+  (struct ready ()
+    #:property prop:evt
+    (unsafe-poller
+     (lambda (self wakeups)
+       (when (< (- (current-inexact-monotonic-milliseconds) start) 400)
+         (set! polls (add1 polls)))
+       (cond
+         [(unsafe-poll-fd s 'read) (values '(ready) #f)]
+         [else
+          (when wakeups (unsafe-poll-ctx-fd-wakeup wakeups s 'read))
+          (values #f self)]))))
+  (test #f sync/timeout 0.5 (ready))
+  (test #t < polls 100)
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" so) (flush-output so)))
+  (test 'ready sync/timeout 10 (ready))
+  (test #"x" read-bytes 1 ci)
+  (for-each close-input-port (list ci si))
+  (for-each close-output-port (list co so))
+  (tcp-close l))
+
+;; --------------------------------------------------
+;; The wakeup for a file descriptor that is not a socket
+
+(when (memq (system-type) '(unix macosx))
+  (define pipe (get-ffi-obj 'pipe #f (_fun (v : (_vector o _int 2)) -> (r : _int) -> (and (zero? r) v))))
+  (define v (pipe))
+  (test #t vector? v)
+  (define o (unsafe-file-descriptor->port (vector-ref v 1) 'pipe '(write)))
+  (define i (unsafe-file-descriptor->port (vector-ref v 0) 'pipe '(read)))
+  (define evt (unsafe-fd->evt (vector-ref v 0) 'read #f))
+  (test #f sync/timeout 0.1 evt)
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" o) (flush-output o)))
+  (test evt sync/timeout 10 evt)
+  (unsafe-fd->evt (vector-ref v 0) 'remove #f)
+  (close-input-port i)
+  (close-output-port o))
 
 ;; --------------------------------------------------
 
