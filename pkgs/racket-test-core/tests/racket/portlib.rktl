@@ -1481,12 +1481,16 @@
   (define-values (ci co) (tcp-connect "127.0.0.1" lp))
   (define-values (si so) (tcp-accept l))
   (define s (unsafe-port->socket ci))
+  ;; Count polls well before the timeout only: in the last millisecond, which is
+  ;; too short for a sleep on Windows, the scheduler polls until time is up.
   (define polls 0)
+  (define start (current-inexact-monotonic-milliseconds))
   (struct ready ()
     #:property prop:evt
     (unsafe-poller
      (lambda (self wakeups)
-       (set! polls (add1 polls))
+       (when (< (- (current-inexact-monotonic-milliseconds) start) 400)
+         (set! polls (add1 polls)))
        (cond
          [(unsafe-poll-fd s 'read) (values '(ready) #f)]
          [else
