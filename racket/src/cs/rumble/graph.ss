@@ -59,12 +59,21 @@
        [(hashtable-ref ht v #f)
         => (lambda (p) p)]
        [(placeholder? v)
-        (let ([next (placeholder-val v)])
-          (when (eq? v next)
+        ;; Follow a chain of placeholders. To detect a cycle, `slow` follows
+        ;; the same chain at half the speed, so `next` catches up with it.
+        (let ph-loop ([next (placeholder-val v)] [slow v] [step? #f])
+          (cond
+           [(eq? next slow)
             (raise-arguments-error who
                                    "illegal placeholder cycle in value"
-                                   "value" orig-v))
-          (loop next))]
+                                   "value" orig-v)]
+           [(placeholder? next)
+            (ph-loop (placeholder-val next)
+                     (if (and step? (placeholder? slow))
+                         (placeholder-val slow)
+                         slow)
+                     (not step?))]
+           [else (loop next)]))]
        [(pair? v)
         (let ([p (cons #f #f)])
           (hashtable-set! ht v p)
