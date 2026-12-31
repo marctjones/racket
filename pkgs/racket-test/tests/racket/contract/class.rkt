@@ -2798,3 +2798,33 @@
                  (define/augment (a) #f))])
       (send (new b%) a)))
   )
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/class 'racket/contract)])
+  (define-syntax-rule (more-is-stronger form)
+    (begin
+      (ctest #t contract-stronger? (class/c form) (class/c))
+      (ctest #f contract-stronger? (class/c) (class/c form))
+      (ctest #t contract-stronger? (class/c form) (class/c form))
+      (ctest #f contract-equivalent? (class/c) (class/c form))
+      (ctest #f contract-equivalent? (class/c form) (class/c))
+      (ctest #t contract-equivalent? (class/c form) (class/c form))))
+  (more-is-stronger [m (->m integer? any)])
+  (more-is-stronger m)
+  (more-is-stronger (field [a integer?]))
+  (more-is-stronger (inherit [m (->m integer? any)]))
+  (more-is-stronger (super [m (->m integer? any)]))
+  (more-is-stronger (inherit-field [a integer?]))
+  (more-is-stronger (augment [m (->m integer? any)]))
+  (ctest #t contract-stronger? (class/c [m (->m (<=/c 5) any)]) (class/c [m (->m (<=/c 3) any)]))
+  (ctest #f contract-stronger? (class/c [m (->m (<=/c 3) any)]) (class/c [m (->m (<=/c 5) any)]))
+  (ctest #t contract-stronger? (class/c (init [a any/c])) (class/c (init [a integer?])))
+  (ctest #f contract-stronger? (class/c (init [a integer?])) (class/c (init [a any/c])))
+  (ctest #t contract-stronger?
+         (class/c (inner [m (->m any/c (<=/c 5))])) (class/c (inner [m (->m any/c (<=/c 3))])))
+  (ctest #f contract-stronger?
+         (class/c (inner [m (->m any/c (<=/c 3))])) (class/c (inner [m (->m any/c (<=/c 5))])))
+  (ctest #t contract-stronger?
+         (class/c (override [m (->m any/c (<=/c 5))])) (class/c (override [m (->m any/c (<=/c 3))])))
+  (ctest #f contract-stronger?
+         (class/c (override [m (->m any/c (<=/c 3))])) (class/c (override [m (->m any/c (<=/c 5))]))))

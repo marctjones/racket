@@ -945,29 +945,27 @@
       ;; methods
       (check-one-stronger class/c-methods class/c-method-contracts this that)
       
-      ;; inits
-      (check-one-stronger class/c-inits class/c-init-contracts this that)
+      ;; inits: the values come from the user of the class
+      (check-one-stronger class/c-inits class/c-init-contracts that this)
       
       ;; check both ways for fields (since mutable)
-      (check-one-equivalent class/c-fields class/c-field-contracts this that)
+      (check-one-equivalent class/c-fields class/c-field-contracts that this)
 
       ;; inherits
       (check-one-stronger internal-class/c-inherits internal-class/c-inherit-contracts
                           this-internal that-internal)
       ;; inherit fields, both ways
-      (check-one-stronger internal-class/c-inherit-fields internal-class/c-inherit-field-contracts
-                          this-internal that-internal)
-      (check-one-stronger internal-class/c-inherit-fields internal-class/c-inherit-field-contracts
-                          that-internal this-internal)
+      (check-one-equivalent internal-class/c-inherit-fields internal-class/c-inherit-field-contracts
+                            that-internal this-internal)
       ;; supers
       (check-one-stronger internal-class/c-supers internal-class/c-super-contracts
                           this-internal that-internal)
-      ;; inners
+      ;; inners: the methods come from a subclass
       (check-one-stronger internal-class/c-inners internal-class/c-inner-contracts
-                          this-internal that-internal)
-      ;; overrides
+                          that-internal this-internal)
+      ;; overrides: the methods come from a subclass
       (check-one-stronger internal-class/c-overrides internal-class/c-override-contracts
-                          this-internal that-internal)
+                          that-internal this-internal)
       ;; augments
       (check-one-stronger internal-class/c-augments internal-class/c-augment-contracts
                           this-internal that-internal)
@@ -991,30 +989,29 @@
     [(class/c? that)
      (define that-internal (class/c-internal that))
      (and
-      (check-one-equivalent class/c-methods class/c-method-contracts this that)
-      (check-one-equivalent class/c-inits class/c-init-contracts this that)
-      (check-one-equivalent class/c-fields class/c-field-contracts this that)
-      (check-one-equivalent internal-class/c-inherits internal-class/c-inherit-contracts
+      (check-all-equivalent class/c-methods class/c-method-contracts this that)
+      (check-all-equivalent class/c-inits class/c-init-contracts this that)
+      (check-all-equivalent class/c-fields class/c-field-contracts this that)
+      (check-all-equivalent internal-class/c-inherits internal-class/c-inherit-contracts
                             this-internal that-internal)
-      (check-one-equivalent internal-class/c-inherit-fields internal-class/c-inherit-field-contracts
+      (check-all-equivalent internal-class/c-inherit-fields internal-class/c-inherit-field-contracts
                             this-internal that-internal)
-      (check-one-equivalent internal-class/c-inherit-fields internal-class/c-inherit-field-contracts
-                            that-internal this-internal)
-      (check-one-equivalent internal-class/c-supers internal-class/c-super-contracts
+      (check-all-equivalent internal-class/c-supers internal-class/c-super-contracts
                             this-internal that-internal)
-      (check-one-equivalent internal-class/c-inners internal-class/c-inner-contracts
+      (check-all-equivalent internal-class/c-inners internal-class/c-inner-contracts
                             this-internal that-internal)
-      (check-one-equivalent internal-class/c-overrides internal-class/c-override-contracts
+      (check-all-equivalent internal-class/c-overrides internal-class/c-override-contracts
                             this-internal that-internal)
-      (check-one-equivalent internal-class/c-augments internal-class/c-augment-contracts
+      (check-all-equivalent internal-class/c-augments internal-class/c-augment-contracts
                             this-internal that-internal)
-      (check-one-equivalent internal-class/c-augrides internal-class/c-augride-contracts
+      (check-all-equivalent internal-class/c-augrides internal-class/c-augride-contracts
                             this-internal that-internal)
       (equal? (class/c-opaque? this) (class/c-opaque? that))
       (equal? (class/c-absent-fields that) (class/c-absent-fields this))
       (equal? (class/c-absents that) (class/c-absents this)))]
     [else #f]))
 
+;; every member that `that` has a contract for needs a stronger one in `this`
 (define (check-one-stronger names-sel ctcs-sel this that)
   ;; this is an O(n^2) loop that could be made asymptotically
   ;; better with sorting, but since there are generally not a
@@ -1068,20 +1065,33 @@
     (try 80 10000)
  |#
   
-  (for/and ([this-name (in-list (names-sel this))]
-            [this-ctc (in-list (ctcs-sel this))])
-    (for/or ([that-name (in-list (names-sel that))]
-             [that-ctc (in-list (ctcs-sel that))])
+  (for/and ([that-name (in-list (names-sel that))]
+            [that-ctc (in-list (ctcs-sel that))])
+    (for/or ([this-name (in-list (names-sel this))]
+             [this-ctc (in-list (ctcs-sel this))])
       (and (equal? this-name that-name)
-           (contract-stronger? this-ctc that-ctc)))))
+           (or (not that-ctc)
+               (contract-stronger? (no-contract->any/c this-ctc) that-ctc))))))
 
+;; a member that has to exist, but has no contract, is recorded with #f
+(define (no-contract->any/c ctc)
+  (or ctc any/c))
+
+;; the same members, with equivalent contracts
+(define (check-all-equivalent names-sel ctcs-sel this that)
+  (and (= (length (names-sel this)) (length (names-sel that)))
+       (check-one-equivalent names-sel ctcs-sel this that)
+       (check-one-equivalent names-sel ctcs-sel that this)))
+
+;; every member that `this` has a contract for has an equivalent one in `that`
 (define (check-one-equivalent names-sel ctcs-sel this that)
   (for/and ([this-name (in-list (names-sel this))]
             [this-ctc (in-list (ctcs-sel this))])
     (for/or ([that-name (in-list (names-sel that))]
              [that-ctc (in-list (ctcs-sel that))])
       (and (equal? this-name that-name)
-           (contract-equivalent? this-ctc that-ctc)))))
+           (contract-equivalent? (no-contract->any/c this-ctc)
+                                 (no-contract->any/c that-ctc))))))
 
 (define-struct class/c 
   (methods method-contracts fields field-contracts inits init-contracts
