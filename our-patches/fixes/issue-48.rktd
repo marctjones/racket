@@ -1,0 +1,5 @@
+#hash((name . "call-with-atomic-output-file leaves a moment without the file")
+      (before . plain)
+      (tests . (("tests/issue-48.rkt")))
+      (timings . (("fixes/bench-windows-calls-2.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

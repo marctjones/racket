@@ -1,0 +1,15 @@
+#lang racket/base
+;; Issue 381: (mlist p ... q) never matched a mutable list.
+(require racket/match "check.rkt")
+(define (mk . l) (if (null? l) '() (mcons (car l) (apply mk (cdr l)))))
+(define-syntax-rule (try v pat body want) (check-equal (format "~s" 'pat) (match v [pat body] [_ 'no-match]) want))
+(try (mk 1 2 3) (mlist a ... b) (list a b) '((1 2) 3))
+(try (mk 1) (mlist a ... b) (list a b) '(() 1))
+(try '() (mlist a ... b) (list a b) 'no-match)
+(try (mk 1 2 3 4) (mlist a b ... c d) (list a b c d) '(1 (2) 3 4))
+(try (mk 1 2 'x 3) (mlist (? number? a) ... 'x b) (list a b) '((1 2) 3))
+(try (mk 1 2 3) (mlist a ..2 b) (list a b) '((1 2) 3))
+(try (mk 1 2) (mlist a ..2 b) (list a b) 'no-match)
+(try (list 1 2 3) (mlist a ... b) (list a b) 'no-match)
+(try (mk 1 2 3) (mlist a b ...) (list a b) '(1 (2 3)))
+(finish)

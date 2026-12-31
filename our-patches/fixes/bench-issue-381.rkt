@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures what the patch for issue 381 changed: match with (mlist p ... q). For before-after.rkt.
+(require racket/match)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define (mk n) (for/fold ([l '()]) ([i n]) (mcons i l)))
+(define l3 (mk 3)) (define l30 (mk 30)) (define r30 (for/list ([i 30]) i))
+(measure "(mlist a b ...)" 1000000 (match l3 [(mlist a b ...) b]))
+(measure "(mlist a ... b), 3 elements" 300000 (match l3 [(mlist a ... b) b] [_ #f]))
+(measure "(mlist a ... b), 30 elements" 100000 (match l30 [(mlist a ... b) b] [_ #f]))
+(measure "(list a ... b), 30 elements" 100000 (match r30 [(list a ... b) b] [_ #f]))

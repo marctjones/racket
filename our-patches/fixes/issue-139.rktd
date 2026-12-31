@@ -1,0 +1,5 @@
+#hash((name . "long links and small leaks on Windows")
+      (before . plain)
+      (tests . (("tests/issue-139.rkt")))
+      (timings . (("fixes/bench-windows-calls.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

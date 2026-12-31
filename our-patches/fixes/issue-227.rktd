@@ -1,0 +1,5 @@
+#hash((name . "another process can take a Windows server's connections")
+      (before . plain)
+      (tests . (("tests/issue-227.rkt")))
+      (timings . (("fixes/bench-issue-227.rkt")))
+      (not-on . #hash((macosx . "Windows only") (unix . "Windows only"))))

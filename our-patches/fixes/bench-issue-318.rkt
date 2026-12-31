@@ -1,0 +1,18 @@
+#lang racket/base
+;; Measures what the patch for issue 318 changed: dynamic-object/c. For before-after.rkt.
+(require racket/class racket/contract)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define o (new (class object% (super-new) (define/public (m x) x) (define/public (n x) x))))
+(define ->i (->m integer? any))
+(define c (dynamic-object/c '(m n) (list ->i ->i) '() '()))
+(define w (contract c o 'p 'n))
+(measure "make a contract" 30000 (dynamic-object/c '(m n) (list ->i ->i) '() '()))
+(measure "apply it" 30000 (contract c o 'pos 'neg))
+(measure "call a method" 300000 (send w n 1))

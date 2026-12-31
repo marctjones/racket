@@ -1,0 +1,16 @@
+#lang racket/base
+;; Measures what the patch for issue 384 changed: opt/c with or/c. For before-after.rkt.
+(require racket/contract)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define (mk) (opt/c (or/c integer? (-> integer? integer?) (vectorof integer?))))
+(define c (mk)) (define f (contract c add1 'pos 'neg))
+(measure "make, two higher-order branches" 100000 (mk))
+(measure "apply to a function" 300000 (contract c add1 'pos 'neg))
+(measure "make, one higher-order branch" 300000 (opt/c (or/c integer? (-> integer? integer?))))

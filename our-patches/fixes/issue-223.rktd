@@ -1,0 +1,5 @@
+#hash((name . "setting a COM property with an index fails")
+      (before . plain)
+      (tests . (("tests/issue-223.rkt")))
+      (timings . (("fixes/bench-com.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

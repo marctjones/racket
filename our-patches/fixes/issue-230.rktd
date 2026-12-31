@@ -1,0 +1,5 @@
+#hash((name . "a subprocess that can't be started looks like one that ended")
+      (before . plain)
+      (tests . (("tests/issue-230.rkt")))
+      (timings . (("fixes/bench-windows-calls-2.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

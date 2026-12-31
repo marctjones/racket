@@ -1,0 +1,18 @@
+#lang racket/base
+;; Measures what the patch for issue 419 changed: syntax-parse with ...+. For before-after.rkt.
+(require syntax/parse (for-syntax racket/base))
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define ns (make-base-namespace))
+(parameterize ([current-namespace ns]) (namespace-require 'syntax/parse))
+(define s #'(1 2 3 4 5 6 7 8 9 10)) (define t #'(#:a 1 #:a 2 #:a 3))
+(measure "match (x:nat ...+), 10 terms" 30000 (syntax-parse s [(x:nat ...+) 1]))
+(measure "match (x:nat ...), 10 terms" 30000 (syntax-parse s [(x:nat ...) 1]))
+(measure "match ((~seq #:a x) ...+), 3 times" 30000 (syntax-parse t [((~seq #:a x) ...+) 1]))
+(measure "compile a pattern with ...+" 50 (parameterize ([current-namespace ns]) (expand '(syntax-parse #'(1) [((~seq #:a x) ...+) 1]))))

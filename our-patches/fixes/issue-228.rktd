@@ -1,0 +1,5 @@
+#hash((name . "a UDP server gets an error when a client has gone")
+      (before . plain)
+      (tests . (("tests/issue-228.rkt")))
+      (timings . (("fixes/bench-windows-calls-2.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

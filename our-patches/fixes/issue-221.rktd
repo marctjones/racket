@@ -1,0 +1,5 @@
+#hash((name . "a busy COM server causes an internal error")
+      (before . plain)
+      (tests . (("tests/issue-221.rkt")))
+      (timings . (("fixes/bench-com.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

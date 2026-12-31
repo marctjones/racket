@@ -1,0 +1,5 @@
+#hash((name . "a vector can't be passed for a COM array of undeclared size")
+      (before . plain)
+      (tests . (("tests/issue-222.rkt")))
+      (timings . (("fixes/bench-com.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

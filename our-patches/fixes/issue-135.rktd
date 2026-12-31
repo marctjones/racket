@@ -1,0 +1,5 @@
+#hash((name . "directory-list on Windows misses the first entry of a root, and loses memory")
+      (before . plain)
+      (tests . (("tests/issue-135.rkt")))
+      (timings . (("fixes/bench-windows-calls.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))
