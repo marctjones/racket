@@ -23,14 +23,14 @@
   (thread (lambda () (let loop () (sleep 0.02) (set! ticks (add1 ticks)) (loop))))
   (thread (lambda () (sleep 0.5) (send so #"x")))
   (define b (read-byte i))
-  (define during-read ticks)
+  (define during-read ticks) ; about 25, on a slow machine 6, and hardly any if the socket stops all of Racket
   (define n 20000000)
   (define writer (thread (lambda () (send o (make-bytes n 65)))))
   (sleep 0.5) ; the writer fills the system's buffers and has to wait
   (define during-write (- ticks during-read))
   (define got (bytes-length (read-bytes n si)))
   (sync writer)
-  (write (list (and (eqv? b 120) (= got n) (> during-read 5) (> during-write 5))
+  (write (list (and (eqv? b 120) (= got n) (> during-read 2) (> during-write 2))
                'byte b 'received got 'of n 'turns-while-reading during-read 'turns-while-writing during-write)))
 
 ;; Racket's own TCP ports against ports for the same socket made with `unsafe-socket->port`

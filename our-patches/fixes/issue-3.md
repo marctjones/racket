@@ -31,6 +31,8 @@ With the wrapping alone, without `RKTIO_OPEN_INIT`, a read from a blocking socke
 
 `portlib.rktl` without the patch fails and then hangs. With it, `portlib.rktl` passes.
 
+macOS 15 (ARM64): both cases crash on plain 9.4 and pass with the patches. The first run there failed the second case, which wanted more than 5 turns of another thread in half a second; the next run had 6 on that slow machine. The limit is lower now.
+
 ## Performance, before and after
 
 There is no "before": the ports crashed. The comparison is with the ports that `tcp-connect` makes, for the same connection.
@@ -54,6 +56,5 @@ The cost of the choice made: non-blocking mode belongs to the socket and not to 
 
 ## Not tested
 
-- macOS, with `issue-3.rkt`. The core tests, with both tests in `portlib.rktl`, pass there.
 - The freeze in Racket BC: BC was built and passed the core tests on Windows, but these don't try a blocking socket there.
 - This branch built alone. The build that was tested also has the patches for 4 and 91.

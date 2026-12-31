@@ -49,13 +49,11 @@ A missing library is reported a little sooner, since there are fewer places to l
 - **Correct only `ffi/unsafe/objc` and `openssl`.** The least change, but other packages load libraries by name in the same way.
 - **Tradeoff:** a program that keeps a library beside it and loads it by its bare name from the current directory no longer finds it. It has to
   write `"./libfoo"`, or better `define-runtime-path`. This changes documented behavior.
-- **What stays:** the system's own search, which comes before the step that was removed, still includes the current directory for a bare name on
-  macOS (`dlopen`) and on Windows (`LoadLibrary`). There, only the change to `ffi/unsafe/objc` closes its case. `openssl/libcrypto` and
-  `openssl/libssl` stay open where Racket's own library folder doesn't have them. This is from the independent check, not from a run there.
+- **What stays:** the system's own search still includes the current directory on macOS and Windows. The patch for 450 closes that.
 
 ## Not tested
 
-macOS, where the change to `ffi/unsafe/objc` matters most, Windows, and Racket BC. Current macOS has no file `/usr/lib/libobjc.dylib`; the system keeps
+macOS, where the change to `ffi/unsafe/objc` matters most, and Racket BC. On Windows it was tried together with 450. Current macOS has no file `/usr/lib/libobjc.dylib`; the system keeps
 it in a cache. If `dlopen` doesn't find it by that name, functions are looked for among the libraries that are loaded already, as before the patch.
 
 An independent check on Linux tried 14 ways of naming a library, and found no code in the repository that loads one by its bare name from the
