@@ -6640,7 +6640,8 @@ static Scheme_Object *subprocess(int c, Scheme_Object *args[])
 
   if (!result) {
     scheme_raise_exn(MZEXN_FAIL,
-                     "subprocess: process creation failed");
+                     "subprocess: process creation failed\n"
+                     "  system error: %R");
   }
 
   /*--------------------------------------*/

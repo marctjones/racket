@@ -808,6 +808,23 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; On Windows, a process that can't be started is an error, instead of
+;; a process that seems to have ended with -1
+
+(when (eq? 'windows (system-type))
+  (define not-a-program (make-temporary-file "rkt~a.exe"))
+  (call-with-output-file not-a-program #:exists 'truncate
+    (lambda (o) (write-bytes #"this is not a program" o)))
+  (err/rt-test (subprocess #f #f #f not-a-program) exn:fail? #rx"system error")
+  (err/rt-test (subprocess #f #f 'stdout not-a-program) exn:fail? #rx"system error")
+  (delete-file not-a-program)
+  (define gone (make-temporary-file "rkt~a" 'directory))
+  (delete-directory gone)
+  (parameterize ([current-directory gone])
+    (err/rt-test (subprocess #f #f #f self "-n") exn:fail? #rx"system error")))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
 (for ([f (list tmpfile tmpfile2)] #:when (file-exists? f)) (delete-file f))
 
 (let ()

@@ -1280,6 +1280,9 @@ static intptr_t do_spawnv(rktio_t *rktio,
     free(wd_w);
     retval = (intptr_t)info.hProcess;
   } else {
+    /* a failed conversion to wide characters has already set the error */
+    if (cmdline_w && wd_w && command_w)
+      get_windows_error();
     if (cmdline_w) free(cmdline_w);
     if (wd_w) free(wd_w);
     retval = -1;
@@ -1468,8 +1471,24 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
       free(argv);
     }
 
-    if (spawn_status != -1)
-      sc = (void *)spawn_status;
+    if (spawn_status == -1) {
+      if (env) free(env);
+      if (!stdin_fd) {
+        RKTIO_CLOSE(to_subprocess[0]);
+        RKTIO_CLOSE(to_subprocess[1]);
+      }
+      if (!stdout_fd) {
+        RKTIO_CLOSE(from_subprocess[0]);
+        RKTIO_CLOSE(from_subprocess[1]);
+      }
+      if (!stderr_fd && !stderr_is_stdout) {
+        RKTIO_CLOSE(err_subprocess[0]);
+        RKTIO_CLOSE(err_subprocess[1]);
+      }
+      return NULL;
+    }
+
+    sc = (void *)spawn_status;
   }
 
 #else
