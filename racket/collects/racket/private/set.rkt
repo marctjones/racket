@@ -26,22 +26,26 @@
 (define (list-set=? s1 s2)
   (unless (list? s2)
     (raise-argument-error 'set=? "list?" s2))
-  (and (for/and ([x (in-list s1)]) (member x s2))
-       (for/and ([x (in-list s2)]) (member x s1))
-       #t))
+  (and (list-all-in? s1 s2)
+       (list-all-in? s2 s1)))
 
 (define (list-subset? s1 s2)
   (unless (list? s2)
     (raise-argument-error 'subset? "list?" s2))
-  (and (for/and ([x (in-list s1)]) (member x s2))
-       #t))
+  (list-all-in? s1 s2))
 
 (define (list-proper-subset? s1 s2)
   (unless (list? s2)
     (raise-argument-error 'proper-subset? "list?" s2))
-  (and (for/and ([x (in-list s1)]) (member x s2))
-       (for/or ([x (in-list s2)]) (not (member x s1)))
-       #t))
+  (and (list-all-in? s1 s2)
+       (not (list-all-in? s2 s1))))
+
+;; Checks whether each value in `s1` is in `s2`
+(define (list-all-in? s1 s2)
+  (define in-s2? (if (long-list? s1)
+                     (list->member? s2)
+                     (lambda (x) (list-member? s2 x))))
+  (for/and ([x (in-list s1)]) (in-s2? x)))
 
 (define (list-map s f) (map f s))
 

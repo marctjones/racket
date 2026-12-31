@@ -830,6 +830,19 @@
   (let ([s (impersonate-hash-set (mutable-set) #f #f #f #f impersonator-prop:p 11)])
     (test 11 get-impersonator-prop:p s)))
 
+;; comparing long lists as sets
+(let ([l (for/list ([i 20000]) i)]
+      [m (for/list ([i 20000]) (- 19999 i))]
+      [start (current-process-milliseconds)])
+  (test #t set=? l m)
+  (test #t subset? l m)
+  (test #f proper-subset? l m)
+  (test #t proper-subset? (cdr l) m)
+  (test #f set=? l (cons 'x m))
+  (test #f subset? (append l '(x)) m)
+  (test #t set=? (append l l) m)
+  (test #t < (- (current-process-milliseconds) start) 2000))
+
 ;; long lists as sets
 (let ([l (for/list ([i 20000]) i)]
       [m (for/list ([i 20000]) (+ i 10000))]
