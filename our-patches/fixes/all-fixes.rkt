@@ -89,16 +89,24 @@
                (unless (and ok? (file-exists? made)) (error 'all-fixes "making the compiler with checks failed:\n~a" (tail output 3000)))
                made)))
 
+(define time-limit 900) ; seconds
 (define (tail s n) (substring s (max 0 (- (string-length s) n))))
 (define (run command #:in [dir (current-directory)] #:variables [variables (hash)])
   (define env (environment-variables-copy (current-environment-variables)))
   (for ([(name value) (in-hash variables)])
     (environment-variables-set! env (string->bytes/utf-8 name) (if (path? value) (path->bytes value) (string->bytes/utf-8 value))))
   (define out (open-output-bytes))
-  (define ok?
-    (parameterize ([current-environment-variables env] [current-directory dir] [current-input-port (open-input-bytes #"")]
+  ;; A fault can be that a program never ends, so each has a time limit
+  (define limited (make-custodian))
+  (define ok? #f)
+  (define runner
+    (parameterize ([current-custodian limited] [current-subprocess-custodian-mode 'kill] [subprocess-group-enabled #t]
+                   [current-environment-variables env] [current-directory dir] [current-input-port (open-input-bytes #"")]
                    [current-output-port out] [current-error-port out])
-      (apply system* command)))
+      (thread (lambda () (set! ok? (apply system* command))))))
+  (unless (sync/timeout time-limit runner)
+    (write-string (format "\nstopped: no end within ~a seconds\n" time-limit) out))
+  (custodian-shutdown-all limited)
   (values ok? (string-replace (bytes->string/utf-8 (get-output-bytes out) #\?) "\r\n" "\n")))
 
 (define (run-file which file+args)
