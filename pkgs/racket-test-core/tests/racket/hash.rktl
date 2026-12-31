@@ -643,6 +643,28 @@
 
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Every element of a long vector counts for `equal?`-based hashing
+
+(let ()
+  (define (codes len wrap)
+    (hash-count (for/hash ([i 500])
+                  (define v (make-vector len 0))
+                  (vector-set! v (sub1 len) i)
+                  (values (equal-hash-code (wrap v)) #t))))
+  (for ([len '(1 64 65 100 1000)])
+    (test 500 codes len values)
+    (test 500 codes len vector->immutable-vector)
+    (test 500 codes len (lambda (v) (chaperone-vector v (lambda (v i e) e) (lambda (v i e) e)))))
+  ;; hashing still ends early for nested and cyclic data
+  (define start (current-process-milliseconds))
+  (define cyclic (make-vector 3 0))
+  (vector-set! cyclic 0 cyclic)
+  (vector-set! cyclic 2 cyclic)
+  (test #t exact-integer? (equal-hash-code cyclic))
+  (test #t exact-integer? (equal-hash-code (for/fold ([d 0]) ([i 40]) (vector d d d))))
+  (test #t < (- (current-process-milliseconds) start) 1000))
+
+;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Use keys that are a multiple of a power of 2 to
 ; get "almost" collisions that force the hash table
 ; to use a deeper tree.
