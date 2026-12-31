@@ -689,29 +689,6 @@
 (check-not-exn (λ () (test-seeding (char-in #\a #\z) 100)))
 
 ;; test seeding current-contract-pseudo-random-generator directly with vector
-(define (test-seed-by-vector ctc vec)
-  (define (vector-set-and-generate)
-    (vector->pseudo-random-generator!
-     (current-contract-pseudo-random-generator)
-     vec)
-    (contract-random-generate ctc))
-
-  (define generated1 (vector-set-and-generate))
-  (define generated2 (vector-set-and-generate))
-  
-  (unless (equal? generated1 generated2)
-    (error 'test-seed-by-vector
-           "contract-random-generate produced different values (~e and ~e) from the same vector state (~e) on contract ~e"
-           generated1
-           generated2
-           vec
-           ctc)))
-
-(check-not-exn (λ () (test-seed-by-vector number? '#(725075057 2853679635 3454706443 2613380953
-                                                               675109520 2167642600))))
-(check-not-exn (λ () (test-seed-by-vector string? '#(1406683016 984745282 2427635517 3466950283
-                                                                3024258523 1696545797))))
-
 ;; struct/dc: the clauses can be in any order, but all fields need one
 (let ()
   (struct p (a b) #:transparent)
@@ -734,3 +711,26 @@
 (let ([f (test-contract-generation (->* (integer? #:x integer?) (#:y string?) string?))])
   (check-pred string? (f 1 #:x 1))
   (check-pred string? (f 1 #:x 1 #:y "")))
+
+(define (test-seed-by-vector ctc vec)
+  (define (vector-set-and-generate)
+    (vector->pseudo-random-generator!
+     (current-contract-pseudo-random-generator)
+     vec)
+    (contract-random-generate ctc))
+
+  (define generated1 (vector-set-and-generate))
+  (define generated2 (vector-set-and-generate))
+  
+  (unless (equal? generated1 generated2)
+    (error 'test-seed-by-vector
+           "contract-random-generate produced different values (~e and ~e) from the same vector state (~e) on contract ~e"
+           generated1
+           generated2
+           vec
+           ctc)))
+
+(check-not-exn (λ () (test-seed-by-vector number? '#(725075057 2853679635 3454706443 2613380953
+                                                               675109520 2167642600))))
+(check-not-exn (λ () (test-seed-by-vector string? '#(1406683016 984745282 2427635517 3466950283
+                                                                3024258523 1696545797))))
