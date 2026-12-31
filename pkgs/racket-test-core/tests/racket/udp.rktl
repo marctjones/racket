@@ -400,6 +400,16 @@
      
      (void))))
 
+;; A datagram that is too big is refused, not cut
+(let ([r (udp-open-socket)] [u (udp-open-socket)] [c (udp-open-socket)])
+  (udp-bind! r "127.0.0.1" 0)
+  (define-values (h port h2 p2) (udp-addresses r #t))
+  (udp-connect! c "127.0.0.1" port)
+  (err/rt-test (udp-send-to u "127.0.0.1" port (make-bytes 70000)) exn:fail:network:errno?)
+  (err/rt-test (udp-send c (make-bytes 70000)) exn:fail:network:errno?)
+  (test #f sync/timeout 0.2 (udp-receive!-evt r (make-bytes 70000)))
+  (udp-close r) (udp-close u) (udp-close c))
+
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (report-errs)
