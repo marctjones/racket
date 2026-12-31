@@ -1058,16 +1058,16 @@
 (define rx:maybe-rx (|#%name| rx:maybe-rx (record-accessor struct:rx:maybe 0)))
 (define rx:maybe-non-greedy?
   (|#%name| rx:maybe-non-greedy? (record-accessor struct:rx:maybe 1)))
-(define finish_2914
+(define finish_2488
   (make-struct-type-install-properties
    '(rx:conditional)
-   6
+   5
    0
    #f
    (list (cons prop:authentic #t))
    #f
    #f
-   '(0 1 2 3 4 5)
+   '(0 1 2 3 4)
    #f
    'rx:conditional))
 (define struct:rx:conditional
@@ -1078,13 +1078,13 @@
    (|#%nongenerative-uid| rx:conditional)
    #f
    #f
-   '(6 . 0)
+   '(5 . 0)
    'make-struct-type
    #f
    #f
    #f
    #f))
-(define effect_2905 (finish_2914 struct:rx:conditional))
+(define effect_2905 (finish_2488 struct:rx:conditional))
 (define rx:conditional6.1
   (|#%name|
    rx:conditional
@@ -1102,10 +1102,6 @@
   (|#%name| rx:conditional-n-start (record-accessor struct:rx:conditional 3)))
 (define rx:conditional-num-n
   (|#%name| rx:conditional-num-n (record-accessor struct:rx:conditional 4)))
-(define rx:conditional-needs-backtrack?
-  (|#%name|
-   rx:conditional-needs-backtrack?
-   (record-accessor struct:rx:conditional 5)))
 (define finish_2954
   (make-struct-type-install-properties
    '(rx:lookahead)
@@ -1369,12 +1365,16 @@
             (if (rx:maybe? rx_0)
               #t
               (if (rx:conditional? rx_0)
-                (rx:conditional-needs-backtrack? rx_0)
-                (if (rx:cut? rx_0)
-                  (rx:cut-needs-backtrack? rx_0)
-                  (if (rx:unicode-categories? rx_0)
-                    #t
-                    (if (eq? rx_0 'unicode-grapheme) #t #f)))))))))))
+                #t
+                (if (rx:lookahead? rx_0)
+                  (positive? (rx:lookahead-num-n rx_0))
+                  (if (rx:lookbehind? rx_0)
+                    (positive? (rx:lookbehind-num-n rx_0))
+                    (if (rx:cut? rx_0)
+                      (rx:cut-needs-backtrack? rx_0)
+                      (if (rx:unicode-categories? rx_0)
+                        #t
+                        (if (eq? rx_0 'unicode-grapheme) #t #f)))))))))))))
 (define rx-range
   (lambda (range_0 limit-c_0)
     (let ((cond-val_0 (range-singleton range_0)))
@@ -1534,14 +1534,7 @@
     (rx:cut9.1 rx_0 n-start_0 num-n_0 (needs-backtrack? rx_0))))
 (define rx-conditional
   (lambda (tst_0 pces1_0 pces2_0 n-start_0 num-n_0)
-    (rx:conditional6.1
-     tst_0
-     pces1_0
-     pces2_0
-     n-start_0
-     num-n_0
-     (let ((or-part_0 (needs-backtrack? pces1_0)))
-       (if or-part_0 or-part_0 (needs-backtrack? pces2_0))))))
+    (rx:conditional6.1 tst_0 pces1_0 pces2_0 n-start_0 num-n_0)))
 (define finish_2184
   (make-struct-type-install-properties
    '(parse-config)
@@ -2653,13 +2646,16 @@
                                 "missing closing parenthesis in pattern")
                                (if (eqv? tmp_2 '#\x29)
                                  (let ((app_0
-                                        (let ((app_0 (rx-sequence pces_0)))
-                                          (rx-conditional
-                                           tst_0
-                                           app_0
-                                           (rx-sequence pces2_0)
-                                           tst-pre-num-groups_0
-                                           tst-span-num-groups_0))))
+                                        (let ((pces1_0 (rx-sequence pces_0)))
+                                          (let ((pces2_1
+                                                 (rx-sequence pces2_0)))
+                                            (let ((pces1_1 pces1_0))
+                                              (rx:conditional6.1
+                                               tst_0
+                                               pces1_1
+                                               pces2_1
+                                               tst-pre-num-groups_0
+                                               tst-span-num-groups_0))))))
                                    (values app_0 (add1 pos4_0)))
                                  (parse-error
                                   s_0
@@ -2668,12 +2664,13 @@
                                   "expected `)` to close `(?(...)...` after second branch"))))))))
                     (if (eqv? tmp_0 '#\x29)
                       (let ((app_0
-                             (rx-conditional
-                              tst_0
-                              (rx-sequence pces_0)
-                              'empty
-                              tst-pre-num-groups_0
-                              tst-span-num-groups_0)))
+                             (let ((pces1_0 (rx-sequence pces_0)))
+                               (rx:conditional6.1
+                                tst_0
+                                pces1_0
+                                'empty
+                                tst-pre-num-groups_0
+                                tst-span-num-groups_0))))
                         (values app_0 (add1 pos3_0)))
                       (void)))))))))))))
 (define parse-test
@@ -3250,36 +3247,29 @@
                             (rx:maybe5.1 rx5_0 (rx:maybe-non-greedy? rx_0)))
                           (raise-argument-error 'struct-copy "rx:maybe?" rx_0))
                         (if (rx:conditional? rx_0)
-                          (let ((new-rx1_0
-                                 (convert (rx:conditional-rx_2590 rx_0))))
-                            (let ((new-rx2_0
-                                   (convert (rx:conditional-rx_3084 rx_0))))
-                              (if (rx:conditional? rx_0)
-                                (let ((tst6_0
-                                       (convert (rx:conditional-tst rx_0))))
-                                  (let ((needs-backtrack?9_0
-                                         (let ((or-part_0
-                                                (needs-backtrack? new-rx1_0)))
-                                           (if or-part_0
-                                             or-part_0
-                                             (needs-backtrack? new-rx2_0)))))
-                                    (let ((tst6_1 tst6_0))
-                                      (rx:conditional6.1
-                                       tst6_1
-                                       new-rx1_0
-                                       new-rx2_0
-                                       (rx:conditional-n-start rx_0)
-                                       (rx:conditional-num-n rx_0)
-                                       needs-backtrack?9_0))))
-                                (raise-argument-error
-                                 'struct-copy
-                                 "rx:conditional?"
-                                 rx_0))))
+                          (if (rx:conditional? rx_0)
+                            (let ((tst6_0 (convert (rx:conditional-tst rx_0))))
+                              (let ((rx17_0
+                                     (convert (rx:conditional-rx_2590 rx_0))))
+                                (let ((rx28_0
+                                       (convert
+                                        (rx:conditional-rx_3084 rx_0))))
+                                  (let ((rx17_1 rx17_0) (tst6_1 tst6_0))
+                                    (rx:conditional6.1
+                                     tst6_1
+                                     rx17_1
+                                     rx28_0
+                                     (rx:conditional-n-start rx_0)
+                                     (rx:conditional-num-n rx_0))))))
+                            (raise-argument-error
+                             'struct-copy
+                             "rx:conditional?"
+                             rx_0))
                           (if (rx:lookahead? rx_0)
                             (if (rx:lookahead? rx_0)
-                              (let ((rx10_0 (convert (rx:lookahead-rx rx_0))))
+                              (let ((rx9_0 (convert (rx:lookahead-rx rx_0))))
                                 (rx:lookahead7.1
-                                 rx10_0
+                                 rx9_0
                                  (rx:lookahead-match? rx_0)
                                  (rx:lookahead-n-start rx_0)
                                  (rx:lookahead-num-n rx_0)))
@@ -3289,14 +3279,14 @@
                                rx_0))
                             (if (rx:lookbehind? rx_0)
                               (if (rx:lookbehind? rx_0)
-                                (let ((rx11_0
+                                (let ((rx10_0
                                        (convert (rx:lookbehind-rx rx_0))))
                                   (let ((app_0 (rx:lookbehind-lb-min rx_0)))
                                     (let ((app_1 (rx:lookbehind-lb-max rx_0)))
                                       (let ((app_2
                                              (rx:lookbehind-n-start rx_0)))
                                         (rx:lookbehind8.1
-                                         rx11_0
+                                         rx10_0
                                          (rx:lookbehind-match? rx_0)
                                          app_0
                                          app_1
@@ -3309,13 +3299,13 @@
                               (if (rx:cut? rx_0)
                                 (let ((new-rx_0 (convert (rx:cut-rx rx_0))))
                                   (if (rx:cut? rx_0)
-                                    (let ((needs-backtrack?13_0
-                                           (needs-backtrack? rx_0)))
+                                    (let ((needs-backtrack?12_0
+                                           (needs-backtrack? new-rx_0)))
                                       (rx:cut9.1
                                        new-rx_0
                                        (rx:cut-n-start rx_0)
                                        (rx:cut-num-n rx_0)
-                                       needs-backtrack?13_0))
+                                       needs-backtrack?12_0))
                                     (raise-argument-error
                                      'struct-copy
                                      "rx:cut?"
