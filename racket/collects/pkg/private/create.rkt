@@ -2,6 +2,7 @@
 (require racket/match
          racket/format
          racket/file
+         racket/path
          setup/pack
          file/zip
          file/tar
@@ -15,6 +16,18 @@
 
 (provide pkg-create
          package-name-and-dir-for-create)
+
+;; Is `p` the directory `dir` or somewhere inside it? Links are
+;; followed, and `p` does not have to exist.
+(define (directory-within? p dir)
+  (and (directory-exists? dir)
+       (let ([dir-id (file-or-directory-identity dir)])
+         (let loop ([p (normalize-path p)])
+           (or (and (directory-exists? p)
+                    (= dir-id (file-or-directory-identity p)))
+               (let-values ([(base name dir?) (split-path p)])
+                 (and (path? base)
+                      (loop base))))))))
 
 (define (create-as-is create:format pkg-name dir orig-dir
                       #:quiet? [quiet? #f]
@@ -129,6 +142,16 @@
                       #:as-paths (map (lambda (v) (build-path "collects" v)) names)
                       #:collections (map list (map path->string dirs))))]
          ['dir
+          ;; Replacing the destination must not delete the source, and
+          ;; copying into the source would never end
+          (for ([src-dir (in-list (list dir orig-dir))])
+            (when (or (directory-within? src-dir pkg/complete)
+                      (directory-within? pkg/complete src-dir))
+              (pkg-error (~a "destination overlaps with the package's source directory\n"
+                             "  source: ~a\n"
+                             "  destination: ~a")
+                         (path->complete-path src-dir)
+                         pkg/complete)))
           (when (directory-exists? pkg/complete)
             (delete-directory/files pkg/complete))
           (copy-directory/files dir pkg/complete #:keep-modify-seconds? #t)]
