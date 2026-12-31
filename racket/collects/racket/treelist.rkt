@@ -557,8 +557,7 @@
             ;; enough space in original tree
             (treelist new-root (fx+ size 1) height)
             ;; not enough space in original tree
-            (treelist (Node (vector root
-                                    (new-branch el height)))
+            (treelist (add-sibling (vector root) #f (new-branch el height) (fx+ height 1))
                       (fx+ size 1)
                       (fx+ height 1)))])]))
 
@@ -1207,14 +1206,33 @@ minimum required storage. |#
                                        (fx- (vector*-length sizes) 1)
                                        (fx+ (vector*-ref sizes (fx- (vector*-length sizes) 1)) 1)))))]
        [(fx< (node-size n) MAX_WIDTH)
-        (Node (vector*-add-right (node-children n)
-                           (new-branch el (fx- height 1)))
-              (let ([sizes (node-sizes n)])
-                (and sizes
-                     (vector*-add-right sizes
-                                        (fx+ (vector*-ref sizes (fx- (vector*-length sizes) 1)) 1)))))]
+        (add-sibling (node-children n) (node-sizes n) (new-branch el (fx- height 1)) height)]
        [else
         #false])]))
+
+;; make a node at `height` by adding `new-child`, which has one element, after `children`;
+;; if there are no `sizes`, then all children but the last are full, but the last one might
+;; not be (even though it has no room), and then the new node is not leftwise dense
+(define (add-sibling children sizes new-child height)
+  (define new-children (vector*-add-right children new-child))
+  (cond
+    [sizes
+     (Node new-children
+           (vector*-add-right sizes (fx+ (vector*-ref sizes (fx- (vector*-length sizes) 1)) 1)))]
+    [else
+     (define last-i (fx- (vector*-length children) 1))
+     (define last-size (size-subtree (vector*-ref children last-i) (fx- height 1)))
+     (define full-size (fxlshift 1 (fx* height BITS)))
+     (cond
+       [(fx= last-size full-size) (Node new-children)]
+       [else
+        (define new-sizes (make-vector (fx+ last-i 2)))
+        (for ([i (in-range 0 last-i)])
+          (vector*-set! new-sizes i (fx* (fx+ i 1) full-size)))
+        (define old-size (fx+ (fx* last-i full-size) last-size))
+        (vector*-set! new-sizes last-i old-size)
+        (vector*-set! new-sizes (fx+ last-i 1) (fx+ old-size 1))
+        (Node new-children new-sizes)])]))
 
 ;; create a branch of height `height` terminating in a unary leaf node containing `el`
 (define (new-branch el height)

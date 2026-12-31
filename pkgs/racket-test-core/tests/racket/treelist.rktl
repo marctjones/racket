@@ -246,6 +246,22 @@
                                     #:take (lambda (t i state) state)
                                     #:drop (lambda (t i state) state)))
 
+;; adding to a list that is not dense
+(let ()
+  (define tl (treelist-append (list->treelist (range 1040))
+                              (list->treelist (range 1040 1966))))
+  (define more (for/fold ([tl tl]) ([i (in-range 1966 2100)])
+                 (treelist-add tl i)))
+  (test (range 2100) treelist->list more)
+  (test (range 2100) values (for/list ([i (in-range 2100)]) (treelist-ref more i))))
+(let ()
+  (define tl (treelist-insert (list->treelist (range 953)) 476 'x))
+  (define more (for/fold ([tl tl]) ([i (in-range 40)])
+                 (treelist-add tl i)))
+  (test (append (range 476) '(x) (range 476 953) (range 40))
+        values
+        (for/list ([i (in-range 994)]) (treelist-ref more i))))
+
 ;; regression test by @6cdh
 (let ([tl (for/fold ([tl (treelist)])
                     ([_ 1025])
