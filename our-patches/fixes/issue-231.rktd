@@ -1,0 +1,5 @@
+#hash((name . "tcp-connect to localhost takes 2 seconds")
+      (before . plain)
+      (tests . (("tests/issue-231.rkt")))
+      (timings . (("fixes/bench-files-processes.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

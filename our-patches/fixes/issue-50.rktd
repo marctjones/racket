@@ -1,0 +1,5 @@
+#hash((name . "killing a process group leaves its other processes running")
+      (before . plain)
+      (tests . (("tests/issue-50.rkt")))
+      (timings . (("fixes/bench-files-processes.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

@@ -26,7 +26,7 @@ Such a handler also sees faults that a C function means to catch itself. So the 
 | 5,000 faults with collections between them | 5,000 exceptions | 5,000 exceptions |
 | `IsBadReadPtr`, which causes a fault and catches it itself | `#t` | `#t` |
 
-Under Wine, with a build by the MinGW compiler, the first case ended the process without the patch, and all pass with it except `IsBadReadPtr`: Wine doesn't announce its own handlers in the tables.
+Racket's release for Windows is made with the MinGW compiler instead. Built that way, and run on Windows Server 2022, the first four rows all ended the process without the patch. With it, every case gives what the last column shows.
 
 The branch has a test in Racket's own suite, `foreign-test.rktl`.
 
@@ -51,7 +51,5 @@ Only a fault pays, by about 0.1 µs when a C function catches it itself.
 - After such an exception Racket's memory may be damaged, as on the other systems. The exception is for reporting and saving, not for going on as if nothing had happened.
 
 ## Not tested
-
-A release build of Racket for Windows, which is made with the MinGW compiler. That kind of build was only tried under Wine.
 
 Racket BC still ends for all these cases, before and after: it has no such exception on any system. The 32-bit version is unchanged, since Windows finds handlers in another way there.

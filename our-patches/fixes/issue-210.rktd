@@ -1,0 +1,5 @@
+#hash((name . "arguments to a batch file can run other commands")
+      (before . plain)
+      (tests . (("tests/issue-210.rkt")))
+      (timings . (("fixes/bench-files-processes.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))
