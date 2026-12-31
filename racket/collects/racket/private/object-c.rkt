@@ -131,13 +131,21 @@
                                    'field-contracts)
   (values (reverse bindings) pfs))
 
+;; an expression is #f for a member without a contract
+(define-for-syntax (combine-expressions maybe-expressions)
+  (define expressions (filter values maybe-expressions))
+  (cond
+    [(null? expressions) #f]
+    [(null? (cdr expressions)) (car expressions)]
+    [else #`(and/c #,@expressions)]))
+
 (define-for-syntax (combine-same-named-member-names pfs names-key expressions-key)
   (define (split-names name names-in expressions-in)
     (for/fold ([names-out '()]
                [expressions-out '()]
                [expressions-with-matching-names '()]
-               #:result (values (reverse expressions-out)
-                                (reverse names-out)
+               #:result (values (reverse names-out)
+                                (reverse expressions-out)
                                 expressions-with-matching-names))
               ([name-in (in-list names-in)]
                [expression-in (in-list expressions-in)])
@@ -169,7 +177,7 @@
          [else
           (loop other-names other-expressions
                 (cons name names-out)
-                (cons #`(and/c #,exp #,@matching-expressions)
+                (cons (combine-expressions (cons exp matching-expressions))
                       expressions-out))])])))
 
 ;; make-object/c-method-proc-stx : (listof (or/c identifier? syntax?)) (listof (or/c #f syntax?)) -> syntax?

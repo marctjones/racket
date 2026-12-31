@@ -1493,3 +1493,34 @@
                     ,obj
                     'pos
                     'neg)))))
+
+(parameterize ([current-contract-namespace
+                (make-basic-contract-namespace 'racket/class 'racket/contract)])
+  (test/neg-blame
+   'object/c-local-member-name.1
+   '(let ()
+      (define-local-member-name n)
+      (send (contract (object/c [m any/c] [n (->m integer? any)])
+                      (new (class object% (super-new) (define/public (m x) x) (define/public (n x) x)))
+                      'pos 'neg)
+            n 'x)))
+  (test/neg-blame
+   'object/c-local-member-name.2
+   '(let ()
+      (define-local-member-name n)
+      (send (contract (object/c [n (->m integer? any)] [m any/c] [n any/c])
+                      (new (class object% (super-new) (define/public (m x) x) (define/public (n x) x)))
+                      'pos 'neg)
+            n 'x)))
+  (test/spec-passed
+   'object/c-repeated-bare-name.1
+   '(send (contract (object/c m [m (->m integer? any)] m)
+                    (new (class object% (super-new) (define/public (m x) x)))
+                    'pos 'neg)
+          m 1))
+  (test/neg-blame
+   'object/c-repeated-bare-name.2
+   '(send (contract (object/c m [m (->m integer? any)] m)
+                    (new (class object% (super-new) (define/public (m x) x)))
+                    'pos 'neg)
+          m 'x)))

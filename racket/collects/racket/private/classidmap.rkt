@@ -476,20 +476,21 @@
        [else localized])]
     [else id]))
 
-;; refers-to-same-member-name? : identifier identifer -> boolean
-;; returns #t if these identifiers name the same field or method,
-;;   when used in a class declaration and #f otherwise
-(define (refers-to-same-member-name? id1 id2)
-  (define idl1 (syntax-local-value id1 (λ () #f)))
-  (define idl2 (syntax-local-value id2 (λ () #f)))
+;; refers-to-same-member-name? : syntax syntax -> boolean
+;; accepts two results of `do-localize`: an identifier, or an unquoted
+;;   expression for a name that is bound by `define-local-member-name`
+;; returns #t if they name the same field or method, and #f otherwise
+(define (refers-to-same-member-name? name1 name2)
+  (define (local-name-id name)
+    (syntax-case name ()
+      [(unquote- (validate-local-member-stx- quote-orig-id- id-)) #'id-]
+      [_ #f]))
+  (define id1 (local-name-id name1))
+  (define id2 (local-name-id name2))
   (cond
-    [(and (private-name? idl1)
-          (private-name? idl2))
-     (free-identifier=? id1 id2)]
-    [(or (private-name? idl1)
-         (private-name? idl2))
-     #f]
-    [else (equal? (syntax-e id1) (syntax-e id2))]))
+    [(and id1 id2) (free-identifier=? id1 id2)]
+    [(or id1 id2) #f]
+    [else (equal? (syntax-e name1) (syntax-e name2))]))
 
 (define (build-disappeared-use-of-local-member-name id)
   (let/ec escape
