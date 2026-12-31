@@ -9,7 +9,8 @@
          "thread.rkt"
          "parameter.rkt"
          (only-in (submod "thread.rkt" scheduling)
-                  thread-descheduled?)
+                  thread-descheduled?
+                  thread-pending-break)
          "schedule-info.rkt"
          "pre-poll.rkt")
 
@@ -277,8 +278,26 @@
          [else
           (cons arg (simplify-evts (cdr args)))]))]))
 
-(define (sync/enable-break . args)
-  (do-sync 'sync/enable-break #f args #:enable-break? #t))
+(define sync/enable-break
+  (case-lambda
+    [(evt)
+     (if (and (semaphore? evt)
+              (not (evt-impersonator? evt))
+              (semaphore-wait/no-pending-break? evt))
+         evt
+         (do-sync 'sync/enable-break #f (list evt) #:enable-break? #t))]
+    [args
+     (do-sync 'sync/enable-break #f args #:enable-break? #t)]))
+
+;; Shortcut to avoid a new break cell and `dynamic-wind`: if there's no
+;; break to deliver first and the semaphore is ready, then the `sync`
+;; is done. A break that arrives after the check stays pending or gets
+;; delivered in the same way as one that arrives after the `sync`.
+(define (semaphore-wait/no-pending-break? s)
+  (define t (current-thread/in-racket))
+  (and t
+       (not (thread-pending-break t))
+       (semaphore-try-wait/fast? s)))
 
 (define (sync/timeout/enable-break timeout . args)
   (do-sync 'sync/timeout/enable-break timeout args #:enable-break? #t))

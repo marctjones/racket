@@ -31,6 +31,7 @@
          unsafe-semaphore-post
          unsafe-semaphore-wait
          unsafe-semaphore-try-wait?
+         semaphore-try-wait/fast?
          unsafe-semaphore-try-peek?)
 
 (module+ for-thread
@@ -235,6 +236,17 @@
            (set-semaphore-count! s (sub1 c)))
          #t]
         [else #f]))]))
+
+;; Like `unsafe-semaphore-try-wait?`, but gives up instead of taking
+;; any slower path, so a #f result does not mean that `s` is at 0
+(define (semaphore-try-wait/fast? s)
+  (define c (semaphore-count s))
+  (and (positive? c)
+       (current-future-can-take-lock?)
+       (unsafe-struct*-cas! s count-field-pos c (sub1 c))
+       (begin
+         (memory-order-acquire)
+         #t)))
 
 (define/who (unsafe-semaphore-try-peek? evt)
   (unsafe-semaphore-try-wait? (semaphore-peek-evt-sema evt) #f))

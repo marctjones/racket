@@ -1612,6 +1612,32 @@
        'ok-channel+alarm))
 
 ;; ----------------------------------------
+;; A pending break is delivered before a ready semaphore is taken
+
+(for ([wait (in-list (list semaphore-wait/enable-break sync/enable-break
+                           (lambda (s) (call-with-semaphore/enable-break s void))))])
+  (define s (make-semaphore 1))
+  (define ready (make-semaphore))
+  (define go (make-semaphore))
+  (define result #f)
+  (define t (parameterize-break #f
+              (thread (lambda ()
+                        (semaphore-post ready)
+                        (semaphore-wait go)
+                        (set! result (with-handlers ([exn:break? (lambda (x) 'break)])
+                                       (wait s)
+                                       'taken))))))
+  (semaphore-wait ready)
+  (break-thread t)
+  (semaphore-post go)
+  (thread-wait t)
+  (test 'break values result)
+  (test #t semaphore-try-wait? s))
+(let ([s (make-semaphore 2)])
+  (test s sync/enable-break s)
+  (test (void) semaphore-wait/enable-break s)
+  (test #f semaphore-try-wait? s))
+
 ;; Extra check that a sync/enable-break either succeeds or breaks,
 ;; where we avoid explicit thread synchronization and spin to
 ;; try to get different schedules.
