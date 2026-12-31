@@ -636,14 +636,17 @@
                                (when flush-handle
                                  (plumber-flush-handle-remove! flush-handle))
                                (with-lock port
-                                 (rktioly
-                                  (start-rktio-sleep-relevant)
-                                  (if (input-port? port)
-                                      (send fd-input-port port on-close)
-                                      (send fd-output-port port on-close))
-                                  (fd-close fd fd-refcount port #:discard-errors? #t)
-                                  (set-closed-state! port)
-                                  (end-rktio-sleep-relevant))))
+                                 ;; a parallel thread may have closed the port
+                                 ;; since the custodian was marked as shut down
+                                 (unless (core-port-closed? port)
+                                   (rktioly
+                                    (start-rktio-sleep-relevant)
+                                    (if (input-port? port)
+                                        (send fd-input-port port on-close)
+                                        (send fd-output-port port on-close))
+                                    (fd-close fd fd-refcount port #:discard-errors? #t)
+                                    (set-closed-state! port)
+                                    (end-rktio-sleep-relevant)))))
                              #f
                              #f))
 

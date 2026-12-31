@@ -56,19 +56,22 @@
 
 ;; Called in atomic mode in the place's main pthread. If a custodian
 ;; shutdown is in progress, gives up the custodian lock while calling
-;; `thunk`, so that `thunk` can wait for another pthread that needs the
-;; lock before it can get to a stopping point. That's ok because a
-;; custodian is marked as shut down before its children are visited, so
-;; other pthreads will not change its children, meanwhile.
+;; `thunk`, so that `thunk` can take other locks, or wait for another
+;; pthread that needs the lock before it can get to a stopping point.
+;; That's ok because a custodian is marked as shut down before its
+;; children are visited, so other pthreads will not change its
+;; children, meanwhile.
 (define (call-with-custodians-unlocked-for-shutdown thunk)
   (define depth shutdown-lock-depth)
+  (start-uninterruptible) ; stay uninterruptible without the lock
   (set! shutdown-lock-depth 0)
   (for ([i (in-range depth)])
     (unlock-custodians))
   (thunk)
   (for ([i (in-range depth)])
     (lock-custodians))
-  (set! shutdown-lock-depth depth))
+  (set! shutdown-lock-depth depth)
+  (end-uninterruptible))
 
 (define (init-custodian-lock!)
   (set! custodian-lock (host:make-mutex)))

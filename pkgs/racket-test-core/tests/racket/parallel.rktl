@@ -1703,7 +1703,15 @@
   result)
 
 (when (file-stream-port? (current-error-port))
-  (test 'done shutdown-parallel-threads-doing '(for ([i 3000]) (make-string 5000))))
+  (test 'done shutdown-parallel-threads-doing '(for ([i 3000]) (make-string 5000)))
+  ;; opening and closing takes the lock for I/O and the custodian lock
+  (test 'done shutdown-parallel-threads-doing '(close-input-port (open-input-file (bytes->path tmp))))
+  (test 'done shutdown-parallel-threads-doing '(let ([c (make-custodian)])
+                                                 (parameterize ([current-custodian c])
+                                                   (thread void)
+                                                   (open-input-file (bytes->path tmp)))
+                                                 (custodian-shutdown-all c)))
+  (test 'done shutdown-parallel-threads-doing '(bytes-close-converter (bytes-open-converter "latin1" "UTF-8"))))
 
 ; --------------------
 

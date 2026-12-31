@@ -335,24 +335,38 @@
     (set-custodian-shut-down! c)
     (when (custodian-sync-futures? c)
       (futures-sync-for-custodian-shutdown))
-    (for ([(child callback) (in-hash (custodian-children c) #f)])
-      (when child
-        (cond
-          [(and only-at-exit?
-                (custodian? child))
-           ;; propagate `only-at-exit?`
-           (do-custodian-shutdown-all child #t)]
-          [(or (not only-at-exit?)
-               (at-exit-callback? callback))
-           (if (procedure-arity-includes? callback 2)
-               (callback child c)
-               (callback child))])))
+    ;; No other pthread adds or removes children now that `c` is marked
+    ;; as shut down. A callback may take a port's lock or the rktio lock,
+    ;; and other pthreads take the custodian lock while they hold those,
+    ;; so the custodian lock must not be held during a callback.
+    (define children
+      (for/list ([(child callback) (in-hash (custodian-children c) #f)]
+                 #:when child)
+        (cons child callback)))
+    (call-with-custodians-unlocked-for-shutdown
+     (lambda ()
+       (for ([child+callback (in-list children)])
+         (define child (car child+callback))
+         (define callback (cdr child+callback))
+         (cond
+           [(and only-at-exit?
+                 (custodian? child))
+            ;; propagate `only-at-exit?`
+            (do-custodian-shutdown-all child #t)]
+           [(or (not only-at-exit?)
+                (at-exit-callback? callback))
+            (if (procedure-arity-includes? callback 2)
+                (callback child c)
+                (callback child))]))))
     (hash-clear! (custodian-children c))
     (when (custodian-gc-roots c)
       (hash-clear! (custodian-gc-roots c)))
-    (for ([proc (in-list (custodian-post-shutdown c))])
-      (proc))
-    (set-custodian-post-shutdown! c null)
+    (let ([procs (custodian-post-shutdown c)])
+      (set-custodian-post-shutdown! c null)
+      (call-with-custodians-unlocked-for-shutdown
+       (lambda ()
+         (for ([proc (in-list procs)])
+           (proc)))))
     (let ([sema (custodian-shutdown-sema c)])
       (when sema
         (semaphore-post-all sema)))
