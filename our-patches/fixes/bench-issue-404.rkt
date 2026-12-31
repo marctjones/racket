@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures what the patch for issue 404 changed: making a class with interfaces. For before-after.rkt.
+(require racket/class)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define g<%> (interface () [hello #:public (lambda () 1)])) (define o<%> (interface () other))
+(define plain<%> (interface () a b c))
+(measure "no interface" 30000 (class object% (super-new) (define/public (other) 1)))
+(measure "an interface without a default" 30000 (class* object% (plain<%>) (super-new) (define/public (a) 1) (define/public (b) 1) (define/public (c) 1)))
+(measure "two interfaces, one default" 30000 (class* object% (o<%> g<%>) (super-new) (define/public (other) 1)))
+(measure "make an interface with a default" 30000 (interface () [hello #:public (lambda () 1)]))
