@@ -13,7 +13,7 @@
 (define (detect-graph v mode config)
   (define print-graph? (print-graph))
   (cond
-    [(quick-no-graph? v 100 mode print-graph? config) #f]
+    [(quick-no-graph? v MAX-QUICK-STEPS MAX-QUICK-DEPTH mode print-graph? config) #f]
     [else
      (define ht (make-hasheq))
      (build-graph v ht print-graph? mode config)]))
@@ -23,22 +23,38 @@
 ;; Returns a true value if `v` can print without graph annotations and
 ;; without a constructor form (as opposed to quoted form) in `print`
 ;; mode
-(define (quick-no-graph? v fuel mode print-graph? config)
-  (let quick-no-graph? ([v v] [fuel fuel])
+;;
+;; Finding out is much cheaper than `build-graph`, so go through as many as
+;; `MAX-QUICK-STEPS` values. The limit is for data that shares parts so much
+;; that `build-graph`, which visits each part once, is the cheaper one. A cycle has to go through something other than the
+;; `cdr`s of a list, so `depth` ends the search in one early.
+(define MAX-QUICK-STEPS 2000000)
+(define MAX-QUICK-DEPTH 1000)
+
+(define (quick-no-graph? v fuel depth mode print-graph? config)
+  (let quick-no-graph? ([v v] [fuel fuel] [depth depth])
     (cond
-      [(or (not fuel) (zero? fuel)) #f]
+      [(or (not fuel) (zero? fuel) (zero? depth)) #f]
       [(pair? v)
        (and (not print-graph?)
-            (quick-no-graph? (cdr v) (quick-no-graph? (car v) (sub1 fuel))))]
+            (if (list? v)
+                (let loop ([v v] [fuel fuel])
+                  (cond
+                    [(or (not fuel) (zero? fuel)) #f]
+                    [(null? v) fuel]
+                    [else (loop (cdr v) (quick-no-graph? (car v) (sub1 fuel) (sub1 depth)))]))
+                (quick-no-graph? (cdr v)
+                                 (quick-no-graph? (car v) (sub1 fuel) (sub1 depth))
+                                 (sub1 depth))))]
       [(vector? v)
        (and (not print-graph?)
             (for/fold ([fuel (sub1 fuel)]) ([e (in-vector v)]
                                             #:break (not fuel))
-              (quick-no-graph? e fuel)))]
+              (quick-no-graph? e fuel (sub1 depth))))]
       [(and (box? v)
             (config-get config print-box))
        (and (not print-graph?)
-            (quick-no-graph? (unbox v) (sub1 fuel)))]
+            (quick-no-graph? (unbox v) (sub1 fuel) (sub1 depth)))]
       [(and (hash? v)
             (not (hash-weak? v))
             (config-get config print-hash-table))
@@ -48,18 +64,20 @@
             (for/fold ([fuel (sub1 fuel)]) ([k (in-hash-keys v #f)]
                                             #:break (not fuel))
               (define val (hash-ref v k #f))
-              (quick-no-graph? val (quick-no-graph? k fuel))))]
+              (quick-no-graph? val (quick-no-graph? k fuel (sub1 depth)) (sub1 depth))))]
       [(stencil-vector? v)
        (and (not print-graph?)
             (let loop ([fuel (sub1 fuel)] [i 0])
               (cond
                 [(not fuel) #f]
                 [(= i (stencil-vector-length v)) fuel]
-                [else (loop (quick-no-graph? (stencil-vector-ref v i) fuel) (add1 i))])))]
+                [else (loop (quick-no-graph? (stencil-vector-ref v i) fuel (sub1 depth)) (add1 i))])))]
       [(mpair? v)
        (and (not print-graph?)
             (not (eq? mode PRINT-MODE/UNQUOTED))
-            (quick-no-graph? (mcdr v) (quick-no-graph? (mcar v) (sub1 fuel))))]
+            (quick-no-graph? (mcdr v)
+                             (quick-no-graph? (mcar v) (sub1 fuel) (sub1 depth))
+                             (sub1 depth)))]
       [(and (custom-write? v)
             (not (struct-type? v)))
        #f]
@@ -67,7 +85,7 @@
             (config-get config print-struct))
        (and (not print-graph?)
             (prefab-struct-key v) ; can quote a prefab in `print` mode
-            (quick-no-graph? (struct->vector v) (sub1 fuel)))]
+            (quick-no-graph? (struct->vector v) (sub1 fuel) (sub1 depth)))]
       [else fuel])))
 
 ;; ----------------------------------------
