@@ -4,6 +4,7 @@
 (define-runtime-path here ".")
 (define what (vector-ref (current-command-line-arguments) 0))
 (define u32 (ffi-lib "user32")) (define k32 (ffi-lib "kernel32"))
+(current-output-port (let ([o (current-output-port)]) (file-stream-buffer-mode o 'line) o))
 (define-syntax-rule (u name type) (get-ffi-obj name u32 type))
 (define send-msg (u "SendMessageW" (_fun _pointer _uint32 _intptr _intptr -> _intptr)))
 (define visible? (u "IsWindowVisible" (_fun _pointer -> _bool)))
@@ -14,6 +15,9 @@
 (define (settle [s 0.2]) (sleep/yield s) (yield))
 (define (win #:w [w 400] #:h [h 300]) (define f (new frame% [label "t"] [width w] [height h] [x 100] [y 200])) (send f show #t) (settle 0.4) f)
 (define (kids h) (let loop ([c (child h 5)]) (if c (cons c (loop (child c 2))) '())))
+(define (deep h) (cons h (append* (map deep (kids h)))))
+(define class-of (u "GetClassNameW" (_fun _pointer (b : _pointer = (malloc 400 'raw)) (_int = 200) -> (n : _int) -> (cast b _pointer _string/utf-16))))
+(define style-of (u "GetWindowLongW" (_fun _pointer (_int = -16) -> _int32)))
 (define (hwnd w) (send w get-handle)) (define (chwnd w) (send w get-client-handle))
 (define (now) (current-inexact-monotonic-milliseconds))
 (define (alloc-clip fmt bs)
@@ -25,7 +29,7 @@
 (define (find-exe) (let ([p (find-system-path 'exec-file)]) (if (absolute-path? p) p (find-executable-path p))))
 (case what
   [("297") (define f (win))
-   (define (show s) (list 'get-value (send s get-value) 'control (map (lambda (h) (list 'pos (send-msg h #x400 0 0) 'text (text-of h))) (kids (hwnd s)))))
+   (define (show s) (list 'get-value (send s get-value) 'control (for/list ([h (deep (hwnd s))] #:when (regexp-match? #rx"(?i:trackbar|static)" (class-of h))) (if (regexp-match? #rx"(?i:trackbar)" (class-of h)) (list 'position (send-msg h #x400 0 0)) (list 'text (text-of h))))))
    (for ([lo '(0 5)] [hi '(10 10)] #:when #t [style '((vertical) (vertical upward))])
      (define s (new slider% [label "s"] [parent f] [min-value lo] [max-value hi] [init-value (if (= lo 0) 3 10)] [style style]))
      (printf "~a from ~a to ~a, created with ~a: ~s\n" style lo hi (if (= lo 0) 3 10) (show s))
@@ -40,13 +44,13 @@
      (printf "range ~a, page ~a\n" (send c get-scroll-range 'vertical) (send c get-scroll-page 'vertical))
      (send c set-scroll-pos 'vertical 8) (printf "page down from 8: ~s\n" (msg 3)) (for ([_ 3]) (printf "line down at the end: ~s\n" (msg 1))) (printf "to the bottom: ~s\n" (msg 7)))]
   [("300") (define f (win)) (for ([n '(1 2 5)]) (define l (string-join (for/list ([_ n]) "a line") "\n"))
-     (define-values (w h d a) (get-window-text-extent l normal-control-font #t))
+     (define-values (w h) (get-window-text-extent l normal-control-font #t))
      (printf "~a lines: message% ~a, button% ~a, text itself ~a high\n" n (send (new message% [parent f] [label l]) min-height) (send (new button% [parent f] [label l]) min-height) h))]
   [("301") (define f (win)) (for ([d '(horizontal vertical both)]) (send f move 100 200) (settle) (define a (list (send f get-x) (send f get-y))) (send f center d) (settle) (printf "~a: from ~a to ~a\n" d a (list (send f get-x) (send f get-y))))]
   [("302") (define f (win)) (printf "displays: ~a\n" (get-display-count)) (send f move -300 150) (settle)
    (define d (new dialog% [label "d"] [parent f] [width 200] [height 100])) (thread (lambda () (sleep 1) (queue-callback (lambda () (printf "parent at ~a, dialog at ~a\n" (list (send f get-x) (send f get-y)) (list (send d get-x) (send d get-y))) (send d show #f))))) (send d show #t)]
   [("303") (define f (win)) (define lb (new list-box% [label #f] [parent f] [choices '("a" "b" "c")])) (settle)
-   (define (vis) (map visible? (cons (hwnd lb) (kids (hwnd lb)))))
+   (define (vis) (for/list ([h (deep (hwnd lb))]) (list (class-of h) 'visible (visible? h) 'own-flag (not (zero? (bitwise-and (style-of h) #x10000000))))))
    (printf "shown: ~s\n" (vis)) (send lb show #f) (settle) (printf "hidden: ~s\n" (vis)) (send lb set '("d" "e")) (settle) (printf "after set: visible ~s, is-shown? ~s\n" (vis) (send lb is-shown?)) (send lb show #t)
    (send lb set-selection 1) (send lb set-string 1 "new") (printf "selected 1, after set-string on it: ~s\n" (send lb get-selections)) (send lb set-selection 1) (send lb set-string 0 "other") (printf "selected 1, after set-string on 0: ~s\n" (send lb get-selections))
    (define l2 (new list-box% [label #f] [parent f] [choices '("a")] [columns '("Wide column title")] [style '(single column-headers variable-columns)]))
@@ -76,10 +80,12 @@
    (define bm (make-bitmap 200 200))
    (send the-clipboard set-clipboard-bitmap bm 0) (for ([_ 50]) (send the-clipboard get-clipboard-bitmap 0)) (settle)
    (for ([r 3]) (define m (begin (gc) (native-memory))) (define g (res 0)) (for ([_ 200]) (send the-clipboard get-clipboard-bitmap 0)) (settle) (gc) (settle) (printf "200 bitmaps of 200x200 pasted: +~a KB, +~a GDI objects\n" (quotient (- (native-memory) m) 1024) (- (res 0) g)))
+   (alloc-clip 8 (dib 200 200 24 (make-bytes (* 600 200) 90))) (for ([_ 50]) (send the-clipboard get-clipboard-bitmap 0)) (settle)
+   (for ([r 3]) (define m (begin (gc) (native-memory))) (define g (res 0)) (for ([_ 200]) (send the-clipboard get-clipboard-bitmap 0)) (settle) (gc) (settle) (printf "200 images of 200x200 with 24 bits pasted: +~a KB, +~a GDI objects\n" (quotient (- (native-memory) m) 1024) (- (res 0) g)))
    (define cb (make-object bitmap% 16 16 #t)) (for ([r 3]) (define n (res 1)) (for ([_ 200]) (make-object cursor% cb cb)) (settle) (gc) (settle) (gc) (printf "200 cursors made: +~a USER objects\n" (- (res 1) n)))
    (define cvs (native-memory)) (for ([_ 5000]) (send the-clipboard set-clipboard-string "abc" 0)) (gc) (printf "text copied 5,000 times: +~a KB\n" (quotient (- (native-memory) cvs) 1024))
    (alloc-clip 8 (dib 20 20 32 (make-bytes 1600 200))) (T* 'bottom-up-image (let ([b (send the-clipboard get-clipboard-bitmap 0)]) (and b (list (send b get-width) (send b get-height))))) (T* 'clipboard-free (clip-free?))
    (alloc-clip 8 (dib 20 -20 32 (make-bytes 1600 200))) (T* 'top-down-image (let ([b (send the-clipboard get-clipboard-bitmap 0)]) (and b (list (send b get-width) (send b get-height))))) (T* 'clipboard-free (clip-free?))]
-  [("310-size") (alloc-clip 8 (dib 6000 6000 32 (make-bytes 64 1))) (T* 'image-with-too-little-data (let ([b (send the-clipboard get-clipboard-bitmap 0)]) (and b (list (send b get-width) (send b get-height)))))]
+  [("310-size") (alloc-clip 17 (bytes-append (integer->integer-bytes 124 4 #t) (subbytes (dib 6000 6000 32 #"") 4) (make-bytes 84 0) (make-bytes 64 1))) (T* 'image-with-too-little-data (let ([b (send the-clipboard get-clipboard-bitmap 0)]) (and b (list (send b get-width) (send b get-height)))))]
   [("315") (define f (win)) (for ([n '(1000 2000 4000 8000)]) (define lb (new list-box% [label #f] [parent f] [choices '()])) (define t (now)) (for ([i n]) (send lb append "item")) (define a (- (now) t)) (define t2 (now)) (send lb set (for/list ([i n]) "item")) (printf "~a items: append ~a ms, set ~a ms\n" n (round a) (round (- (now) t2))) (flush-output) (send f delete-child lb))])
 (flush-output) (exit 0)

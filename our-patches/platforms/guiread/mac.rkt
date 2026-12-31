@@ -6,12 +6,13 @@
 (define (win) (define f (new frame% [label "t"] [width 400] [height 300] [x 100] [y 200])) (send f show #t) (settle 0.5) f)
 (define (now) (current-inexact-monotonic-milliseconds))
 (define _NSInteger _intptr)
+(define (nstr x) (tell #:type _string/utf-8 x UTF8String))
 (import-class NSApplication NSEvent)
 (case what
   [("301") (define f (win)) (for ([d '(horizontal vertical both)]) (send f move 100 200) (settle) (define a (list (send f get-x) (send f get-y))) (send f center d) (settle) (printf "~a: from ~a to ~a\n" d a (list (send f get-x) (send f get-y))))]
   [("311") (define f (new frame% [label "t"] [width 300] [height 200])) (define mb (new menu-bar% [parent f])) (define ms (for/list ([l '("One" "Two" "Three")]) (new menu% [label l] [parent mb]))) (send f show #t) (send f focus) (settle 1)
    (define bar (tell (tell NSApplication sharedApplication) mainMenu))
-   (define (titles) (for/list ([i (tell #:type _NSInteger bar numberOfItems)]) (tell #:type _NSString (tell (tell bar itemAtIndex: #:type _NSInteger i) submenu) title)))
+   (define (titles) (for/list ([i (tell #:type _NSInteger bar numberOfItems)]) (nstr (tell (tell (tell bar itemAtIndex: #:type _NSInteger i) submenu) title))))
    (printf "menu bar: ~s\n" (titles)) (send (cadr ms) set-label "New") (settle) (printf "after set-label \"New\" on the second menu: ~s, its get-label ~s\n" (titles) (send (cadr ms) get-label))
    (send (caddr ms) set-label "Last") (settle) (printf "after set-label \"Last\" on the third: ~s\n" (titles))]
   [("312") (define f (win)) (define a (make-bitmap 512 512)) (define b (make-bitmap 512 512)) (define m (new message% [parent f] [label a])) (settle)
@@ -27,7 +28,7 @@
   [("316") (define f (win)) (printf "displays: ~a\n" (get-display-count))
    (T* 'play-sound-of-a-missing-file (play-sound "/nowhere/none.wav" #t)) (T* 'and-waiting (play-sound "/nowhere/none.wav" #f))
    (define mb (new menu-bar% [parent f])) (define m (new menu% [label "M"] [parent mb]))
-   (for ([k '(prior next home)]) (T* k (begin (new menu-item% [label (symbol->string k)] [parent m] [callback void] [shortcut k]) (settle) (let* ([bar (tell (tell NSApplication sharedApplication) mainMenu)] [sub (tell (tell bar itemAtIndex: #:type _NSInteger 1) submenu)] [n (tell #:type _NSInteger sub numberOfItems)]) (map (lambda (c) (number->string (char->integer c) 16)) (string->list (tell #:type _NSString (tell sub itemAtIndex: #:type _NSInteger (sub1 n)) keyEquivalent)))))))
+   (for ([k '(prior next home)]) (T* k (begin (new menu-item% [label (symbol->string k)] [parent m] [callback void] [shortcut k]) (settle) (let* ([bar (tell (tell NSApplication sharedApplication) mainMenu)] [sub (tell (tell bar itemAtIndex: #:type _NSInteger 1) submenu)] [n (tell #:type _NSInteger sub numberOfItems)]) (map (lambda (c) (number->string (char->integer c) 16)) (string->list (nstr (tell (tell sub itemAtIndex: #:type _NSInteger (sub1 n)) keyEquivalent))))))))
    (define replaced 0) (define (client) (new (class clipboard-client% (super-new) (inherit add-type) (add-type "TEXT") (define/override (get-data t) "x") (define/override (on-replaced) (set! replaced (add1 replaced))))))
    (send the-clipboard set-clipboard-client (client) 0) (settle) (send the-clipboard set-clipboard-client (client) 0) (settle) (send the-clipboard set-clipboard-string "s" 0) (settle) (send the-clipboard get-clipboard-string 0) (settle) (printf "two clipboard clients replaced: on-replaced ran ~a times\n" replaced)
    (define l (new list-box% [label #f] [parent f] [choices '("a")] [columns '("A" "B")] [style '(single column-headers variable-columns)])) (settle) (T* 'delete-last-column (begin (send l delete-column 1) (settle) (send l get-column-labels)))
