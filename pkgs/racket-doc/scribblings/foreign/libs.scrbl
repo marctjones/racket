@@ -80,15 +80,21 @@ process:
  @item{Try @racket[path] without adding any version or suffix, and
        without converting to an absolute path.}
 
- @item{Try the version-adjusted filenames again, but relative to the
-       current directory. (If @racket[version] is an empty list, no
-       paths are tried in this step.)}
+ @item{If @racket[path] includes a directory, such as in
+       @filepath{./libfish}, try the version-adjusted filenames again,
+       but relative to the current directory. (If @racket[version] is
+       an empty list, no paths are tried in this step.)}
 
- @item{Try @racket[path] without adding any version or suffix, but
-      converted to an absolute path relative to the current
-      directory.}
+ @item{If @racket[path] includes a directory, try @racket[path]
+      without adding any version or suffix, but converted to an
+      absolute path relative to the current directory.}
 
 ]
+
+A @racket[path] without a directory is not tried relative to the current
+directory, since a file there is not necessarily one that the program
+should run. The operating system's own search may still include the
+current directory.
 
 If none of the paths succeed and @racket[fail] is a function, then
 @racket[fail] is called in tail position. If @racket[fail] is

@@ -44,8 +44,12 @@
         lib))
     (define (skip-lib name)
       (begin (set! tried (cons name tried)) #f))
+    ;; A name without a directory is not looked for in the current
+    ;; directory, where the file could be anyone's
+    (define names-directory? (let-values ([(base file dir?) (split-path name)]) (path? base)))
     (define (try-lib-if-exists? name)
-      (cond [(file-exists?/insecure name) (try-lib (fullpath name))]
+      (cond [(not names-directory?) #f]
+            [(file-exists?/insecure name) (try-lib (fullpath name))]
             [else (skip-lib (fullpath name))]))
     (let* ([versions (if (list? version/s) version/s (list version/s))]
 	   [versions (map (lambda (v)

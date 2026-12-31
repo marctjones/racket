@@ -228,6 +228,14 @@
 
 (define test-lib (ffi-lib (build-path test-tmp-dir "foreign-test")))
 
+;; A name without a directory doesn't refer to the current directory,
+;; which the operating system may search anyway on Windows and Mac OS
+(parameterize ([current-directory test-tmp-dir])
+  (test #t ffi-lib? (ffi-lib "./foreign-test"))
+  (when (eq? 'unix (system-type))
+    (test 'none ffi-lib "foreign-test" #:fail (lambda () 'none))
+    (test 'none ffi-lib "foreign-test" '("1" "") #:fail (lambda () 'none))))
+
 (for ([n (in-range 5)])
   (define (ffi name type) (get-ffi-obj name test-lib type))
   (define (test* expected name type proc)

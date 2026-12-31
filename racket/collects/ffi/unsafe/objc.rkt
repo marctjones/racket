@@ -7,7 +7,10 @@
          "atomic.rkt"
          "define.rkt")
 
-(define objc-lib (ffi-lib "libobj" #:fail (lambda () #f)))
+;; The full path, so that no other file is taken for it. If it is #f, functions
+;; are looked for among the libraries that are loaded already.
+(define objc-lib (and (eq? (system-type) 'macosx)
+                      (ffi-lib "/usr/lib/libobjc" #:fail (lambda () #f))))
 
 (define-ffi-definer define-objc objc-lib
   #:provide provide-protected
