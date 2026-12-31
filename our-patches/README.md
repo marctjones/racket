@@ -31,6 +31,10 @@ The first three come from work on Racket for iOS and Android.
 | `racket/src/rktio/rktio_{fd,file}.c` | A fix for Windows, always on: a named pipe can be read and written at once (issue 6). | `'overlapped` in `unsafe-file-descriptor->port`, for a handle made elsewhere |
 | `racket/src/rktio/rktio_fd.c`, `racket/src/io/unsafe` | A fix for Windows, always on: waiting for a pipe or another handle that isn't Racket's own leaves its input there (issue 12). | |
 | `racket/src/rktio/rktio_poll_set.c` | A fix for Windows, always on: waiting for more than 62 sockets, pipes and processes at once no longer keeps a processor busy (issue 62). | |
+| `racket/src/rktio/rktio_network.c` | A fix for Windows, always on: no other process can listen on the port of a listener and take its connections (issue 227). | |
+| `racket/src/ChezScheme/c/schsig.c` | A fix for Windows x64, always on: a bad memory access in C code raises an exception and no longer ends Racket (issue 209). | |
+| `racket/collects/openssl/private/` | A fix for Windows and macOS, always on: loading the system's certificates loses no memory (issue 213). | |
+| `racket/src/rktio/` | Fixes for Windows, always on: `date-dst?` (issue 133), handles left open for each pipe (134), `directory-list` of a drive (135, 214), the system timer after a short sleep (136), output to a console that isn't UTF-8 (137), exit code 259 (138), long links (139), an empty environment (211). | |
 | `pkgs/unix-socket*` | A copy of the library `racket/unix-socket`, with support for Windows (issue 78). | Install the package from `pkgs` |
 | `pkgs/named-pipe*` | `racket/named-pipe`: Windows named pipes, as client and server (issue 60). | Install the package from `pkgs` |
 

@@ -1,0 +1,17 @@
+#lang racket/base
+;; Issue 138: on Windows a process that ended with exit code 259 looked as if it still ran.
+(require "check.rkt")
+(define cmd (build-path (getenv "SystemRoot") "System32" "cmd.exe"))
+(for ([code '(0 7 259)])
+  (define-values (p o i e) (subprocess (current-output-port) #f (current-error-port) cmd "/c" "exit" (number->string code)))
+  (close-output-port i)
+  (check (format "a wait for a process that ends with ~a ends" code) (sync/timeout 10 p))
+  (check-equal (format "status of a process that ended with ~a" code) (subprocess-status p) code))
+(define-values (p o i e) (subprocess #f #f #f cmd))
+(check-equal "status of a process that runs" (subprocess-status p) 'running)
+(check-equal "a wait for it ends at the timeout" (sync/timeout 0.5 p) #f)
+(subprocess-kill p #t)
+(check "a wait for a killed process ends" (sync/timeout 10 p))
+(check-equal "its status" (subprocess-status p) 1)
+(for-each close-input-port (list o e)) (close-output-port i)
+(finish)

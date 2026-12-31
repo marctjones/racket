@@ -1,0 +1,5 @@
+#hash((name . "output that isn't UTF-8 goes wrong in a Windows console")
+      (before . plain)
+      (tests . (("tests/issue-137.rkt")))
+      (timings . ())
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))

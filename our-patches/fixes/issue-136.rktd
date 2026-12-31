@@ -1,0 +1,5 @@
+#hash((name . "a short sleep leaves Windows' timer at a high rate")
+      (before . plain)
+      (tests . (("tests/issue-136.rkt")))
+      (timings . (("fixes/bench-windows-calls.rkt")))
+      (not-on . #hash((unix . "Windows only") (macosx . "Windows only"))))
