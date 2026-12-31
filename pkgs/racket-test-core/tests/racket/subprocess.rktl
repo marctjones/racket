@@ -50,6 +50,17 @@
   (close-input-port (car p))
   (close-input-port (cadddr p)))
 
+;; On Windows, 259 is a valid exit code as well as the code that is
+;; reported for a process that is still running
+(when (eq? 'windows (system-type))
+  (define-values (sp o i e)
+    (subprocess #f #f #f (find-executable-path "cmd.exe") "/c" "exit" "259"))
+  (test sp sync/timeout 30 sp)
+  (test 259 subprocess-status sp)
+  (close-input-port o)
+  (close-output-port i)
+  (close-input-port e))
+
 ;; Generate output to stderr as well as stdout
 
 (define (nosuchfile-test dash nosuchfile)
