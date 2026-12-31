@@ -5,7 +5,7 @@ Tried in Android emulators only (x86_64, Android 11 and 15). The arm64 build has
 
 | Folder | What it is |
 |---|---|
-| `lib/` | `libracketcs.a`, the runtime. Link it with `-llog -lz -lm -ldl` and `-Wl,-z,max-page-size=16384`. Needs Android 11 (API 30) or later. `system.rktd` is for the cross compiler |
+| `lib/` | `libracketcs.a`, the runtime. Link it with `-llog -lz -lm -ldl` and `-Wl,-z,max-page-size=16384`; into a shared library, which an app needs, also with `-Wl,-Bsymbolic`. Needs Android 11 (API 30) or later. `system.rktd` is for the cross compiler |
 | `include/` | `racketcs.h`, `racketcsboot.h`, `chezscheme.h` |
 | `boot/` | `petite.boot`, `scheme.boot`, `racket.boot`, uncompressed for a fast start. Give them to `racket_boot` as files or from memory, in this order |
 | `collects/`, `etc/` | Racket's base libraries, compiled for this processor |
