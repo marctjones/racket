@@ -78,6 +78,12 @@
      ;; encode all non-ascii
      (string->jsexpr (jsexpr->string (N x 'null) #:encode 'all))
      => (N x 'null)))
+  ;; long strings, with something to escape at the start, in the middle and at the end
+  (for ([c (list "\n" "\"" "\\" "\0" "\177" "\u03BB" "\U1D11E")])
+    (define s (string-append c (make-string 5000 #\a) c c (make-string 5000 #\u3BC) c))
+    (test (string->jsexpr (jsexpr->string s)) => s
+          (string->jsexpr (jsexpr->string s #:encode 'all)) => s))
+  (test (jsexpr->string "a\U1D11E z" #:encode 'all) => "\"a\\ud834\\udd1e z\"")
   ;; also test some specific expected encodings
   (test (jsexpr->string "\0\1\2\3") => "\"\\u0000\\u0001\\u0002\\u0003\""
         (jsexpr->string "\b\n\r\f\t\\\"") => "\"\\b\\n\\r\\f\\t\\\\\\\"\""
