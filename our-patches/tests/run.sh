@@ -20,6 +20,8 @@ echo '#hash((catalogs . ()))' > "$T/off/config.rktd"
 try env PLTCONFIGDIR="$T/on" "$RACKET" "$HERE/no-code-download.rkt" on
 try env PLTCONFIGDIR="$T/off" "$RACKET" "$HERE/no-code-download.rkt" off
 
+try env PLTADDONDIR="$T/addon" "$RACKET" "$HERE/port-specials.rkt"
+
 # the Chez Scheme that the build made for this machine
 SCHEME=${SCHEME:-$(find "$ROOT/racket/src/build/cs/c/ChezScheme" -path '*/bin/*/scheme' ! -path '*/pb/*' 2>/dev/null | head -1)}
 if [ -n "$SCHEME" ]; then
