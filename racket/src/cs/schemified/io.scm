@@ -40925,29 +40925,42 @@
                       (values #f self_0))))
                  (values #f evt_0)))))))))))
 (define 1/unsafe-poll-ctx-fd-wakeup
-  (|#%name|
-   unsafe-poll-ctx-fd-wakeup
-   (lambda (poll-ctx_0 fd_0 mode_0)
-     (if poll-ctx_0
-       (sandman-poll-ctx-add-poll-set-adder!
-        poll-ctx_0
-        (lambda (ps_0)
-          (let ((rfd_0
-                 (let ((app_0 (unsafe-place-local-ref cell.1)))
-                   (|#%app|
-                    rktio_system_fd
-                    app_0
-                    fd_0
-                    (bitwise-ior 128 (if (eq? mode_0 'read) 1 2))))))
-            (begin
-              (|#%app|
-               rktio_poll_add
-               (unsafe-place-local-ref cell.1)
-               rfd_0
-               ps_0
-               (if (eq? mode_0 'read) 1 2))
-              (|#%app| rktio_forget (unsafe-place-local-ref cell.1) rfd_0)))))
-       (void)))))
+  (let ((unsafe-poll-ctx-fd-wakeup_0
+         (|#%name|
+          unsafe-poll-ctx-fd-wakeup
+          (lambda (poll-ctx2_0 fd3_0 mode4_0 socket?1_0)
+            (if poll-ctx2_0
+              (sandman-poll-ctx-add-poll-set-adder!
+               poll-ctx2_0
+               (lambda (ps_0)
+                 (let ((rfd_0
+                        (let ((app_0 (unsafe-place-local-ref cell.1)))
+                          (|#%app|
+                           rktio_system_fd
+                           app_0
+                           fd3_0
+                           (bitwise-ior
+                            (if socket?1_0 128 0)
+                            (if (eq? mode4_0 'read) 1 2))))))
+                   (begin
+                     (|#%app|
+                      rktio_poll_add
+                      (unsafe-place-local-ref cell.1)
+                      rfd_0
+                      ps_0
+                      (if (eq? mode4_0 'read) 1 2))
+                     (|#%app|
+                      rktio_forget
+                      (unsafe-place-local-ref cell.1)
+                      rfd_0)))))
+              (void))))))
+    (|#%name|
+     unsafe-poll-ctx-fd-wakeup
+     (case-lambda
+      ((poll-ctx_0 fd_0 mode_0)
+       (unsafe-poll-ctx-fd-wakeup_0 poll-ctx_0 fd_0 mode_0 #t))
+      ((poll-ctx_0 fd_0 mode_0 socket?1_0)
+       (unsafe-poll-ctx-fd-wakeup_0 poll-ctx_0 fd_0 mode_0 socket?1_0))))))
 (define 1/unsafe-poll-ctx-eventmask-wakeup
   (|#%name|
    unsafe-poll-ctx-eventmask-wakeup
@@ -41087,7 +41100,7 @@
                      rktio_system_fd
                      (unsafe-place-local-ref cell.1)
                      system-fd_0
-                     16515)
+                     24707)
                     (end-rktio)))))
            (let ((temp14_0 (string->symbol (1/bytes->string/utf-8 name_0))))
              (let ((temp15_0 (not (memq 'no-close mode_0))))

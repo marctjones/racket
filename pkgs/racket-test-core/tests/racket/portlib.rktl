@@ -1531,6 +1531,46 @@
 
 ;; --------------------------------------------------
 
+;; A socket in blocking mode must not block other Racket threads
+
+(when (memq (system-type) '(unix macosx))
+  (define socketpair
+    (get-ffi-obj 'socketpair #f (_fun _int _int _int (v : (_vector o _int 2)) -> (r : _int) -> (and (zero? r) v))))
+  (define AF_UNIX 1)
+  (define SOCK_STREAM 1)
+  (define v (socketpair AF_UNIX SOCK_STREAM 0))
+  (test #t vector? v)
+  (define-values (i o) (unsafe-socket->port (vector-ref v 0) #"a" '()))
+  (define-values (other-i other-o) (unsafe-socket->port (vector-ref v 1) #"b" '()))
+  ;; If the read blocks in the system, then the write never happens, and this test hangs
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" other-o) (flush-output other-o)))
+  (test #"x" read-bytes 1 i)
+  ;; More than the system's buffers hold
+  (define n 5000000)
+  (thread (lambda () (write-bytes (make-bytes n 65) o) (close-output-port o)))
+  (test n bytes-length (read-bytes n other-i))
+  (for-each close-input-port (list i other-i))
+  (close-output-port other-o))
+
+;; --------------------------------------------------
+;; The wakeup for a file descriptor that is not a socket
+
+(when (memq (system-type) '(unix macosx))
+  (define pipe (get-ffi-obj 'pipe #f (_fun (v : (_vector o _int 2)) -> (r : _int) -> (and (zero? r) v))))
+  (define v (pipe))
+  (test #t vector? v)
+  (define o (unsafe-file-descriptor->port (vector-ref v 1) 'pipe '(write)))
+  (define i (unsafe-file-descriptor->port (vector-ref v 0) 'pipe '(read)))
+  (define evt (unsafe-fd->evt (vector-ref v 0) 'read #f))
+  (test #f sync/timeout 0.1 evt)
+  (thread (lambda () (sleep 0.1) (write-bytes #"x" o) (flush-output o)))
+  (test evt sync/timeout 10 evt)
+  (unsafe-fd->evt (vector-ref v 0) 'remove #f)
+  (close-input-port i)
+  (close-output-port o))
+
+;; --------------------------------------------------
+
 (when (memq (system-type) '(unix macosx))
   (define open (get-ffi-obj 'open #f (_fun _path _int -> _int)))
   (define O_RDWR #x0002) ; probably

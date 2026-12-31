@@ -29,9 +29,8 @@ They come from work on Racket for iOS and Android.
 
 Seen in 9.4 (Windows) and 9.3 (Linux). Two are corrected, each with a test in `pkgs/racket-test-core/tests/racket/portlib.rktl`:
 
-1. `unsafe-socket->port` crashed or hung, since it handed the system's number on as rktio's own structure (issue 3). The test was run on Linux, not on Windows.
-2. `unsafe-poll-ctx-fd-wakeup` took a socket for a file on Windows and polled without sleeping (issue 4). Not run on Windows, the only system where it matters.
-   `unsafe-fd->evt` with `#f` for `socket?` is still wrong there: it hands a file's handle to the same function.
+1. `unsafe-socket->port` crashed or hung, since it handed the system's number on as rktio's own structure (issue 3). It now also puts the socket into non-blocking mode; a blocking one stopped all of Racket.
+2. `unsafe-poll-ctx-fd-wakeup` took a socket for a file on Windows and polled without sleeping (issue 4). It now takes a `socket?` argument, which `unsafe-fd->evt` passes on. The case of a handle that is not a socket was not run on Windows.
 
 Left:
 

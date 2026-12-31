@@ -155,7 +155,7 @@
   [unsafe-place-local-ref (known-procedure/no-prompt 2)]
   [unsafe-place-local-set! (known-procedure/no-prompt 4)]
   [unsafe-poll-ctx-eventmask-wakeup (known-procedure 4)]
-  [unsafe-poll-ctx-fd-wakeup (known-procedure 8)]
+  [unsafe-poll-ctx-fd-wakeup (known-procedure 24)]
   [unsafe-poll-ctx-milliseconds-wakeup (known-procedure 4)]
   [unsafe-poll-fd (known-procedure 12)]
   [unsafe-poller (known-constant)]
