@@ -645,6 +645,15 @@
 ;; dropping leaves interior nodes carrying a size vector, which copying and
 ;; snapshotting have to cope with
 
+;; dropping more than once, where the index continues into a subtree
+(for ([size (in-list '(100 1100 3000 40000))])
+  (define tl (list->treelist (range size)))
+  (for ([i (in-range 0 size (quotient size 20))])
+    (define d1 (treelist-drop tl i))
+    (test (range i size) treelist->list d1)
+    (for ([j (in-range 0 (- size i) (quotient size 10))])
+      (test (range (+ i j) size) treelist->list (treelist-drop d1 j)))))
+
 (let ()
   (define mtl (list->mutable-treelist (range 200)))
   (mutable-treelist-drop! mtl 12)
