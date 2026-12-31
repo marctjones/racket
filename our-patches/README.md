@@ -12,7 +12,16 @@ They come from work on Racket for iOS and Android.
 | `racket/collects/ffi/unsafe/private/ffi-lib.rkt` | `ffi-lib` loads another file in a library's place, and looks for a missing absolute path by its base name. The lookup by base name in Racket's library folders is always on. | `PLT_FFI_LIB_REDIRECT="name=path;folder"` |
 | `racket/collects/net/no-code-download.rkt` and its users | The package manager, git checkouts and PLaneT refuse to download code. | `code-download-disabled` as `#t` in `config.rktd` |
 
-`our-patches/tests/run.sh` tests them after a build.
+`our-patches/tests/run.sh` tests them after a build, and `our-patches/tests/pbchunk.sh` tests pbchunk from start to finish (it builds a
+Chez Scheme for portable bytecode first, about a minute).
+
+## More tests
+
+- `our-patches/tests/random.rkt` compares lists, hash tables, numbers, the compiler, fasl, JSON, UTF-8, regular expressions and more
+  with simple models, on random values. A failure prints the seed that repeats it.
+- `our-patches/suite/run-suite.rkt` runs Racket's own suite, one result for each file. `compare.rkt` shows where two systems differ.
+  The tag `suite-<n>` runs both on Linux, macOS and Windows (`.github/workflows/our-suite.yml`). Run it without `PLTADDONDIR`, which
+  file.rktl does not expect.
 
 ## Rules
 

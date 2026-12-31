@@ -1,0 +1,71 @@
+# Ours, not Racket's. Builds this source on four systems, runs Racket's own test suite and our tests on each,
+# and compares the results. It runs on pull requests that change the suite's own files, and for a tag `suite-<n>`.
+name: Compare systems
+on:
+  pull_request:
+    paths: ['our-patches/suite/**', '.github/workflows/our-suite.yml']
+  push:
+    tags: ['suite-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CATALOG: https://download.racket-lang.org/releases/9.4/catalog/
+jobs:
+  suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          make base JOBS=4 PKGS=
+          echo "$PWD/racket/bin" >> "$GITHUB_PATH"
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call racket\src\worksp\msvcprep.bat x86_amd64
+          nmake cs-base RACKETCS_SUFFIX=
+          echo %cd%\racket>> %GITHUB_PATH%
+      - name: Install the test packages, from this source where it has them
+        shell: bash
+        run: |
+          racket -l- raco pkg config -i --set catalogs "$CATALOG"
+          racket -l- raco pkg install -i --auto --no-docs --skip-installed --link pkgs/racket-lib pkgs/base \
+            pkgs/compiler-lib pkgs/zo-lib pkgs/at-exp-lib pkgs/sandbox-lib pkgs/net-lib pkgs/racket-index \
+            pkgs/sequence-tools-lib pkgs/racket-test-core pkgs/racket-test pkgs/net-test
+      - name: Racket's own suite
+        shell: bash
+        continue-on-error: true
+        run: racket our-patches/suite/run-suite.rkt -t 1200 -o "results-${{ matrix.os }}.rktd"
+      - name: Random tests
+        if: always()
+        shell: bash
+        run: racket our-patches/tests/random.rkt --seconds 20
+      - name: Tests of our patches
+        if: always() && runner.os != 'Windows'
+        run: our-patches/tests/run.sh && our-patches/tests/pbchunk.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.os }}
+          path: results-*.rktd
+  compare:
+    needs: suite
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          sudo apt-get update && sudo apt-get install -y racket
+          racket our-patches/suite/compare.rkt results-*.rktd | tee comparison.md >> "$GITHUB_STEP_SUMMARY"
+          cat comparison.md
