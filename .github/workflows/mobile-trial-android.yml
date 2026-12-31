@@ -4,7 +4,7 @@ name: Try on Android
 on:
   push:
     branches: [claude/project-thread-mz2gc0]
-    paths: ['.github/workflows/mobile-trial-android.yml']
+    paths: ['.github/workflows/mobile-trial-android.yml', 'our-patches/mobile-trial/embed.*']
 permissions:
   contents: read
 concurrency:
@@ -35,6 +35,26 @@ jobs:
           make install > inst.log 2>&1 || { tail -60 inst.log; exit 1; }
           tail -4 make.log; file ../../bin/racket
           llvm-readelf -lW ../../bin/racket | grep LOAD
+      - name: Library, headers and boot files for an app, and a module compiled here
+        run: |
+          grep -h iconv racket/src/build/conf.log racket/src/build/make.log | head
+          B=racket/src/build/cs/c; K=kit-${{ matrix.cpu }}; mkdir -p $K/boot
+          cp racket/lib/libracketcs.a $K/; cp racket/include/{chezscheme,racketcs,racketcsboot}.h $K/
+          for f in petite scheme racket; do cp $B/$f-v.boot $K/boot/$f.boot; done
+          H=$(find racket/src/build -path '*local*' -name racketcs -type f | head -1); echo "host: $H"
+          mkdir -p mod && cp our-patches/mobile-trial/embed.rkt mod/
+          M=$([ ${{ matrix.cpu }} = x86_64 ] && echo ta6le || echo tarm64le)
+          $H -X racket/collects -G racket/etc --cross --cross-compiler $M $PWD/$B -l- raco make -v mod/embed.rkt
+          head -c 60 mod/compiled/embed_rkt.zo | strings; cp -R mod/compiled $K/; echo '#lang not-this-file' > $K/embed.rkt
+          T=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
+          $T/${{ matrix.cpu }}-linux-android30-clang -O2 -fPIC -I$K our-patches/mobile-trial/embed.c $K/libracketcs.a \
+            -Wl,--export-dynamic -Wl,-z,max-page-size=16384 -llog -lz -lm -ldl -o $K/embed
+          du -sh $K/* ; tar czf $K.tgz $K/libracketcs.a $K/*.h $K/boot; sha256sum $K.tgz; ls -l $K.tgz
+      - uses: actions/upload-artifact@v4
+        if: matrix.image != 'system-images;android-30;default;x86_64'
+        with:
+          name: racket-9.4-android-${{ matrix.cpu }}
+          path: kit-*.tgz
       - name: Run in the emulator
         if: matrix.image != ''
         timeout-minutes: 30
@@ -48,6 +68,10 @@ jobs:
           emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > emu.log 2>&1 &
           timeout 600 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -30 emu.log; exit 1; }
           adb shell 'getprop ro.build.version.release; getconf PAGE_SIZE; getenforce; uname -m'
-          tar cf r.tar --exclude=racket/src racket our-patches/mobile-trial pkgs/racket-test-core/tests/racket
+          tar cf r.tar --exclude=racket/src racket our-patches/mobile-trial pkgs/racket-test-core/tests/racket kit-x86_64
           adb push r.tar /data/local/tmp/ | tail -1
           adb shell 'cd /data/local/tmp && tar xf r.tar && rm r.tar && export TMPDIR=/data/local/tmp HOME=/data/local/tmp && sh our-patches/mobile-trial/run.sh $PWD/racket/bin/racket $PWD $PWD/pkgs/racket-test-core/tests/racket'
+          echo "== inside a program"
+          adb logcat -c
+          adb shell 'cd /data/local/tmp && mv kit-x86_64/* racket/ && export PLT_COMPILED_FILE_CHECK=exists TMPDIR=$PWD HOME=$PWD && racket/embed $PWD/racket; echo "exit $?"'
+          adb logcat -d -s RacketTrial -v time | cut -c1-300
