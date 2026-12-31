@@ -330,7 +330,7 @@
 
 ;; In atomic mode (as promised with `custodian-shut-down?`
 (define (do-custodian-shutdown-all c [only-at-exit? #f])
-  (lock-custodians)
+  (lock-custodians-for-shutdown)
   (unless (custodian-shut-down? c)
     (set-custodian-shut-down! c)
     (when (custodian-sync-futures? c)
@@ -363,7 +363,7 @@
     (remove-limit-custodian! c)
     (set-custodian-memory-limits! c null)
     (host:enable-interrupts))
-  (unlock-custodians))
+  (unlock-custodians-for-shutdown))
 
 (define (custodian-get-shutdown-sema c)
   (lock-custodians)

@@ -1672,5 +1672,20 @@
   (test (void) thread-wait posting-thread (lambda () #f)))
 
 ; --------------------
+; Shutting down a custodian must not wait forever for a thread that needs the custodian lock
+
+(let ()
+  (define (work)
+    (for ([i 3000]) (make-string 5000))
+    (work))
+  (for ([i 100])
+    (define c (make-custodian))
+    (define t (parameterize ([current-custodian (if (even? i) c (make-custodian c))])
+                (thread #:pool 'own work)))
+    (sleep (* 0.0005 (modulo i 6)))
+    (custodian-shutdown-all c)
+    (test #t thread-dead? t)))
+
+; --------------------
 
 (report-errs)

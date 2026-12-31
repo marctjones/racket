@@ -21,6 +21,9 @@
 
          lock-custodians
          unlock-custodians
+         lock-custodians-for-shutdown
+         unlock-custodians-for-shutdown
+         call-with-custodians-unlocked-for-shutdown
          init-custodian-lock!
          assert-custodians-locked)
 
@@ -37,6 +40,35 @@
   (host:mutex-release custodian-lock)
   (assert-pop-lock-level! 'custodian)
   (end-uninterruptible))
+
+;; Number of nested `lock-custodians-for-shutdown` calls; used only by
+;; the place's main pthread in atomic mode
+(define-place-local shutdown-lock-depth 0)
+
+;; Like `lock-custodians`, but the lock can be suspended with
+;; `call-with-custodians-unlocked-for-shutdown`
+(define (lock-custodians-for-shutdown)
+  (lock-custodians)
+  (set! shutdown-lock-depth (add1 shutdown-lock-depth)))
+(define (unlock-custodians-for-shutdown)
+  (set! shutdown-lock-depth (sub1 shutdown-lock-depth))
+  (unlock-custodians))
+
+;; Called in atomic mode in the place's main pthread. If a custodian
+;; shutdown is in progress, gives up the custodian lock while calling
+;; `thunk`, so that `thunk` can wait for another pthread that needs the
+;; lock before it can get to a stopping point. That's ok because a
+;; custodian is marked as shut down before its children are visited, so
+;; other pthreads will not change its children, meanwhile.
+(define (call-with-custodians-unlocked-for-shutdown thunk)
+  (define depth shutdown-lock-depth)
+  (set! shutdown-lock-depth 0)
+  (for ([i (in-range depth)])
+    (unlock-custodians))
+  (thunk)
+  (for ([i (in-range depth)])
+    (lock-custodians))
+  (set! shutdown-lock-depth depth))
 
 (define (init-custodian-lock!)
   (set! custodian-lock (host:make-mutex)))

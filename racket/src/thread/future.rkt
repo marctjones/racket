@@ -742,8 +742,9 @@
           (unless done?
             (drain-async-callbacks)
             ;; relying on the fact that an asychornous callback post
-            ;; will also wake up the place
-            (sleep-this-place)
+            ;; will also wake up the place; the future may need the
+            ;; custodian lock to get to a stopping point
+            (call-with-custodians-unlocked-for-shutdown sleep-this-place)
             (lock-acquire (future*-lock f))
             (loop)))])]
     [else
@@ -1164,8 +1165,9 @@
     (unless done?
       (drain-async-callbacks)
       ;; relying on the fact that an asychornous callback post
-      ;; will also wake up the place
-      (sleep-this-place)
+      ;; will also wake up the place; a worker may need the custodian
+      ;; lock before it can check in
+      (call-with-custodians-unlocked-for-shutdown sleep-this-place)
       (loop))))
 
 ;; in atomic mode
