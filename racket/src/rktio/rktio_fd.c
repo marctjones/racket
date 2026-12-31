@@ -1492,6 +1492,7 @@ static void WindowsFDICleanup(Win_FD_Input_Thread *th, int close_mode)
   CloseHandle(th->lock_sema);
   CloseHandle(th->checking_sema);
   CloseHandle(th->ready_sema);
+  CloseHandle(th->thread);
 
   if (close_mode != -1)
     CloseHandle(th->fd);
@@ -2345,6 +2346,7 @@ static void WindowsFDOCleanup(Win_FD_Output_Thread *oth, int close_mode)
 {
   CloseHandle(oth->lock_sema);
   CloseHandle(oth->work_sema);
+  CloseHandle(oth->ready_sema);
 
   if (close_mode != -1)
     CloseHandle(oth->fd);
