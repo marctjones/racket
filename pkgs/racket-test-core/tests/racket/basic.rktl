@@ -3554,6 +3554,24 @@
   (list? (list* 1 2 p))
   (test 1 hash-ref ht p #f))
 
+;; Check `equal?` on large values, on cycles, and on values that share
+;; parts, where comparing without recording would take exponential time
+
+(let ()
+  (define (cycle l) (let ([p (make-placeholder #f)]) (placeholder-set! p (append l p)) (make-reader-graph p)))
+  (define (shared d end) (if (zero? d) end (let ([v (shared (sub1 d) end)]) (cons v v))))
+  (define (ones n) (for/list ([i (in-range n)]) 1))
+  (test #t 'long (equal? (ones 100000) (ones 100000)))
+  (test #f 'long (equal? (ones 100000) (append (ones 99999) '(2))))
+  ;; not as arguments of `test`, since it prints them:
+  (test #t 'shared (equal? (shared 1000 1) (shared 1000 1)))
+  (test #f 'shared (equal? (shared 1000 1) (shared 1000 2)))
+  (for ([i (in-range 100)])
+    (define n (add1 (random 1000)))
+    (test #t equal? (cycle (ones n)) (cycle (ones (add1 (random 1000)))))
+    (test #f equal? (cycle (ones n)) (cycle (append (ones n) '(2))))
+    (test #t equal-always? (cycle (ones n)) (cycle (ones n)))))
+
 ;; Check that hash-table cycles don't lead to an
 ;;  explosion in the time to compute a hash code.
 (let ()

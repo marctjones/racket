@@ -208,32 +208,52 @@
 
 ;; ----------------------------------------
 
-;; Use a hash table to detect cycles and sharing,
-;; but only start using it if a comparison goes
-;; deep enough.
+;; Use a hash table to detect cycles and sharing, but only start using
+;; it if a comparison goes deep enough. Recording every pair of objects
+;; in a table is much slower than comparing them, so take turns after
+;; that: record `equal-recorded-steps` steps, then compare a random
+;; number of steps without recording, and so on. Finding a pair that is
+;; recorded already means that there is a cycle or sharing, so keep
+;; recording as long as that happens. This is the "interleave" strategy of
+;; Adams and Dybvig, "Efficient Nondestructive Equality Checking for
+;; Trees and Graphs", ICFP 2008. The number of steps must be random, so
+;; that a cycle can't always pass by while nothing is recorded.
+
+;; A context is #f or a mutable pair: the number of steps to go
+;; without recording, where 0 or less means to record, and a
+;; table or #f
+
+(define equal-first-steps 256)
+(define equal-unrecorded-steps 800)
+(define equal-recorded-steps 40)
 
 (define (deeper-context ctx)
   (cond
    [ctx
-    (let ([v (#%unbox ctx)])
-      (when (fixnum? v)
-        (if (fx= v 0)
-            (#%set-box! ctx (make-eq-hashtable))
-            (#%set-box! ctx (fx1- v)))))
+    (let ([n (fx1- (#%car ctx))])
+      (#%set-car! ctx (if (fx= n (fx- equal-recorded-steps))
+                          (fx1+ (#%random equal-unrecorded-steps))
+                          n)))
     ctx]
-   [else (box 32)]))
+   [else (#%cons equal-first-steps #f)]))
 
 (define (check-union-find ctx a b)
   (cond
    [(and ctx
-         (hashtable? (#%unbox ctx)))
-    (let ([ht (#%unbox ctx)])
+         (fx<= (#%car ctx) 0))
+    (let ([ht (or (#%cdr ctx)
+                  (let ([ht (make-eq-hashtable)])
+                    (#%set-cdr! ctx ht)
+                    ht))])
       (let ([av (union-find ht a)]
             [bv (union-find ht b)])
-        (or (eq? av bv)
-            (begin
-              (hashtable-set! ht av bv)
-              #f))))]
+        (cond
+         [(eq? av bv)
+          (#%set-car! ctx 0)
+          #t]
+         [else
+          (hashtable-set! ht av bv)
+          #f])))]
    [else #f]))
 
 (define (union-find ht a)
