@@ -121,7 +121,7 @@
       (putenv "TEMP" (find-dir "Temporary directory" "C:/Temp" "C:/tmp")))
     (when 64bit? (putenv "Platform" "X64"))))
 
-(require dynext/compile dynext/link racket/runtime-path)
+(require dynext/compile dynext/link racket/runtime-path compiler/find-exe)
 (define-runtime-path here ".")
 
 (define test-tmp-dir
@@ -228,13 +228,24 @@
 
 (define test-lib (ffi-lib (build-path test-tmp-dir "foreign-test")))
 
-;; A name without a directory doesn't refer to the current directory,
-;; which the operating system may search anyway on Windows and Mac OS
+;; A name without a directory doesn't refer to the current directory
 (parameterize ([current-directory test-tmp-dir])
   (test #t ffi-lib? (ffi-lib "./foreign-test"))
-  (when (eq? 'unix (system-type))
-    (test 'none ffi-lib "foreign-test" #:fail (lambda () 'none))
-    (test 'none ffi-lib "foreign-test" '("1" "") #:fail (lambda () 'none))))
+  ;; In a new process, so that the operating system has the same current
+  ;; directory, and the library isn't loaded already
+  (define (loads? name)
+    (define-values (sp out in err)
+      (subprocess #f #f #f (find-exe)
+                  "-l" "racket/base" "-l" "ffi/unsafe"
+                  "-e" (format "(exit (if (ffi-lib ~s #:fail (lambda () #f)) 10 20))" name)))
+    (close-output-port in)
+    (subprocess-wait sp)
+    (close-input-port out)
+    (close-input-port err)
+    (subprocess-status sp))
+  (test 10 loads? "./foreign-test")
+  (test 20 loads? "foreign-test")
+  (test 20 loads? (path->string (path-add-extension "foreign-test" (system-type 'so-suffix) #"."))))
 
 (for ([n (in-range 5)])
   (define (ffi name type) (get-ffi-obj name test-lib type))

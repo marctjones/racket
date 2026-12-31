@@ -93,8 +93,9 @@ process:
 
 A @racket[path] without a directory is not tried relative to the current
 directory, since a file there is not necessarily one that the program
-should run. The operating system's own search may still include the
-current directory.
+should run. The current directory is also left out of the operating
+system's own search, unless an environment variable such as
+@envvar{PATH} or @envvar{LD_LIBRARY_PATH} includes it.
 
 If none of the paths succeed and @racket[fail] is a function, then
 @racket[fail] is called in tail position. If @racket[fail] is

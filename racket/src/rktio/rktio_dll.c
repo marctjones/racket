@@ -14,9 +14,18 @@ static void get_dl_error(rktio_t *rktio);
 
 static void free_dll(rktio_dll_t *dll);
 
+#ifdef __APPLE__
+# include <unistd.h>
+# include <limits.h>
+#endif
+
 /*========================================================================*/
 /* Opening a DLL                                                          */
 /*========================================================================*/
+
+/* A name without a directory is left to the system's search. On Mac OS
+   and Windows, that search includes the current directory, where the
+   file could be anyone's, so we take the current directory out. */
 
 #ifdef RKTIO_SYSTEM_UNIX
 #include <dlfcn.h>
@@ -28,6 +37,69 @@ typedef HANDLE dll_handle_t;
 static dll_open_proc LoadLibraryHook;
 static dll_close_proc FreeLibraryHook;
 static dll_find_object_proc GetProcAddressHook;
+#endif
+
+#ifdef __APPLE__
+static void *open_in_path(const char *dirs, const char *name, int flags)
+{
+  char path[PATH_MAX];
+  void *handle;
+
+  while (dirs && *dirs) {
+    const char *end = strchr(dirs, ':');
+    size_t len = (end ? (size_t)(end - dirs) : strlen(dirs));
+    if ((dirs[0] == '/') && (len + strlen(name) + 2 <= sizeof(path))) {
+      memcpy(path, dirs, len);
+      path[len] = '/';
+      strcpy(path + len + 1, name);
+      handle = dlopen(path, flags);
+      if (handle) return handle;
+    }
+    dirs = (end ? end + 1 : NULL);
+  }
+
+  return NULL;
+}
+
+static void *system_dlopen(const char *name, int flags)
+{
+  void *handle;
+  const char *fallback;
+
+  /* The system's own search is fine if it cannot find the file in the
+     current directory */
+  if (!name || strchr(name, '/') || access(name, F_OK))
+    return dlopen(name, flags);
+
+  handle = dlopen(name, flags | RTLD_NOLOAD);
+  if (handle) return handle;
+
+  handle = open_in_path(getenv("DYLD_LIBRARY_PATH"), name, flags);
+  if (handle) return handle;
+
+  /* Keep the default last, so that dlerror() has a message even if the
+     variable is empty */
+  fallback = getenv("DYLD_FALLBACK_LIBRARY_PATH");
+  if (fallback) {
+    handle = open_in_path(fallback, name, flags);
+    if (handle) return handle;
+  }
+  return open_in_path("/usr/local/lib:/usr/lib", name, flags);
+}
+#elif defined(RKTIO_SYSTEM_UNIX)
+# define system_dlopen(name, flags) dlopen(name, flags)
+#endif
+
+#ifdef RKTIO_SYSTEM_WINDOWS
+static void remove_current_directory_from_search(void)
+{
+  wchar_t dir[2];
+
+  /* A directory that the program has set takes the place of the current
+     directory already. Otherwise, an empty string removes it. */
+  if (!GetDllDirectoryW(2, dir))
+    SetDllDirectoryW(L"");
+}
 #endif
 
 struct rktio_dll_t {
@@ -83,7 +155,7 @@ rktio_dll_t *rktio_dll_open(rktio_t *rktio, rktio_const_string_t name, rktio_boo
 # if defined(__CYGWIN32__) || defined(__ANDROID__)
   if (!name) { handle = RTLD_DEFAULT; null_ok = 1; } else
 # endif
-    handle = dlopen(name, RTLD_NOW | (as_global ? RTLD_GLOBAL : RTLD_LOCAL));
+    handle = system_dlopen(name, RTLD_NOW | (as_global ? RTLD_GLOBAL : RTLD_LOCAL));
 
   if (!handle && !null_ok)
     get_dl_error(rktio);
@@ -102,6 +174,7 @@ rktio_dll_t *rktio_dll_open(rktio_t *rktio, rktio_const_string_t name, rktio_boo
     if (handle) {
       hook_handle = 1;
     } else {
+      remove_current_directory_from_search();
       handle = LoadLibraryExW(WIDE_PATH_temp(name),
                               NULL,
                               LOAD_WITH_ALTERED_SEARCH_PATH);
