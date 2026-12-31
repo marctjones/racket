@@ -48,4 +48,14 @@ patch/137-console-bytes
 patch/138-exit-code-259
 patch/139-small-windows-faults
 patch/211-empty-environment
+patch/275-direct-call-rest-contract
+patch/276-arrow-stronger-rest
+patch/277-struct-dc-invariant-change
+patch/278-struct-dc-stronger-fields
+patch/279-random-generate-struct-dc-keywords
+patch/280-dynamic-arrow-optional
+patch/281-arrow-impersonator-rest
+patch/282-opt-c-struct-dc-error
+patch/283-small-contract-faults
+patch/380-object-c-bare-method-order
 patch/ci-9.4-machines
