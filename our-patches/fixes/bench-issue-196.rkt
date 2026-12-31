@@ -1,0 +1,21 @@
+#lang racket/base
+;; Measures what the patch for issue 196 changed: call-with-values with one value. For before-after.rkt.
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define z 5)
+(set! z 6)
+(define (id x) (if (eq? x 'no) (id x) x))
+(define (in-loop) (for/fold ([s 0]) ([i (in-range 1000)]) (call-with-values (lambda () (+ i z)) (lambda (y) (id (+ s y))))))
+(measure "1,000 plain uses" 20000 (in-loop))
+(define (tail y) (call-with-values (lambda () (id y)) (lambda (x) (with-continuation-mark 'k x (id (continuation-mark-set-first #f 'k))))))
+(measure "with a continuation mark in the body" 2000000 (tail z))
+(define p (make-parameter 0))
+(define (param y) (parameterize ([p y]) (call-with-values (lambda () (id y)) (lambda (x) (with-continuation-mark 'k x (p))))))
+(measure "within parameterize" 500000 (param z))

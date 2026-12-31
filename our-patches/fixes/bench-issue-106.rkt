@@ -1,0 +1,21 @@
+#lang racket/base
+;; Measures what the patch for issue 106 changed: hash-copy. For before-after.rkt.
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define (chap h)
+  (chaperone-hash h (lambda (h k) (values k (lambda (h k v) v))) (lambda (h k v) (values k v)) (lambda (h k) k) (lambda (h k) k)))
+(for ([make (list make-hasheqv make-weak-hasheqv make-hasheq)] [name '("hasheqv" "weak hasheqv" "hasheq")])
+  (define h (make))
+  (for ([i 1000]) (hash-set! h i i))
+  (define c (chap h))
+  (measure (format "copy a chaperoned ~a of 1,000 fixnums" name) 1000 (hash-copy c)))
+(define h (make-hasheqv (for/list ([i 1000]) (cons (+ i 0.5) i))))
+(define c (chap h))
+(measure "copy a chaperoned hasheqv of 1,000 flonums" 1000 (hash-copy c))
