@@ -1,0 +1,44 @@
+# Our own patches to Racket
+
+This branch starts at Racket 9.4 (`v9.4`). It holds patches that we keep for ourselves.
+
+## Rules
+
+- Nothing here is submitted to Racket's developers unless Marc asks for it, and nobody proposes it to him.
+- Describe a fault in words. No links to Racket's issues or pull requests in commit messages: GitHub shows such links on their pages.
+- This repository is public. A fault with security consequences does not go into its branches, commit messages or issues. Tell Marc instead.
+- One patch is one commit, with a test, so that each can be taken alone and carried to the next Racket.
+
+## Building
+
+`make base JOBS=4` builds a minimal Racket in `racket/`. `racket/bin/racket` runs it.
+
+## First: sockets that are not Racket's own
+
+Seen in 9.4 (Windows) and 9.3 (Linux). The source of the first two was the same on Racket's `master` on 2026-12-30.
+
+1. `unsafe-socket->port` crashes. `racket/src/io/unsafe/port.rkt` hands the system's number to `open-input-output-tcp`, which wants rktio's own structure.
+   `unsafe-file-descriptor->port`, just above it, calls `rktio_system_fd` first. A socket needs that with `RKTIO_OPEN_SOCKET`.
+2. `unsafe-poll-ctx-fd-wakeup` (`racket/src/io/unsafe/schedule.rkt`) leaves out `RKTIO_OPEN_SOCKET`. On Windows the socket is then waited for as a file, and a
+   program that waits with `unsafe-fd->evt` looks again without sleeping. `unsafe-fd->evt` in `racket/collects/ffi/unsafe/port.rkt` knows
+   whether it has a socket, but has no way to say so.
+3. `unsafe-socket->semaphore` gave no answer within 15 seconds on Windows. Not looked into.
+
+After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.scm` has to be made again; Racket's build notes say how.
+
+## Then
+
+4. Unix domain sockets on Windows (10 version 1803 and later) for the library `racket/unix-socket`. It lives in a repository of its own, not in this one.
+   `windows-sockets-trial/winsock.rkt` is a layer that worked on Windows Server 2025 without any change to Racket, and `windows-results.txt` is what
+   the trial printed. With 1 and 2 corrected most of it should no longer be needed.
+5. Named pipes on Windows, as server and client. Racket's ports use blocking reads and writes in a system thread, and a pipe that is
+   used both ways needs overlapped ones. One attempt with `open-input-output-file` on a pipe hung, and the cause was not found.
+6. To find out: a call to the socket of a program that had just been killed was accepted once on Windows (`stale.rkt`, corrected and not run since).
+
+## Other faults, seen in 9.4
+
+- `treelist-drop` gives a wrong result in some cases.
+- Parallel threads can hang when their custodian ends.
+- A hash code table grows, and gives memory back only at a collection.
+
+They were found while working on Rally, whose issues 680 and 396 (in marctjones/rally) describe the first two.

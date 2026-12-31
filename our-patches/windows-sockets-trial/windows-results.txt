@@ -1,0 +1,42 @@
+system: ("9.4" chez-scheme #<path:win32\x86_64> os-threads #t)
+socket->semaphore: NO-ANSWER-IN-15s
+accept woken by timer: another process's call, ms (median, worst), polls while idle 1 s, CPU ms: ("(10.2 10.52)" 100 0)
+accept woken by thread: another process's call, ms (median, worst), polls while idle 1 s, CPU ms: ("(0.66 1.5)" 22 0)
+round trips of a line in one process, 2000, us each: 54.76
+50 MB one way, MB/s, all there, longest pause of another Racket thread ms: (858.87 #t 14.8)
+one side ends its writing, the other still answers: (#"q" #"answer")
+nothing to read: waits, and others run: (#f 300.06)
+a write to one who doesn't read stops only its thread: (blocks 2 still-waiting #t)
+a custodian closes both ports: (#t #<eof>)
+peer's process, real number and what the system says: (1552 (result 0 error 0 pid 1552 bytes-said 0))
+the other program is killed: ("hi" "local socket: reading: system error 10054")
+a folder and name with letters beyond ASCII: ((#<path:söck>) connected)
+what Racket says of the socket's file: (#f #t #f 33206 5)
+a second listener at a path in use: (RAISED "bind: system error 10048")
+a listener killed: call, listen again, delete, listen: (connected "bind: system error 10048" deleted listening)
+a path of 107 bytes and one of 108: (listening "path too long")
+in a process of its own: accept-racket: (0 "(polls 4665)\n(accepted-all #t 19938)\n\"(0.45 1.68)\"\n" "")
+in a process of its own: racket-ports: (-1073741819 "" "")
+in a process of its own: handle-ports: (0 "(written #<thread:...al-socket-trial.rkt:41:48>)\n(read \"hi\")\n(tick 50.04)\n" "")
+in a process of its own: handle-both-ways: (0 "(written #<thread:...al-socket-trial.rkt:41:48>)\n(late #<eof>)\n(read \"hi\")\n(tick 50.01)\n(both #t)\n" "")
+windows: Microsoft Windows NT 10.0.26100.0 Windows Server 2025 Datacenter
+whoami: runnervm8z2it\runneradmin
+folder open to all | same user: CONNECTED, yes
+folder open to all | other user: runnervm8z2it\lsother CONNECTED, yes
+folder open to all | socket's list: C:\ls-open\s Everyone:(I)(M)              NT AUTHORITY\Authenticated Users:(I)(M)              NT AUTHORITY\SYSTEM:(I)(F)              BUILTIN\Administrators:(I)(F)              BUILTIN\Users:(I)(RX)  Successfully processed 1 files; Failed processing 0 files
+folder others may read | same user: CONNECTED, yes
+folder others may read | other user: runnervm8z2it\lsother REFUSED: An attempt was made to access a socket in a way forbidden by its access permissions. C:\ls-read\s
+folder others may read | socket's list: C:\ls-read\s BUILTIN\Users:(I)(RX)              runnervm8z2it\runneradmin:(I)(F)  Successfully processed 1 files; Failed processing 0 files
+folder of the owner alone | same user: CONNECTED, yes
+folder of the owner alone | other user: runnervm8z2it\lsother REFUSED: An attempt was made to access a socket in a way forbidden by its access permissions. C:\ls-mine\s
+folder of the owner alone | socket's list: C:\ls-mine\s runnervm8z2it\runneradmin:(I)(F)  Successfully processed 1 files; Failed processing 0 files
+open folder, socket file of the owner alone | same user: CONNECTED, yes
+open folder, socket file of the owner alone | other user: runnervm8z2it\lsother REFUSED: An attempt was made to access a socket in a way forbidden by its access permissions. C:\ls-file\s
+open folder, socket file of the owner alone | socket's list: C:\ls-file\s runnervm8z2it\runneradmin:(F)  Successfully processed 1 files; Failed processing 0 files
+untouched folder in the profile | same user: CONNECTED, yes
+untouched folder in the profile | other user: runnervm8z2it\lsother REFUSED: An attempt was made to access a socket in a way forbidden by its access permissions. C:\Users\runneradmin\AppData\Local\ls-trial\s
+untouched folder in the profile | socket's list: C:\Users\runneradmin\AppData\Local\ls-trial\s NT AUTHORITY\SYSTEM:(F)                                               BUILTIN\Administrators:(F)                                               runnervm8z2it\runneradmin:(F)  Successfully processed 1 files; Failed processing 0 files
+curl.exe of Windows: yes
+curl features: Features: alt-svc AsynchDNS HSTS HTTPS-proxy IDN IPv6 Kerberos Largefile libz SPNEGO SSL SSPI threadsafe Unicode UnixSockets
+python: 3.12.10 False
+node to the socket: v22.24.0 error EACCES
