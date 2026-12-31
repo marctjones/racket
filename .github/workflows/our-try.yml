@@ -4,6 +4,9 @@ on:
   push:
     branches: [claude/project-thread-v6hxk8]
     paths: ['our-patches/try/**', '.github/workflows/our-try.yml']
+concurrency:
+  group: our-try
+  cancel-in-progress: true
 permissions:
   contents: read
 env:
