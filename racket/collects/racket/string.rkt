@@ -82,7 +82,9 @@
 ;; of the regexp (strings are converted using `regexp-quote'), and versions
 ;; that match at the beginning/end.
 (define get-rxs
-  (let ([t (make-weak-hasheq)] [t+ (make-weak-hasheq)])
+  ;; Ephemeron tables, because `regexp` can keep the string that it is given,
+  ;; and that can be the key itself
+  (let ([t (make-ephemeron-hasheq)] [t+ (make-ephemeron-hasheq)])
     (let ([spaces '(#px"\\s+" #px"^\\s+" #px"\\s+$")])
       (hash-set! t none spaces)
       (hash-set! t+ none spaces))
@@ -210,7 +212,7 @@
   (string-join (internal-split 'string-normalize-spaces str sep trim? +?)
                space))
 
-(define replace-cache (make-weak-hasheq))
+(define replace-cache (make-ephemeron-hasheq))
 (define (string-replace str from to #:all? [all? #t])
   (unless (string? str) (raise-argument-error 'string-replace "string?" str))
   (unless (string? to)  (raise-argument-error 'string-replace "string?" to))
