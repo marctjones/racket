@@ -1,0 +1,83 @@
+diff --git a/pkgs/racket-test-core/tests/racket/subprocess.rktl b/pkgs/racket-test-core/tests/racket/subprocess.rktl
+index b021b37229..427603dba7 100644
+--- a/pkgs/racket-test-core/tests/racket/subprocess.rktl
++++ b/pkgs/racket-test-core/tests/racket/subprocess.rktl
+@@ -808,6 +808,23 @@
+ 
+ ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
++;; On Windows, a process that can't be started is an error, instead of
++;; a process that seems to have ended with -1
++
++(when (eq? 'windows (system-type))
++  (define not-a-program (make-temporary-file "rkt~a.exe"))
++  (call-with-output-file not-a-program #:exists 'truncate
++    (lambda (o) (write-bytes #"this is not a program" o)))
++  (err/rt-test (subprocess #f #f #f not-a-program) exn:fail? #rx"system error")
++  (err/rt-test (subprocess #f #f 'stdout not-a-program) exn:fail? #rx"system error")
++  (delete-file not-a-program)
++  (define gone (make-temporary-file "rkt~a" 'directory))
++  (delete-directory gone)
++  (parameterize ([current-directory gone])
++    (err/rt-test (subprocess #f #f #f self "-n") exn:fail? #rx"system error")))
++
++;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
++
+ (for ([f (list tmpfile tmpfile2)] #:when (file-exists? f)) (delete-file f))
+ 
+ (let ()
+diff --git a/racket/src/bc/src/port.c b/racket/src/bc/src/port.c
+index 0f948f468c..e15faf63e4 100644
+--- a/racket/src/bc/src/port.c
++++ b/racket/src/bc/src/port.c
+@@ -6640,7 +6640,8 @@ static Scheme_Object *subprocess(int c, Scheme_Object *args[])
+ 
+   if (!result) {
+     scheme_raise_exn(MZEXN_FAIL,
+-                     "subprocess: process creation failed");
++                     "subprocess: process creation failed\n"
++                     "  system error: %R");
+   }
+ 
+   /*--------------------------------------*/
+diff --git a/racket/src/rktio/rktio_process.c b/racket/src/rktio/rktio_process.c
+index 16bce6a7d6..6ee2d8a0b2 100644
+--- a/racket/src/rktio/rktio_process.c
++++ b/racket/src/rktio/rktio_process.c
+@@ -1280,6 +1280,9 @@ static intptr_t do_spawnv(rktio_t *rktio,
+     free(wd_w);
+     retval = (intptr_t)info.hProcess;
+   } else {
++    /* a failed conversion to wide characters has already set the error */
++    if (cmdline_w && wd_w && command_w)
++      get_windows_error();
+     if (cmdline_w) free(cmdline_w);
+     if (wd_w) free(wd_w);
+     retval = -1;
+@@ -1468,8 +1471,24 @@ rktio_process_result_t *rktio_process(rktio_t *rktio,
+       free(argv);
+     }
+ 
+-    if (spawn_status != -1)
+-      sc = (void *)spawn_status;
++    if (spawn_status == -1) {
++      if (env) free(env);
++      if (!stdin_fd) {
++        RKTIO_CLOSE(to_subprocess[0]);
++        RKTIO_CLOSE(to_subprocess[1]);
++      }
++      if (!stdout_fd) {
++        RKTIO_CLOSE(from_subprocess[0]);
++        RKTIO_CLOSE(from_subprocess[1]);
++      }
++      if (!stderr_fd && !stderr_is_stdout) {
++        RKTIO_CLOSE(err_subprocess[0]);
++        RKTIO_CLOSE(err_subprocess[1]);
++      }
++      return NULL;
++    }
++
++    sc = (void *)spawn_status;
+   }
+ 
+ #else
