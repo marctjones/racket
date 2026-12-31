@@ -143,7 +143,9 @@ INT S_lz4_compress_level(INT compress_level) {
     case COMPRESS_LOW:
       return 1;
     case COMPRESS_MEDIUM:
-      return LZ4HC_CLEVEL_MIN;
+      /* not `LZ4HC_CLEVEL_MIN`: since LZ4 1.10 that is level 2, which
+         is a faster method that compresses compiled code less well */
+      return 3;
     case COMPRESS_HIGH:
       return (LZ4HC_CLEVEL_MIN + LZ4HC_CLEVEL_MAX) / 2;
     case COMPRESS_MAX:
