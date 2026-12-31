@@ -347,7 +347,7 @@
          (define (get-hex)
            (define (read-next)
              (define c (read-byte i))
-             (when (eof-object? c) (error "unexpected end-of-file"))
+             (when (eof-object? c) (err "unexpected end-of-file"))
              c)
            (define c1 (read-next))
            (define c2 (read-next))
@@ -439,7 +439,8 @@
     (for ([j (in-range 1 len)])
       (define c (read-byte i))
       (unless (eqv? c (bytes-ref bstr j))
-        (bad-input (bytes-append (subbytes bstr 0 j) (bytes c)))))
+        (bad-input (bytes-append (subbytes bstr 0 j) (if (eof-object? c) #"" (bytes c)))
+                   #:eof? (eof-object? c))))
     ;; Check for delimiter, defined for our purposes as matching #rx"\\b":
     (define b (peek-byte i))
     (unless (eof-object? b)
@@ -486,13 +487,17 @@
          (exact->inexact (* n (expt 10 exp)))]))
     ;; used to reconstruct input for error reporting:
     (define (n->string n exp)
-      (define s (number->string n))
+      (define s (number->string (abs n)))
       (string->bytes/utf-8
-       (cond
-         [(zero? exp) s]
-         [else
-          (define m (+ (string-length s) exp))
-          (string-append (substring s 0 m) "." (substring s m))])))
+       (string-append
+        (if (eqv? ch #\-) "-" "")
+        (cond
+          [(zero? exp) s]
+          [else
+           ;; at least one digit before the "."
+           (define padded (string-append (make-string (max 0 (- 1 exp (string-length s))) #\0) s))
+           (define m (+ (string-length padded) exp))
+           (string-append (substring padded 0 m) "." (substring padded m))]))))
     ;; need at least one digit:
     (define (read-integer sgn)
       (define c (read-byte i))
@@ -603,13 +608,14 @@
     (define bytes-read (peek-bytes-avail!* bstr 0 #f i))
     (if (or (and (eof-object? bytes-read) (equal? prefix #""))
             eof?)
-        (err (string-append "unexpected end-of-file"
-                            (if (equal? prefix #"")
-                                ""
-                                (format "after ~e" prefix))))
-        (err (format "bad input starting ~e" (bytes-append prefix (if (number? bytes-read)
-                                                                      (subbytes bstr 0 bytes-read)
-                                                                      #""))))))
+        ;; the input can contain `~`, so it must not be part of a format string:
+        (err "unexpected end-of-file~a"
+             (if (equal? prefix #"")
+                 ""
+                 (format " after ~e" prefix)))
+        (err "bad input starting ~e" (bytes-append prefix (if (number? bytes-read)
+                                                              (subbytes bstr 0 bytes-read)
+                                                              #"")))))
   ;;
   (read-json #t))
 

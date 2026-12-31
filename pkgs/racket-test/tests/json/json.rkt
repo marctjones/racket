@@ -213,6 +213,15 @@
         (string->jsexpr @T{ -1.3e }) =error> #rx"string->jsexpr:.*-1[.]3e"
         (string->jsexpr @T{ -1.3ex}) =error> #rx"string->jsexpr:.*-1[.]3e"
         (string->jsexpr @T{ 10.3ex}) =error> #rx"string->jsexpr:.*10[.]3e"
+        (string->jsexpr "tr") =error> exn:fail:read?
+        (string->jsexpr "[1, nul") =error> exn:fail:read?
+        (string->jsexpr "\"\\u12") =error> exn:fail:read?
+        (string->jsexpr "0.05e") =error> exn:fail:read?
+        (string->jsexpr "0.005ex") =error> #rx"string->jsexpr:.*0[.]005ex"
+        (string->jsexpr "-0.05ex") =error> #rx"string->jsexpr:.*-0[.]05ex"
+        (string->jsexpr "-") =error> #rx"end-of-file after"
+        (string->jsexpr "x~a") =error> #rx"bad input starting.*x~a"
+        (string->jsexpr "1.~a") =error> #rx"bad input starting.*1[.]~a"
         (string->jsexpr @T{ [00] }) =error> "string->jsexpr:"
         (string->jsexpr @T{ [1,2,,3] }) =error> "string->jsexpr:"
         (string->jsexpr @T{ [1,2,3,] }) =error> "string->jsexpr:"
