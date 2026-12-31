@@ -76,6 +76,16 @@
 
 
 
+(define (test-truncated)
+  ;; Decoding looks ahead past the end of the input, but must not use bits
+  ;; that are not there
+  (define sample #"hello world, hello world")
+  (define compressed (deflate* sample))
+  (for ([n (in-range (bytes-length compressed))])
+    (test (inflate* (subbytes compressed 0 n)) =error> "inflate:"))
+  (test (inflate* compressed) => sample)
+  (test (inflate* (bytes-append compressed #"more")) => sample))
+
 (define (test-big-file)
   (define big-file
     (collection-file-path "class-internal.rkt" "racket/private"))
@@ -113,6 +123,7 @@
   (test-level-0)
   (test-degenerate-input-1)
   (test-degenerate-input-2)
+  (test-truncated)
   (for ([i (in-range 100)]) (id* (rand-bytes)))
   (regression-test)
   (test-hang-on-long-filename))
