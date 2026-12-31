@@ -1,0 +1,54 @@
+name: Try a MinGW build on Windows
+# Racket's Windows release is made with the MinGW compiler on Linux. This makes plain Racket 9.4 that way, and the same with
+# the patches in our-patches/try-mingw, and runs the test on real Windows.
+on:
+  push:
+    branches: [claude/project-thread-v6hxk8]
+    paths: ['our-patches/try-mingw/**', '.github/workflows/our-try-mingw.yml']
+concurrency:
+  group: our-try-mingw
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  ISSUES: 209
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v7
+      with: {path: notes, sparse-checkout: our-patches}
+    - uses: actions/checkout@v7
+      with: {path: host, ref: 4b7b4b263ce678bde0c1c124d0bac2cdd7a73bc9}
+    - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+    - name: Build
+      run: |
+        cp -r host before; cp -r host after
+        (cd after && for p in ../notes/our-patches/try-mingw/*.patch; do git apply --verbose $PWD/$p; done)
+        make -C host base JOBS=4 > host.log 2>&1 || { tail -50 host.log; exit 1; }
+        H=$PWD/host/racket
+        for d in before after; do
+          mkdir $d/racket/src/build
+          (cd $d/racket/src/build && ../configure --host=x86_64-w64-mingw32 --enable-racket=$H/bin/racket --enable-scheme=$H/src/build/cs/c &&
+           PATH=$H/bin:$PATH make -j4 && PATH=$H/bin:$PATH make install) > $d.log 2>&1 || { tail -50 $d.log; exit 1; }
+          rm -rf $d/racket/src
+          tar czf $d.tgz $d/racket
+        done
+    - uses: actions/upload-artifact@v4
+      with: {name: mingw, path: '*.tgz', retention-days: 3}
+  test:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v7
+      with: {path: notes, sparse-checkout: our-patches}
+    - uses: actions/download-artifact@v4
+      with: {name: mingw}
+    - shell: bash
+      run: |
+        for d in before after; do tar xzf $d.tgz; done
+        for i in $ISSUES; do for d in before after; do
+          echo "== issue $i, test, $d"; $d/racket/Racket.exe notes/our-patches/tests/issue-$i.rkt || echo "exit code $?"
+        done; done
