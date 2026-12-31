@@ -256,7 +256,7 @@
   (define xkey (prefab-struct-key d))
   (if (and xkey (equal? xkey key))
       (let ([d (cdr (vector->list (struct->vector d)))])
-        (sp d x pr es renv))
+        (sp d x (ps-add-unpstruct pr) es renv))
       (fail (failure* pr es))))
 
 (define ((s-describe -info transp? sp [rl #f]) x cx pr es renv)

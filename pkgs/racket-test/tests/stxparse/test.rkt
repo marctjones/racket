@@ -1197,3 +1197,13 @@
                    (~do (define c #f)))
              (syntax b))
      "ok"]))
+
+(test-case "failure inside a prefab struct"
+  (for ([thunk (list (lambda () (syntax-parse #'#s(k a 1) [#s(k x:id y:str) 'ok]))
+                     (lambda () (syntax-parse #'#s(k (a 1)) [#s(k (x:id y:str)) 'ok]))
+                     (lambda () (syntax-parse #'#s(k 1) [#s(k "s") 'ok])))])
+    (check-exn
+     (lambda (e)
+       (and (exn:fail:syntax? e)
+            (equal? 1 (syntax->datum (car (exn:fail:syntax-exprs e))))))
+     thunk)))
