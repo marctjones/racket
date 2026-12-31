@@ -36,7 +36,7 @@
        (cond
          [(rktio-error? fd)
           (end-rktio)
-          (unsafe-uninterruptible-custodian-lock-acquire)
+          (unsafe-uninterruptible-custodian-lock-release)
           (raise-network-error who fd "accept from listener failed")]
          [else
           (begin0
