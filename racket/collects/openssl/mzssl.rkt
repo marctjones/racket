@@ -393,6 +393,9 @@ TO DO:
   ;; Atomically run a function and get error results
   ;; so that this library is thread-safe (at the level of Racket threads)
   (atomically
+   ;; `SSL_get_error` needs an empty error queue before the operation, and
+   ;; the queue may hold errors from an unrelated operation
+   (ERR_clear_error)
    (define v (thunk))
    (define e (if (positive? v)
                  0
@@ -600,6 +603,7 @@ TO DO:
                                 (current-directory))])
       (security-guard-check-file who path '(read))
       (atomically ;; for to connect ERR_get_error to `load-it'
+       (ERR_clear_error)
        (let ([n (load-it ctx path)])
          (unless (or (= n 1) try?)
            (error who "load failed from: ~e ~a"
