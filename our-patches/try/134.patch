@@ -1,0 +1,51 @@
+diff --git a/racket/src/rktio/rktio_fd.c b/racket/src/rktio/rktio_fd.c
+index 55abe02b0c..333eddb5a1 100644
+--- a/racket/src/rktio/rktio_fd.c
++++ b/racket/src/rktio/rktio_fd.c
+@@ -1492,6 +1492,7 @@ static void WindowsFDICleanup(Win_FD_Input_Thread *th, int close_mode)
+   CloseHandle(th->lock_sema);
+   CloseHandle(th->checking_sema);
+   CloseHandle(th->ready_sema);
++  CloseHandle(th->thread);
+ 
+   if (close_mode != -1)
+     CloseHandle(th->fd);
+@@ -2345,6 +2346,7 @@ static void WindowsFDOCleanup(Win_FD_Output_Thread *oth, int close_mode)
+ {
+   CloseHandle(oth->lock_sema);
+   CloseHandle(oth->work_sema);
++  CloseHandle(oth->ready_sema);
+ 
+   if (close_mode != -1)
+     CloseHandle(oth->fd);
+diff --git a/racket/src/rktio/rktio_network.c b/racket/src/rktio/rktio_network.c
+index d86c91ed32..64f3b77fb8 100644
+--- a/racket/src/rktio/rktio_network.c
++++ b/racket/src/rktio/rktio_network.c
+@@ -810,7 +810,8 @@ static void winsock_remember(rktio_socket_t s)
+     } else
+       new_size = 2 * wsr_size;
+ 
+-    naya = malloc(sizeof(rktio_socket_t) * new_size);
++    /* unused slots must be zero */
++    naya = calloc(new_size, sizeof(rktio_socket_t));
+     for (i = 0; i < wsr_size; i++) {
+       naya[i] = wsr_array[i];
+     }
+@@ -882,6 +883,7 @@ void rktio_winsock_done(rktio_t *rktio)
+     }
+ 
+     wsr_size = 0;
++    if (wsr_array) free(wsr_array);
+     wsr_array = NULL;
+ 
+     WSACleanup();
+@@ -949,7 +951,7 @@ int rktio_socket_close(rktio_t *rktio /* may be NULL */, rktio_fd_t *rfd, int se
+   int err;
+   UNREGISTER_SOCKET(s);
+   err = closesocket(s);
+-  if (!err && set_error)
++  if (err && set_error)
+     get_socket_error();
+   free(rfd);
+ 

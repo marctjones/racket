@@ -1,0 +1,82 @@
+diff --git a/racket/src/rktio/rktio_fs.c b/racket/src/rktio/rktio_fs.c
+index 6909e67903..a8b01f71d4 100644
+--- a/racket/src/rktio/rktio_fs.c
++++ b/racket/src/rktio/rktio_fs.c
+@@ -229,10 +229,10 @@ static char *UNC_readlink(rktio_t *rktio, rktio_err_t *err, const char *fn)
+     if (DeviceIoControl(h, mzFSCTL_GET_REPARSE_POINT, NULL, 0, buffer, size,
+ 			    &got, NULL))
+       break;
+-    else if (GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
++    else if ((GetLastError() == ERROR_INSUFFICIENT_BUFFER)
++             || (GetLastError() == ERROR_MORE_DATA)) {
+       size *= 2;
+       free(buffer);
+-      buffer = (char *)malloc(size);
+     } else {
+       rktio_get_windows_error(err);
+       CloseHandle(h);
+@@ -316,7 +316,7 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
+      Also, stat() doesn't distinguish between the ability to
+      list a directory's content and whether the directory exists. 
+      So, we use GetFileAttributesExW(). */
+-  char *copy;
++  char *copy, *resolved = NULL;
+   WIN32_FILE_ATTRIBUTE_DATA fad;
+   int len, must_be_dir = 0;
+   int same_path = 0; /* to give up on cyclic links */
+@@ -339,6 +339,12 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
+   copy = malloc(len+3); /* leave room to add `\.` */
+   memcpy(copy, dirname, len+1);
+ 
++  if (resolved && !resolved_path) {
++    /* only `copy` is used from here on */
++    free(resolved);
++    resolved = NULL;
++  }
++
+   if (!rktio->windows_nt_or_later
+       || ((len >= 4)
+           && (copy[0] == '\\')
+@@ -428,6 +434,7 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
+ 	*islink = 1;
+         if (isdir)
+           *isdir = (GET_FF_ATTRIBS(fad) & FF_A_DIR);
++	free(copy);
+ 	return 1;
+       } else {
+ 	/* Resolve a link by opening the link and then getting
+@@ -469,9 +476,12 @@ static int UNC_stat(rktio_t *rktio, rktio_err_t *err,
+ 
+         CloseHandle(h);
+ 
+-        dirname = NARROW_PATH_copy(dest);
++	if (resolved)
++	  free(resolved);
++        resolved = NARROW_PATH_copy(dest);
++	dirname = resolved;
+ 	if (resolved_path)
+-	  *resolved_path = dirname;
++	  *resolved_path = resolved;
+ 
+ 	same_path = !strcmp(dirname, copy);
+ 
+@@ -1050,7 +1060,10 @@ int rktio_rename_file(rktio_t *rktio, const char *dest, const char *src, int exi
+   if (!src_w) return 0;
+ 
+   dest_w = WIDE_PATH_temp(dest);
+-  if (!dest_w) return 0;
++  if (!dest_w) {
++    free(src_w);
++    return 0;
++  }
+ 
+   if (MoveFileExW(src_w, dest_w, (exists_ok ? MOVEFILE_REPLACE_EXISTING : 0))) {
+     free(src_w);
+@@ -1072,7 +1085,6 @@ int rktio_rename_file(rktio_t *rktio, const char *dest, const char *src, int exi
+     get_windows_error();
+   } else if (errid == ERROR_ALREADY_EXISTS) {
+     set_racket_error(RKTIO_ERROR_EXISTS);
+-    return 0;    
+   } else
+     get_windows_error();
+   

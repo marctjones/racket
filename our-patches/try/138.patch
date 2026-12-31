@@ -1,0 +1,89 @@
+diff --git a/racket/src/rktio/rktio_process.c b/racket/src/rktio/rktio_process.c
+index 16bce6a7d6..032652913d 100644
+--- a/racket/src/rktio/rktio_process.c
++++ b/racket/src/rktio/rktio_process.c
+@@ -719,9 +719,31 @@ void rktio_reap_processes(rktio_t *rktio) { }
+    Windows doesn't. */
+ 
+ #if defined(RKTIO_SYSTEM_WINDOWS)
+-static void collect_process_time(rktio_t *rktio, DWORD w, rktio_process_t *sp)
++/* Like `GetExitCodeProcess`, but also sets `*_running`. The exit code
++   by itself is not enough, because a process can exit with the code
++   that is `STILL_ACTIVE`. */
++static BOOL get_process_status(HANDLE handle, DWORD *_w, int *_running)
+ {
+-  if ((w != STILL_ACTIVE) && !sp->got_time) {
++  if (!GetExitCodeProcess(handle, _w))
++    return FALSE;
++
++  if ((*_w == STILL_ACTIVE)
++      && (WaitForSingleObject(handle, 0) != WAIT_OBJECT_0))
++    *_running = 1;
++  else {
++    *_running = 0;
++    if (*_w == STILL_ACTIVE) {
++      /* may have exited, with another code, since the first check */
++      return GetExitCodeProcess(handle, _w);
++    }
++  }
++
++  return TRUE;
++}
++
++static void collect_process_time(rktio_t *rktio, int running, rktio_process_t *sp)
++{
++  if (!running && !sp->got_time) {
+     FILETIME cr, ex, kr, us;
+     if (GetProcessTimes(sp->handle, &cr, &ex, &kr, &us)) {
+       rktio_int64_t v;
+@@ -774,10 +796,11 @@ int rktio_poll_process_done(rktio_t *rktio, rktio_process_t *sp)
+   {
+     HANDLE sci = (HANDLE)sp->handle;
+     DWORD w;
++    int running;
+     if (sci) {
+-      if (GetExitCodeProcess(sci, &w)) {
+-        collect_process_time(rktio, w, sp);
+-        return (w != STILL_ACTIVE);
++      if (get_process_status(sci, &w, &running)) {
++        collect_process_time(rktio, running, sp);
++        return !running;
+       } else
+         return RKTIO_PROCESS_DONE;
+     } else
+@@ -833,11 +856,9 @@ rktio_status_t *rktio_process_status(rktio_t *rktio, rktio_process_t *sp)
+ # ifdef RKTIO_SYSTEM_WINDOWS
+   DWORD w;
+   if (sp->handle) {
+-    if (GetExitCodeProcess((HANDLE)sp->handle, &w)) {
+-      collect_process_time(rktio, w, sp);
+-      if (w == STILL_ACTIVE)
+-        going = 1;
+-      else
++    if (get_process_status((HANDLE)sp->handle, &w, &going)) {
++      collect_process_time(rktio, going, sp);
++      if (!going)
+         status = w;
+     } else {
+       get_windows_error();
+@@ -927,6 +948,7 @@ static int do_subprocess_kill(rktio_t *rktio, rktio_process_t *sp, int as_kill)
+ #if defined(RKTIO_SYSTEM_WINDOWS)  
+   if (as_kill || sp->is_group) {
+     DWORD w;
++    int running;
+ 
+     if (!sp->handle)
+       return 1;
+@@ -936,9 +958,9 @@ static int do_subprocess_kill(rktio_t *rktio, rktio_process_t *sp, int as_kill)
+          original process is still running */
+       if (GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, sp->pid))
+         return 1;
+-    } else if (GetExitCodeProcess((HANDLE)sp->handle, &w)) {
+-      collect_process_time(rktio, w, sp);
+-      if (w != STILL_ACTIVE)
++    } else if (get_process_status((HANDLE)sp->handle, &w, &running)) {
++      collect_process_time(rktio, running, sp);
++      if (!running)
+         return 1;
+       if (TerminateProcess((HANDLE)sp->handle, 1))
+         return 1;
