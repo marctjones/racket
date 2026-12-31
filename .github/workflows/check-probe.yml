@@ -30,4 +30,4 @@ jobs:
       - name: Run the probes
         shell: bash
         run: |
-          bash our-patches/check/collects-patch.sh /c/Racket 221-com-busy-server 222-com-vector-argument 223-com-indexed-property 224-com-date-fraction
+          bash our-patches/check/gui-patch.sh /c/Racket 310-windows-clipboard
