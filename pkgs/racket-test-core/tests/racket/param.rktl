@@ -669,5 +669,47 @@
                                    "value" 'any)))))
 
 ;; ----------------------------------------
+;; The parameterization is cached in metacontinuation frames, so check
+;; that a continuation still gets the one of its context
+
+(let ([p (make-parameter 1)]
+      [tag (make-continuation-prompt-tag)])
+  (define (in-prompt f) (call-with-continuation-prompt f tag))
+  (test 1 in-prompt p)
+  (test '(2 1 2) values
+        (parameterize ([p 2])
+          (list (in-prompt p)
+                (thread-cell-ref (let ([c (make-thread-cell #f)])
+                                   (parameterize ([p 1])
+                                     (thread-cell-set! c (in-prompt p)))
+                                   c))
+                (p))))
+  ;; A composable continuation captured under 2 and called under 3:
+  (define k
+    (parameterize ([p 2])
+      (in-prompt (lambda ()
+                   (parameterize ([p 5])
+                     (define v ((call-with-composable-continuation
+                                 (lambda (k) (abort-current-continuation tag (lambda () k)))
+                                 tag)))
+                     (list v (p)))))))
+  (test '(3 5) values (parameterize ([p 3])
+                        (p)
+                        (let ([r (k (lambda () 'ok))])
+                          (list (p) (cadr r)))))
+  (test 5 values (parameterize ([p 3]) (k (lambda () (p))) (cadr (k p))))
+  ;; Without a `parameterize` in the captured part, the caller's value counts:
+  (define k2
+    (parameterize ([p 2])
+      (in-prompt (lambda ()
+                   (values (p))
+                   (list ((call-with-composable-continuation
+                           (lambda (k) (abort-current-continuation tag (lambda () k)))
+                           tag)))))))
+  (test '(1) k2 p)
+  (test '(4) values (parameterize ([p 4]) (p) (k2 p)))
+  (test '(1) k2 p))
+
+;; ----------------------------------------
 
 (report-errs)

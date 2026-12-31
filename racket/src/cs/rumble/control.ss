@@ -109,7 +109,8 @@
                                        mark-chain    ; #f or a cached list of mark-chain-frame or elem+cache
                                        traces        ; #f or a cached list of traces
                                        cc-guard      ; for impersonated tag, initially #f
-                                       avail-cache)) ; cache for `continuation-prompt-available?`
+                                       avail-cache   ; cache for `continuation-prompt-available?`
+                                       parameterization)) ; #f or cached parameterization, like `mark-chain`
 
 (define-racket-record-type continuation-prompt-tag
   [fields (mutable name)] ; mutable => constructor generates fresh instances
@@ -298,6 +299,7 @@
                                                                   #f
                                                                   #f
                                                                   #f
+                                                                  #f
                                                                   #f)])
                              (current-winders '())
                              (current-mark-splice new-splice)
@@ -347,6 +349,7 @@
                                                  #f
                                                  #f
                                                  #f
+                                                 #f
                                                  #f)])
             (current-winders '())
             (current-mark-splice empty-mark-frame)
@@ -390,6 +393,7 @@
                                #f
                                #f
                                (metacontinuation-frame-cc-guard current-mf)
+                               #f
                                #f))
 
 (define (metacontinuation-frame-update-cc-guard current-mf cc-guard)
@@ -403,7 +407,8 @@
                                (metacontinuation-frame-mark-chain current-mf)
                                (metacontinuation-frame-traces current-mf)
                                cc-guard
-                               (metacontinuation-frame-avail-cache current-mf)))
+                               (metacontinuation-frame-avail-cache current-mf)
+                               (metacontinuation-frame-parameterization current-mf)))
  
 ;; ----------------------------------------
 
@@ -1255,22 +1260,21 @@
                                  #f ; at-outer?
                                  prompt-tag
                                  #f)])
-            (if (eq? v none)
-                (let ([v (marks-search (get-rest-mark-chain (current-mark-splice) (current-metacontinuation))
-                                       key
-                                       #t ; at-outer?
-                                       prompt-tag
-                                       #f)])
-                  (if (eq? v none)
-                      (cond
-                        [(eq? key parameterization-key)
-                         empty-parameterization]
-                        [(eq? key break-enabled-key)
-                         (current-engine-init-break-enabled-cell none-v)]
-                        [else
-                         none-v])
-                      v))
-                v))]
+            (cond
+              [(not (eq? v none)) v]
+              [(eq? key parameterization-key)
+               (find-rest-parameterization (current-mark-splice) (current-metacontinuation))]
+              [else
+               (let ([v (marks-search (get-rest-mark-chain (current-mark-splice) (current-metacontinuation))
+                                      key
+                                      #t ; at-outer?
+                                      prompt-tag
+                                      #f)])
+                 (if (eq? v none)
+                     (if (eq? key break-enabled-key)
+                         (current-engine-init-break-enabled-cell none-v)
+                         none-v)
+                     v))]))]
          [else
           ;; General path:
           (continuation-mark-set-first marks key none-v prompt-tag)]))]
@@ -1315,6 +1319,28 @@
              (raise-no-prompt-tag who orig-prompt-tag)]
             [wrapper (wrapper v)]
             [else v]))))]))
+
+;; Parameters are used often, so each metacontinuation frame remembers
+;; the parameterization that is found from there on. A frame depends on
+;; the rest of the metacontinuation in the same way for `mark-chain`.
+(define (find-rest-parameterization mark-splice mc)
+  (let ([v (if (empty-mark-frame? mark-splice)
+               none
+               (extract-mark-from-frame* mark-splice parameterization-key none #f))])
+    (cond
+     [(not (eq? v none)) v]
+     [(null? mc) empty-parameterization]
+     [else
+      (let ([mf (car mc)])
+        (or (metacontinuation-frame-parameterization mf)
+            (let* ([v (marks-search (metacontinuation-marks mc)
+                                    parameterization-key
+                                    #t ; at-outer?
+                                    the-root-continuation-prompt-tag
+                                    #f)]
+                   [v (if (eq? v none) empty-parameterization v)])
+              (set-metacontinuation-frame-parameterization! mf v)
+              v)))])))
 
 ;; To make `continuation-mark-set-first` constant-time, if we traverse
 ;; N elements to get an answer, then cache the answer at N/2 elements.
