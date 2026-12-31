@@ -199,25 +199,23 @@
       [else
        (internal-error "tried to release port lock not held")])))
 
-;; change lock requirement for future takers
+;; change lock requirement for future takers; if an update fails, then
+;; the lock became contended (a `lock` record), so start again
 (define (port-lock-require-atomic! p atomic?)
   (define lock (core-port-lock p))
   (cond
     [(eq? lock #t)
      (when atomic?
-       (let loop ()
-         (or (core-port-lock-cas! p #t 'to-atomic)
-             (loop))))]
+       (unless (core-port-lock-cas! p #t 'to-atomic)
+         (port-lock-require-atomic! p atomic?)))]
     [(eq? lock 'to-atomic)
      (unless atomic?
-       (let loop ()
-         (or (core-port-lock-cas! p 'to-atomic #t)
-             (loop))))]
+       (unless (core-port-lock-cas! p 'to-atomic #t)
+         (port-lock-require-atomic! p atomic?)))]
     [(eq? lock 'in-atomic)
      (unless atomic?
-       (let loop ()
-         (unless (core-port-lock-cas! p 'in-atomic #t)
-           (loop))))]
+       (unless (core-port-lock-cas! p 'in-atomic #t)
+         (port-lock-require-atomic! p atomic?)))]
     [(lock? lock)
      (set-lock-atomic?! lock atomic?)]
     [else

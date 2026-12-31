@@ -4330,38 +4330,22 @@
     (let ((lock_0 (core-port-lock p_0)))
       (if (eq? lock_0 #t)
         (if atomic?_0
-          (letrec*
-           ((loop_0
-             (|#%name|
-              loop
-              (lambda ()
-                (let ((or-part_0 (unsafe-struct*-cas! p_0 2 #t 'to-atomic)))
-                  (if or-part_0 or-part_0 (loop_0)))))))
-           (loop_0))
+          (if (unsafe-struct*-cas! p_0 2 #t 'to-atomic)
+            (void)
+            (port-lock-require-atomic! p_0 atomic?_0))
           (void))
         (if (eq? lock_0 'to-atomic)
           (if atomic?_0
             (void)
-            (letrec*
-             ((loop_0
-               (|#%name|
-                loop
-                (lambda ()
-                  (let ((or-part_0 (unsafe-struct*-cas! p_0 2 'to-atomic #t)))
-                    (if or-part_0 or-part_0 (loop_0)))))))
-             (loop_0)))
+            (if (unsafe-struct*-cas! p_0 2 'to-atomic #t)
+              (void)
+              (port-lock-require-atomic! p_0 atomic?_0)))
           (if (eq? lock_0 'in-atomic)
             (if atomic?_0
               (void)
-              (letrec*
-               ((loop_0
-                 (|#%name|
-                  loop
-                  (lambda ()
-                    (if (unsafe-struct*-cas! p_0 2 'in-atomic #t)
-                      (void)
-                      (loop_0))))))
-               (loop_0)))
+              (if (unsafe-struct*-cas! p_0 2 'in-atomic #t)
+                (void)
+                (port-lock-require-atomic! p_0 atomic?_0)))
             (if (lock? lock_0)
               (set-lock-atomic?! lock_0 atomic?_0)
               (internal-error
