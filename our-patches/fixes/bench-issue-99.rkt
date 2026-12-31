@@ -1,0 +1,21 @@
+#lang racket/base
+;; Measures what the patch for issue 99 changed: copy-file. For before-after.rkt.
+(require racket/file)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define dir (make-temporary-file "bench~a" 'directory))
+(define (at n) (build-path dir n))
+(display-to-file (make-string 100 #\x) (at "small"))
+(display-to-file (make-string 10000000 #\x) (at "large"))
+(measure "copy 100 bytes to a new file" 5000 (begin (copy-file (at "small") (at "new")) (delete-file (at "new"))))
+(copy-file (at "small") (at "old"))
+(measure "copy 100 bytes, replacing a file" 5000 (copy-file (at "small") (at "old") #t))
+(measure "copy 10 MB, replacing a file" 40 (copy-file (at "large") (at "old") #t))
+(delete-directory/files dir)

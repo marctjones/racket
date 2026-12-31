@@ -1,0 +1,23 @@
+#lang racket/base
+;; Issue 111: an empty host name, or one with a nul character, got past host name verification.
+(require openssl "tls.rkt" "check.rkt")
+(define (try host #:verify? [verify? #t])
+  (define ctx (ssl-make-client-context 'auto))
+  (ssl-load-verify-source! ctx cert-file)
+  (ssl-set-verify! ctx verify?)
+  (ssl-set-verify-hostname! ctx #t)
+  (raised (lambda ()
+            (define-values (i o si so) (connect ctx host))
+            (for ([p (list i o si so)]) (if (input-port? p) (close-input-port p) (close-output-port p)))
+            'connected)))
+(for ([verify? '(#t #f)])
+  (define how (if verify? "certificate verified" "certificate not verified"))
+  (check-equal (format "the right name, ~a" how) (try "good.example" #:verify? verify?) '(connected))
+  (for ([host '("" "good.example\0.evil.example" "\0good.example" "good.example\0" "evil.example" #f)])
+    (check (format "~s is refused, ~a" host how) (string? (try host #:verify? verify?)))))
+(define ctx (ssl-make-client-context 'auto))
+(check-equal "without verification an empty name still connects"
+             (raised (lambda () (let-values ([(i o si so) (connect ctx "")]) (close-input-port i) (close-output-port o) 'connected)))
+             '(connected))
+(cleanup)
+(finish)

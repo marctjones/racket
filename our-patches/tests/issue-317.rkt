@@ -1,0 +1,22 @@
+#lang racket/base
+;; Issue 317: object/c with a member without a contract could not be compared or put on an object twice.
+(require racket/class racket/contract "check.rkt")
+(define o (new (class object% (super-new) (field [a 1]) (define/public (m x) x) (define/public (n x) x))))
+(define (mk) (object/c [n (->m integer? integer?)] m))
+(define twice (raised (lambda () (contract (mk) (contract (mk) o 'p1 'n1) 'p2 'n2))))
+(check "two contracts on one object" (pair? twice))
+(when (pair? twice)
+  (check-equal "a call" (dynamic-send (car twice) 'm 'x) 'x)
+  (check "the contract is still checked" (string? (raised (lambda () (dynamic-send (car twice) 'n 'x))))))
+(define-syntax-rule (same what e want) (check-equal what (raised (lambda () e)) (list want)))
+(same "equivalent, method" (contract-equivalent? (object/c m) (object/c m)) #t)
+(same "equivalent, field" (contract-equivalent? (object/c (field a)) (object/c (field a))) #t)
+(same "equivalent, one has a contract" (contract-equivalent? (object/c m) (object/c [m (->m integer? integer?)])) #f)
+(same "stronger, method" (contract-stronger? (object/c m) (object/c m)) #t)
+(same "stronger, with a contract" (contract-stronger? (object/c [m (->m integer? integer?)]) (object/c m)) #t)
+(same "stronger, without a contract" (contract-stronger? (object/c m) (object/c [m (->m integer? integer?)])) #f)
+(same "stronger, #:opaque" (contract-stronger? (object/c #:opaque #t m) (object/c #:opaque #t m)) #t)
+(same "another method" (contract-stronger? (object/c m) (object/c n)) #f)
+(check "the message says field for a field"
+       (regexp-match? #rx"field: a" (raised (lambda () (contract (object/c (field b)) o 'p 'n)))))
+(finish)

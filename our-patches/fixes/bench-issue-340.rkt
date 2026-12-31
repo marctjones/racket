@@ -1,0 +1,16 @@
+#lang racket/base
+;; Measures what the patch for issue 340 changed: match with a prefab quasi-pattern. For before-after.rkt.
+(require racket/match)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define v (read (open-input-string "#s(p 1 2 3)")))
+(define u (read (open-input-string "#s(q 1 2 3)")))
+(measure "`#s(p ,x ,y ,z)" 1000000 (match v [`#s(p ,x ,y ,z) z]))
+(measure "`#s(p ,x ,y ,z), another struct" 1000000 (match u [`#s(p ,x ,y ,z) z] [_ #f]))
+(measure "`#s(p 1 ,x ,y)" 1000000 (match v [`#s(p 1 ,x ,y) y]))

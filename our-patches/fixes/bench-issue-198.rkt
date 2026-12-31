@@ -1,0 +1,22 @@
+#lang racket/base
+;; Measures what the patch for issue 198 changed: pkg-create with the format dir. For before-after.rkt.
+(require pkg/lib racket/file)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define dir (make-temporary-file "bench198~a" 'directory))
+(define src (build-path dir "p"))
+(for ([i 200])
+  (define f (build-path src (format "d~a" (modulo i 10)) (format "f~a" i)))
+  (make-parent-directory* f)
+  (display-to-file (make-string 1000 #\x) f))
+(define out (build-path dir "out"))
+(measure "a package of 200 files as a directory" 20 (pkg-create 'dir src #:dest out #:quiet? #t))
+(measure "a package of 200 files as zip" 20 (pkg-create 'zip src #:dest out #:quiet? #t))
+(delete-directory/files dir)

@@ -72,6 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+        part: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     env:
@@ -122,16 +123,16 @@ jobs:
           for %%d in (plain main all) do if not exist %%d\built (pushd %%d && nmake cs-base RACKETCS_SUFFIX= && echo built> built && popd) || exit /b 1
       - name: Tests and timings (Linux, macOS)
         if: runner.os != 'Windows'
-        run: plain/racket/bin/racket all/our-patches/fixes/all-fixes.rkt --plain plain --main main --all all --system "${{ matrix.os }}" -o "fixes-${{ matrix.os }}.rktd"
+        run: plain/racket/bin/racket all/our-patches/fixes/all-fixes.rkt --plain plain --main main --all all --part ${{ matrix.part }}/3 --system "${{ matrix.os }}" -o "fixes-${{ matrix.os }}-${{ matrix.part }}.rktd"
       - name: Tests and timings (Windows, with Microsoft's compiler)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           call all\racket\src\worksp\msvcprep.bat x86_amd64
-          plain\racket\Racket.exe all\our-patches\fixes\all-fixes.rkt --plain plain --main main --all all --system ${{ matrix.os }} -o fixes-${{ matrix.os }}.rktd
+          plain\racket\Racket.exe all\our-patches\fixes\all-fixes.rkt --plain plain --main main --all all --part ${{ matrix.part }}/3 --system ${{ matrix.os }} -o fixes-${{ matrix.os }}-${{ matrix.part }}.rktd
       - uses: actions/upload-artifact@v4
         with:
-          name: fixes-${{ matrix.os }}
+          name: fixes-${{ matrix.os }}-${{ matrix.part }}
           path: fixes-*.rktd
   fixes-table:
     needs: fixes

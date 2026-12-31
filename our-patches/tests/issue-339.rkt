@@ -1,0 +1,23 @@
+#lang racket/base
+;; Issue 339: matching a cyclic mutable list with (mlist p ...) never ended.
+(require racket/match "check.rkt")
+(define (mk . l) (if (null? l) '() (mcons (car l) (apply mk (cdr l)))))
+(define cyclic (mk 1 2)) (set-mcdr! (mcdr cyclic) cyclic)
+(define late (mk 0 1 2 3)) (set-mcdr! (mcdr (mcdr (mcdr late))) (mcdr late))
+(define-syntax-rule (try what v pat body want)
+  (let* ([r 'stopped] [c (make-custodian)]
+         [t (begin (custodian-limit-memory c (* 1000 1024 1024))
+                   (parameterize ([current-custodian c]) (thread (lambda () (set! r (match v [pat body] [_ 'no-match]))))))])
+    (sync/timeout 10 t)
+    (custodian-shutdown-all c)
+    (collect-garbage)
+    (check-equal what r want)))
+(try "a cycle" cyclic (mlist a ...) a 'no-match)
+(try "a cycle that starts later" late (mlist a ...) a 'no-match)
+(try "a cycle, at least 2" cyclic (mlist a ..2) a 'no-match)
+(try "a cycle, _" cyclic (mlist _ ...) 'all 'no-match)
+(try "a list" (mk 1 2 3) (mlist a ...) a '(1 2 3))
+(try "a pattern in the sequence" (mk '(1 2) '(3 4)) (mlist (list a b) ...) (list a b) '((1 3) (2 4)))
+(try "the empty list" '() (mlist a ...) a '())
+(try "not a list" (mcons 1 2) (mlist a ...) a 'no-match)
+(finish)

@@ -1,0 +1,23 @@
+#lang racket/base
+;; Measures what the patch for issue 110 changed: reading and writing with TLS. For before-after.rkt.
+(require "../tests/tls.rkt" openssl)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+
+(define ctx (ssl-make-client-context 'auto))
+(define-values (i o si so) (connect ctx "good.example"))
+(define (echo bstr)
+  (write-bytes bstr o) (flush-output o) (read-bytes (bytes-length bstr) si)
+  (write-bytes bstr so) (flush-output so) (read-bytes (bytes-length bstr) i))
+(define small (make-bytes 10 1))
+(define large (make-bytes 16000 1))
+(measure "10 bytes there and back" 5000 (echo small))
+(measure "16,000 bytes there and back" 2000 (echo large))
+(measure "look for input when there is none" 50000 (read-bytes-avail!* small i))
+(cleanup)

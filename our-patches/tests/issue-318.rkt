@@ -1,0 +1,17 @@
+#lang racket/base
+;; Issue 318: dynamic-object/c gave methods the wrong contract when a name came twice.
+(require racket/class racket/contract "check.rkt")
+(define o (new (class object% (super-new) (define/public (m x) x) (define/public (n x) x))))
+(define (refused? thunk) (string? (raised thunk)))
+(define (try names ctcs)
+  (define od (contract (dynamic-object/c names ctcs '() '()) o 'pos 'neg))
+  (check (format "~a: n takes a string" names) (not (refused? (lambda () (send od n "s")))))
+  (check (format "~a: n refuses a number" names) (refused? (lambda () (send od n 1))))
+  (check (format "~a: m takes a number" names) (not (refused? (lambda () (send od m 1)))))
+  (check (format "~a: m refuses a string" names) (refused? (lambda () (send od m "s")))))
+(define m1 (->m integer? any/c)) (define m2 (->m any/c integer?)) (define n1 (->m string? string?))
+(try '(m m n) (list m1 m2 n1))
+(try '(n m m) (list n1 m1 m2))
+(try '(m n m) (list m1 n1 m2))
+(try '(m n) (list m1 n1))
+(finish)

@@ -46,7 +46,9 @@
   (us)
   (define l (sort (for/list ([_ 9]) (us)) <))
   (printf "reading one certificate\t~a\tus\n" (list-ref l 4))
-  (context))
+  ;; plain 9.4 crashed here once, on macOS; the other build is still to be timed then
+  (with-handlers ([exn:fail? (lambda (e) (eprintf "loading the system's certificates failed: ~a\n" (exn-message e)))])
+    (context)))
 
 ;; All that `ssl-connect` with checks needs before it can connect. On Windows and macOS it reads the system's certificates.
 (define (context)

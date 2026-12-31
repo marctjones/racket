@@ -1,0 +1,46 @@
+#lang racket/base
+;; Issue 66: taking entries out of a mutable table one by one doesn't get slower and slower
+(require racket/include)
+(define test-name "hash-empty-out")
+(include "check.rktl")
+(define (fill make n) (define h (make)) (for ([i n]) (hash-set! h i (- i))) h)
+(define (take! h)
+  (define p (hash-iterate-first h))
+  (and p (let ([k (hash-iterate-key h p)]) (hash-remove! h k) k)))
+(define makes (list make-hash make-hasheqv make-hasheq make-hashalw make-weak-hasheqv make-ephemeron-hasheqv))
+(for ([make makes])
+  (define h (fill make 20000))
+  (check-time (format "emptying ~a" (object-name make)) 1000
+              (check-equal "every key once" (let loop ([n 0] [sum 0]) (define k (take! h)) (if k (loop (add1 n) (+ sum k)) (list n sum)))
+                           (list 20000 199990000)))
+  (check-equal "empty" (hash-count h) 0)
+  (hash-set! h 'x 1)
+  (check-equal "usable again" (hash-map h cons) '((x . 1))))
+;; Removal during an iteration doesn't make it skip other keys, even
+;; if another iteration starts at the same time
+(for ([make makes])
+  (define h (fill make 1000))
+  (define seen (make-hasheqv))
+  (let loop ([p (hash-iterate-first h)])
+    (when p
+      (define k (hash-iterate-key h p #f))
+      (when k
+        (hash-set! seen k #t)
+        (hash-remove! h k)
+        (when (zero? (modulo k 7)) (hash-iterate-first h)))
+      (loop (hash-iterate-next h p))))
+  (check-equal "all keys seen" (hash-count seen) 1000))
+(define h (fill make-hash 100))
+(for ([i 50]) (take! h))
+(define c (hash-copy h))
+(check-equal "copy" (hash-count c) 50)
+(check-equal "keys of the copy" (length (for/list ([k (in-hash-keys c)]) k)) 50)
+(hash-clear! h)
+(check-equal "cleared" (hash-iterate-first h) #f)
+(for ([i 40]) (hash-set! h i i))
+(check-equal "filled again" (length (for/list ([(k v) (in-hash h)]) k)) 40)
+;; mixed additions and removals
+(define q (make-hasheqv))
+(define left (for/fold ([n 0]) ([i 20000]) (hash-set! q i i) (if (odd? i) (begin (take! q) n) (add1 n))))
+(check-equal "mixed" (length (for/list ([k (in-hash-keys q)]) k)) left)
+(finish)

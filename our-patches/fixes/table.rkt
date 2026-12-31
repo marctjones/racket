@@ -2,15 +2,20 @@
 ;; Makes one table from the results that all-fixes.rkt wrote on several systems: a row for each fix, a column for
 ;; each system. Then every timing, for the details.
 ;;   racket table.rkt <results.rktd> ...
+;; Files of the same system are put together.
 ;; The exit status is 0 when every test that ran fails before its fix and passes after it.
 ;;
 ;; A difference counts as larger than the noise when it is unlikely to be chance (rank sum test, p < 0.01), at least
-;; 2%, and larger than twice the difference between the two sets of runs of the same build.
+;; 5% (two builds of nearly the same source differ by up to 3% here and there, for no reason in the source), and larger than
+;; twice the difference between the two sets of runs of the same build.
 (require racket/list racket/math racket/string)
 
 (define systems
-  (sort (for/list ([f (in-vector (current-command-line-arguments))]) (call-with-input-file f read))
-        string<? #:key (lambda (s) (hash-ref s 'system))))
+  (for/list ([g (in-list (group-by (lambda (r) (hash-ref r 'system))
+                                   (sort (for/list ([f (in-vector (current-command-line-arguments))]) (call-with-input-file f read))
+                                         string<? #:key (lambda (r) (hash-ref r 'system)))))])
+    (hash 'system (hash-ref (first g) 'system)
+          'fixes (append-map (lambda (r) (hash-ref r 'fixes)) g))))
 
 ;; ---------------------------------------- statistics
 
@@ -44,7 +49,7 @@
   (define-values (before after again) (values (third row) (fourth row) (fifth row)))
   (define d (change after (append before again)))
   (define noise (abs (change again before)))
-  (and (>= (abs d) 0.02) (> (abs d) (* 2 noise)) (< (p-value after (append before again)) 0.01) d))
+  (and (>= (abs d) 0.05) (> (abs d) (* 2 noise)) (< (p-value after (append before again)) 0.01) d))
 
 ;; ---------------------------------------- tables
 
@@ -58,6 +63,7 @@
   (string-join
    (append
     (cond
+      [(hash-ref fix 'left-out? #f) '("left out, not in `all-patches`")]
       [(null? tests) '()]
       [(null? ran) '()]
       [(= (length ran) (length (having 'fixed))) '("fails before, passes after")]
@@ -71,7 +77,10 @@
   (define all (rows fix))
   (define changed (filter real-change all))
   (cond
+    [(hash-ref fix 'left-out? #f) ""]
+    [(null? (hash-ref fix 'timings)) "not timed"]
     [(findf (lambda (t) (string? (second t))) (hash-ref fix 'timings)) => (lambda (t) (format "**~a**" (second t)))]
+    [(null? all) "**no timings came out**"]
     [(null? changed) (format "no change in ~a timings" (length all))]
     [else (format "~a of ~a timings changed: ~a" (length changed) (length all)
                   (string-join (for/list ([r changed]) (format "~a ~a" (first r) (percent (real-change r)))) ", "))]))
@@ -91,7 +100,8 @@
              (define f (find s fix))
              (format " ~a |" (if f (string-join (filter non-empty-string? (list (test-cell f) (timing-cell f))) ". Speed: ") "no result"))))))
 (printf "\n## Every timing\n\nMedians. \"Same build\" is the difference between two sets of runs of the build before. Bold: larger than the noise.\n")
-(for ([fix (remove-duplicates all-fixes #:key (lambda (f) (list (hash-ref f 'before) (map first (hash-ref f 'timings)))))])
+(for ([fix (remove-duplicates all-fixes #:key (lambda (f) (list (hash-ref f 'before) (map first (hash-ref f 'timings)))))]
+      #:unless (null? (hash-ref fix 'timings)))
   (printf "\n### ~a\n\n| Timing | System | Before | After | Change | Same build |\n|---|---|---|---|---|---|\n"
           (string-join (map first (hash-ref fix 'timings)) ", "))
   (define names (remove-duplicates (append* (for*/list ([s systems] [f (in-value (find s fix))] #:when f) (map first (rows f))))))

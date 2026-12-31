@@ -30,7 +30,8 @@
   (define during-write (- ticks during-read))
   (define got (bytes-length (read-bytes n si)))
   (sync writer)
-  (write (and (eqv? b 120) (= got n) (> during-read 5) (> during-write 5))))
+  (write (list (and (eqv? b 120) (= got n) (> during-read 5) (> during-write 5))
+               'byte b 'received got 'of n 'turns-while-reading during-read 'turns-while-writing during-write)))
 
 ;; Racket's own TCP ports against ports for the same socket made with `unsafe-socket->port`
 (define (speed)
@@ -70,4 +71,4 @@
     (define w (run "wrap"))
     (check "a wrapped socket reads and writes" (equal? w "(\"in\" \"out\")") w)
     (define b (run "blocking"))
-    (check "other threads run while a blocking socket waits" (equal? b "#t") b)))
+    (check "other threads run while a blocking socket waits" (regexp-match? #rx"^[(]#t " b) b)))

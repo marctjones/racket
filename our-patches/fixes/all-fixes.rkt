@@ -4,7 +4,7 @@
 ;; and Windows; needs a C compiler. Any Racket can run it.
 ;;
 ;;   racket all-fixes.rkt --plain <checkout> --main <checkout> --all <checkout> -o <results.rktd>
-;;                        [--system <name>] [--rounds <n>] [<fix> ...]
+;;                        [--system <name>] [--rounds <n>] [--part <k>/<n>] [<fix> ...]
 ;;
 ;; The checkouts are Racket 9.4, `main` and `all-patches`, each built with `make base`.
 ;;
@@ -14,6 +14,9 @@
 ;;   tests     a list of (<file> <argument> ...): each fails before and passes after
 ;;   timings   the same: each prints lines "<name><tab><number><tab><unit>", less is better
 ;;   not-on    optional: #hash((<unix, macosx or windows> . "<why the tests can't run there>") ...)
+;;   by-chance  optional: #t when the fault doesn't show in every run. The test then gets up to 4 runs without the fix
+;;              to show it, and as many with the fix, which must all pass
+;; A fix whose branch patch/<number>-<name> isn't in ../all-patches.txt is left out, because `all-patches` doesn't have it.
 ;; The files are named from our-patches/. A .rkt runs in the Racket of the build, a .ss in its Chez Scheme, and a
 ;; .sh with sh, except on Windows. RACKET_SOURCE is the checkout. These arguments stand for something else:
 ;;   scratch            an empty folder
@@ -30,6 +33,8 @@
 (define out-file #f)
 (define rounds 11)
 (define system-name (format "~a ~a" (system-type 'os*) (system-type 'arch)))
+(define part 1)
+(define parts 1)
 (define names
   (command-line
    #:once-each
@@ -39,6 +44,10 @@
    [("-o") file "where the results go" (set! out-file (path->complete-path file))]
    [("--system") name "what to call this system" (set! system-name name)]
    [("--rounds") n "how often each timing runs (default 11)" (set! rounds (string->number n))]
+   [("--part") k/n "run only every n-th fix, from the k-th on, to share the work between machines"
+               (let ([l (map string->number (string-split k/n "/"))])
+                 (set! part (first l))
+                 (set! parts (second l)))]
    #:args fix fix))
 (define windows? (eq? 'windows (system-type)))
 (define scratch-root (make-temporary-file "all-fixes~a" 'directory))
@@ -86,16 +95,24 @@
                (unless (and ok? (file-exists? made)) (error 'all-fixes "making the compiler with checks failed:\n~a" (tail output 3000)))
                made)))
 
+(define time-limit 900) ; seconds
 (define (tail s n) (substring s (max 0 (- (string-length s) n))))
 (define (run command #:in [dir (current-directory)] #:variables [variables (hash)])
   (define env (environment-variables-copy (current-environment-variables)))
   (for ([(name value) (in-hash variables)])
     (environment-variables-set! env (string->bytes/utf-8 name) (if (path? value) (path->bytes value) (string->bytes/utf-8 value))))
   (define out (open-output-bytes))
-  (define ok?
-    (parameterize ([current-environment-variables env] [current-directory dir] [current-input-port (open-input-bytes #"")]
+  ;; A fault can be that a program never ends, so each has a time limit
+  (define limited (make-custodian))
+  (define ok? #f)
+  (define runner
+    (parameterize ([current-custodian limited] [current-subprocess-custodian-mode 'kill] [subprocess-group-enabled #t]
+                   [current-environment-variables env] [current-directory dir] [current-input-port (open-input-bytes #"")]
                    [current-output-port out] [current-error-port out])
-      (apply system* command)))
+      (thread (lambda () (set! ok? (apply system* command))))))
+  (unless (sync/timeout time-limit runner)
+    (write-string (format "\nstopped: no end within ~a seconds\n" time-limit) out))
+  (custodian-shutdown-all limited)
   (values ok? (string-replace (bytes->string/utf-8 (get-output-bytes out) #\?) "\r\n" "\n")))
 
 (define (run-file which file+args)
@@ -120,13 +137,20 @@
 
 (define (say fmt . args) (apply printf fmt args) (flush-output))
 
+;; -> passed every time?, output of the last run, how many runs
+(define (run-until-failure which file+args most)
+  (let loop ([n 1])
+    (define-values (ok? out) (run-file which file+args))
+    (if (and ok? (< n most)) (loop (add1 n)) (values ok? out n))))
+
 ;; -> 'fixed, 'passes-before, 'fails-after, or a string: why it didn't run
-(define (test before file+args)
+(define (test before file+args by-chance?)
   (cond
     [(and windows? (regexp-match? #rx"[.]sh$" (car file+args))) "needs a Unix shell and C compiler"]
     [else
-     (define-values (before-ok? before-out) (run-file before file+args))
-     (define-values (after-ok? after-out) (run-file 'all file+args))
+     (define-values (before-ok? before-out runs) (run-until-failure before file+args (if by-chance? 4 1)))
+     (define-values (after-ok? after-out _runs) (run-until-failure 'all file+args runs))
+     (when by-chance? (say "~a runs\n" runs))
      (say "~a\n--- ~a: ~a\n~a--- all patches: ~a\n~a\n" (car file+args)
           before (if before-ok? "passes" "fails") (tail before-out 4000)
           (if after-ok? "passes" "FAILS") (tail after-out 4000))
@@ -161,27 +185,40 @@
                    (say "~s\n" row)
                    row)))))
 
+(define listed (file->lines (build-path ours "all-patches.txt")))
+(define (in-all-patches? number)
+  (or (not number)
+      (ormap (lambda (line) (string-prefix? line (format "patch/~a-" number))) listed)))
+
 (define (run-fix file)
   (define fix (call-with-input-file file read))
   (define number (cond [(regexp-match #rx"issue-([0-9]+)" (path->string file)) => (lambda (m) (string->number (cadr m)))] [else #f]))
   (define before (hash-ref fix 'before))
+  (define left-out? (not (in-all-patches? number)))
   (define why-not (hash-ref (hash-ref fix 'not-on (hash)) (system-type) #f))
   (say "\n===== ~a ~a\n" (or number "") (hash-ref fix 'name))
+  (when left-out? (say "left out: not in all-patches.txt\n"))
   (define t (current-inexact-milliseconds))
   (define tests
-    (for/list ([f (in-list (hash-ref fix 'tests))])
+    (for/list ([f (in-list (hash-ref fix 'tests))] #:unless left-out?)
       (list (car f)
             (or why-not
-                (with-handlers ([exn:fail? (lambda (e) (say "~a\n" (exn-message e)) "it could not be set up")]) (test before f))))))
-  (define timings (for/list ([f (in-list (hash-ref fix 'timings))]) (list (car f) (timing before f))))
+                (with-handlers ([exn:fail? (lambda (e) (say "~a\n" (exn-message e)) "it could not be set up")]) (test before f (hash-ref fix 'by-chance #f)))))))
+  (define timings (for/list ([f (in-list (hash-ref fix 'timings))] #:unless left-out?) (list (car f) (timing before f))))
   (say "(~a s)\n" (quotient (round (inexact->exact (- (current-inexact-milliseconds) t))) 1000))
-  (hash 'number number 'name (hash-ref fix 'name) 'before before 'tests tests 'timings timings))
+  (hash 'number number 'name (hash-ref fix 'name) 'before before 'left-out? left-out? 'tests tests 'timings timings))
 
 (define (file-name f) (let-values ([(dir name dir?) (split-path f)]) name))
 (define fixes
-  (for/list ([f (in-list (directory-list here #:build? #t))]
-             #:when (regexp-match? #rx"(issue-[0-9]+|whole)[.]rktd$" (path->string f))
-             #:when (or (null? names) (ormap (lambda (n) (regexp-match? (string-append "(^|-)" (regexp-quote n) "[.]") (path->string (file-name f)))) names)))
+  (for/list ([f (in-list
+                 (for/list ([f (in-list (directory-list here #:build? #t))]
+                            #:when (regexp-match? #rx"(issue-[0-9]+|whole)[.]rktd$" (path->string f))
+                            #:when (or (null? names)
+                                       (for/or ([n (in-list names)])
+                                         (regexp-match? (string-append "(^|-)" (regexp-quote n) "[.]") (path->string (file-name f))))))
+                   f))]
+             [i (in-naturals)]
+             #:when (= (modulo i parts) (sub1 part)))
     f))
 (define result
   (dynamic-wind void
