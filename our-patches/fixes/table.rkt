@@ -2,6 +2,7 @@
 ;; Makes one table from the results that all-fixes.rkt wrote on several systems: a row for each fix, a column for
 ;; each system. Then every timing, for the details.
 ;;   racket table.rkt <results.rktd> ...
+;; Files of the same system are put together.
 ;; The exit status is 0 when every test that ran fails before its fix and passes after it.
 ;;
 ;; A difference counts as larger than the noise when it is unlikely to be chance (rank sum test, p < 0.01), at least
@@ -10,8 +11,11 @@
 (require racket/list racket/math racket/string)
 
 (define systems
-  (sort (for/list ([f (in-vector (current-command-line-arguments))]) (call-with-input-file f read))
-        string<? #:key (lambda (s) (hash-ref s 'system))))
+  (for/list ([g (in-list (group-by (lambda (r) (hash-ref r 'system))
+                                   (sort (for/list ([f (in-vector (current-command-line-arguments))]) (call-with-input-file f read))
+                                         string<? #:key (lambda (r) (hash-ref r 'system)))))])
+    (hash 'system (hash-ref (first g) 'system)
+          'fixes (append-map (lambda (r) (hash-ref r 'fixes)) g))))
 
 ;; ---------------------------------------- statistics
 
