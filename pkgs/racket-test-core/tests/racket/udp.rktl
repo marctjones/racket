@@ -400,6 +400,18 @@
      
      (void))))
 
+;; An error for an event is raised when the event is synchronized
+(let ()
+  (define u (udp-open-socket))
+  (err/rt-test (sync/timeout 1 (udp-send-evt u #"abc")) exn:fail:network?)
+  (udp-connect! u "127.0.0.1" 9)
+  (test (void) sleep 0.01)
+  (err/rt-test (sync/timeout 1 (udp-send-to-evt u "127.0.0.1" 9 #"abc")) exn:fail:network?)
+  (test (void) sleep 0.01)
+  (udp-close u)
+  (err/rt-test (sync/timeout 1 (udp-send-evt u #"abc")) exn:fail:network?)
+  (test (void) sleep 0.01))
+
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (report-errs)

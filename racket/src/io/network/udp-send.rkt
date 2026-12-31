@@ -124,12 +124,15 @@
           (when addr (register-address-finalizer addr))
           (do-udp-maybe-send-to-addr who u addr bstr start end
                                      #:wait? #f
-                                     #:handle-error (lambda (thunk) thunk)))))))
+                                     #:handle-error (lambda (thunk)
+                                                      (end-rktio)
+                                                      thunk)))))))
   (end-uninterruptible)
   evt)
 
 ; in uninterruptible mode (maybe atomic), *not* rktio mode
-;; if atomic, then `handle-error` returns its argument, and `wait?` is `#f`
+;; if atomic, then `handle-error` returns its argument, and `wait?` is `#f`;
+;; `handle-error` is called in rktio mode, and it must exit rktio mode
 (define (do-udp-maybe-send-to-addr who u addr bstr start end
                                    #:wait? [wait? #t]
                                    #:enable-break? [enable-break? #f]
@@ -167,7 +170,9 @@
                 (raise-network-error who r "send failed")))]
             [(eqv? r 0)
              (cond
-               [(not wait?) #f]
+               [(not wait?)
+                (end-rktio)
+                #f]
                [else
                 (end-rktio)
                 (end-uninterruptible)
@@ -191,7 +196,7 @@
                  (exn:fail:network
                   (string-append (symbol->string who) ": didn't send enough"
                                  "\n  requested bytes: " (number->string (- end start))
-                                 "\n  sent bytes: " r)
+                                 "\n  sent bytes: " (number->string r))
                   (current-continuation-marks)))))])])))))
 
 ;; ----------------------------------------
@@ -215,7 +220,7 @@
          poll-ctx
          ;; in atomic and in rktio-sleep-relevant (not rktio), must not start nested rktio
          (lambda (ps)
-           (rktio_poll_add rktio (udp-s (udp-sending-evt-u self)) ps RKTIO_POLL_READ)))
+           (rktio_poll_add rktio (udp-s (udp-sending-evt-u self)) ps RKTIO_POLL_WRITE)))
         (values #f self)])))
   #:reflection-name 'udp-send-evt
   #:authentic)
