@@ -9,6 +9,8 @@ Shutting down a custodian that holds a thread made with `#:pool` could stop the 
 One lock guards all custodians. The shutdown took it, told the thread to stop, and waited. The thread stops only at certain points. If it needed the same lock before the next one, for example to make a large string or open a file, both
 waited forever.
 
+This patch removes one of two causes. The other is #439: threads that open or close files or connections can still freeze the process with this patch alone. Its patch, `patch/439-shutdown-lock-order`, builds on this one.
+
 ## Patch
 
 While the shutdown waits for a thread, it gives up the lock, and takes it back afterwards. A custodian is marked as shut down before its contents are looked at, so other threads can't add to it or remove from it in the meantime. The

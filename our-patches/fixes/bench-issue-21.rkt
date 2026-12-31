@@ -1,0 +1,16 @@
+#lang racket/base
+;; Measures what the patch for issue 21 changed: making and matching a regexp with lookbehind. For before-after.rkt.
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define s (make-string 1000 #\a))
+(define nested #px"(?<=(?<=ab)c)d") (define one #px"(?<=abc)d")
+(define text (apply string-append (for/list ([i 100]) "xxabcdxx")))
+(measure "make a pattern" 20000 (pregexp "(?<=(?<=ab)c)d"))
+(measure "regexp-match* with a nested lookbehind" 500 (regexp-match* nested text))
+(measure "regexp-match* with one lookbehind" 500 (regexp-match* one text))

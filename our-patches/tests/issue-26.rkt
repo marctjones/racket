@@ -1,0 +1,15 @@
+#lang racket/base
+;; Issue 26: some exact polar numbers raised the wrong exception.
+(require "check.rkt")
+(for ([s '("#e7@1e4008" "#e33e400@1" "#e1@+inf.0" "#e+inf.0@1" "#e1e400@1e400")])
+  (check-equal (format "string->number ~s" s) (raised (lambda () (string->number s))) '(#f)))
+(for ([s '("#e7@1e4008" "#e33e400@1")])
+  (check-equal (format "read ~s" s)
+               (with-handlers ([exn:fail:read? (lambda (e) 'read-error)] [exn:fail? exn-message]) (read (open-input-string s)))
+               'read-error)
+  (check (format "string->number with 'read, ~s" s)
+         (let ([r (raised (lambda () (string->number s 10 'read)))]) (and (pair? r) (string? (car r))))))
+(check-equal "#e2@0" (string->number "#e2@0") 2)
+(check "#e1@1" (let ([n (string->number "#e1@1")]) (and (exact? n) (< (magnitude (- n (make-polar 1.0 1.0))) 1e-12))))
+(check-equal "inexact" (string->number "7.0@0") 7.0)
+(finish)

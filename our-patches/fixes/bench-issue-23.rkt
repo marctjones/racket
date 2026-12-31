@@ -1,0 +1,15 @@
+#lang racket/base
+;; Measures what the patch for issue 23 changed: tanh. For before-after.rkt.
+(require racket/math)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define r (vector 0.5 1.0 20.0)) (define c (vector 1.0+1.0i 30.0+1.0i 170.0+2.0i))
+(measure "tanh, real" 1000000 (tanh (vector-ref r 1)))
+(measure "tanh, complex" 200000 (tanh (vector-ref c 0)))
+(measure "tanh, complex with real part 170" 200000 (tanh (vector-ref c 2)))

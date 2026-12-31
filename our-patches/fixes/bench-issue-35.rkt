@@ -1,0 +1,15 @@
+#lang racket/base
+;; Measures what the patch for issue 35 changed: build-path. For before-after.rkt.
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define a (string->path "/usr/local/share")) (define b (string->path "name.txt"))
+(define-syntax-rule (path name n e) (measure name n e))
+(path "build-path, two paths" 500000 (build-path a b))
+(path "build-path, four parts" 300000 (build-path a "x" "y" b))
+(path "simplify-path with .." 100000 (simplify-path "/usr/local/../share/x" #f))

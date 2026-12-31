@@ -1,0 +1,15 @@
+#lang racket/base
+;; Issue 33: read-json raised internal errors for some bad input.
+(require json "check.rkt")
+(define (try s) (with-handlers ([exn:fail:read? (lambda (e) (list (exn:fail:read:eof? e) (exn-message e)))] [exn:fail? exn-message])
+                  (read-json (open-input-string s))))
+(define-syntax-rule (bad s _ rx) (check (format "~s: ~a" s (short (try s))) (let ([r (try s)]) (and (pair? r) (regexp-match? rx (cadr r))))))
+(bad "tr" #t #rx"tr") (bad "fals" #t #rx"fals") (bad "nul" #t #rx"nul") (bad "[1, n" #t #rx"n")
+(bad "trx" #f #rx"trx")
+(bad "0.05e" #t #rx"0[.]05e") (bad "0.005ex" #f #rx"0[.]005ex") (bad "0.05e+" #t #rx"0[.]05e[+]")
+(bad "-0.05e" #t #rx"-0[.]05e") (bad "12.5e" #t #rx"12[.]5e") (bad "-3ex" #f #rx"-3ex") (bad "-0.0e" #t #rx"-0[.]0e")
+(bad "\"\\u12" #t #rx"end-of-file")
+(bad "-" #t #rx"end-of-file after")
+(bad "x~a" #f #rx"x~a") (bad "~" #f #rx"~") (bad "1.~a" #f #rx"1[.]~a") (bad "tr~s" #f #rx"tr~s")
+(check-equal "good input" (try "[true, false, null, 0.05e1, \"\\u0041\", -12.5]") (list #t #f (json-null) 0.5 "A" -12.5))
+(finish)

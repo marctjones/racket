@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures what the patch for issue 34 changed: reading numbers with read-json. For before-after.rkt.
+(require json)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define floats (jsexpr->string (for/list ([i 1000]) (/ i 8.0))))
+(define exps (string-append "[" (apply string-append (for/list ([i 999]) (format "~ae~a," i (- (modulo i 40) 20)))) "0]"))
+(define ints (jsexpr->string (for/list ([i 1000]) i)))
+(measure "1,000 numbers with a fraction" 200 (string->jsexpr floats))
+(measure "1,000 numbers with an exponent" 200 (string->jsexpr exps))
+(measure "1,000 integers" 300 (string->jsexpr ints))

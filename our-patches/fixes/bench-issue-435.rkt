@@ -1,0 +1,17 @@
+#lang racket/base
+;; Measures what the patch for issue 435 changed: shifts. For before-after.rkt.
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define one (add1 (random 1))) (define zero (random 1)) (define big (expt 7 100)) (define n (+ 3 (random 1))) (define far (+ 100 (random 1)))
+(define-syntax-rule (shift name e) (measure name 100 (for ([j (in-range 100000)]) e)))
+(shift "100,000 small left shifts" (arithmetic-shift one n))
+(shift "100,000 small right shifts" (arithmetic-shift one (- n)))
+(shift "100,000 shifts of 1 by 100" (arithmetic-shift one far))
+(shift "100,000 shifts of 0 by 100" (arithmetic-shift zero far))
+(shift "100,000 right shifts of a 281-bit number" (arithmetic-shift big (- n)))

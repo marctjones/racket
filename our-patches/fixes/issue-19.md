@@ -15,6 +15,8 @@ A repeat whose body always matches the same length is matched without rememberin
 other effect. Racket decided that by asking whether the parts of the body need backtracking. Three answers were wrong. A conditional can match different lengths in its branches.
 A lookahead or lookbehind with a group sets that group, which has to be undone. A cut (`(?>...)`) was judged by its form before conversion to bytes, so a character of several bytes counted as one.
 
+The same fault was reported a second time as #20, for a pattern that is matched on bytes. This patch fixes it too, and its test has that case.
+
 ## Patch
 
 A conditional always counts as needing backtracking, and so does a lookahead or lookbehind that contains a group. A cut is judged by its converted form.

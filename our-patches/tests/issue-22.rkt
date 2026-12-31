@@ -1,0 +1,15 @@
+#lang racket/base
+;; Issue 22: (?(0)a|b) was accepted and then failed inside the matcher.
+(require "check.rkt")
+(define (refused? make s)
+  (let ([m (raised (lambda () (make s)))]) (and (string? m) (regexp-match? #rx"at least 1" m))))
+(check "pregexp" (refused? pregexp "(?(0)a|b)"))
+(check "regexp" (refused? regexp "(?(0)a|b)"))
+(check "byte-pregexp" (refused? byte-pregexp #"(?(0)a|b)"))
+(check "two digits" (refused? pregexp "(x)(?(00)a|b)"))
+(check-equal "with a handler" (pregexp "(?(0)a|b)" (lambda (s) (list 'bad (string? s)))) '(bad #t))
+(check "read" (let ([m (with-handlers ([exn:fail:read? exn-message]) (read (open-input-string "#px\"(?(0)a|b)\"")))]) (string? m)))
+(check-equal "group 1, matched" (regexp-match #px"(x)?(?(1)a|b)" "xa") '("xa" "x"))
+(check-equal "group 1, not matched" (regexp-match #px"^(x)?(?(1)a|b)" "b") '("b" #f))
+(check-equal "group 01" (regexp-match #px"^(x)?(?(01)a|b)" "xa") '("xa" "x"))
+(finish)

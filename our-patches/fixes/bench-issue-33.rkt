@@ -1,0 +1,16 @@
+#lang racket/base
+;; Measures what the patch for issue 33 changed: read-json. For before-after.rkt.
+(require json)
+(define-syntax-rule (measure name n body)
+  (let ()
+    (define (go times) (for ([i (in-range times)]) body))
+    (go (max 1 (quotient n 10)))
+    (collect-garbage)
+    (define t (current-inexact-milliseconds))
+    (go n)
+    (printf "~a\t~a\tns\n" name (/ (* 1e6 (- (current-inexact-milliseconds) t)) n))))
+(define text (jsexpr->string (for/list ([i 200]) (hasheq 'id i 'x (/ i 8.0) 'ok #t 'none (json-null) 'name (format "n\u00e9~a" i)))))
+(define (bad s) (with-handlers ([exn:fail? void]) (string->jsexpr s)))
+(measure "200 objects" 300 (string->jsexpr text))
+(measure "[true, false, null]" 200000 (string->jsexpr "[true, false, null]"))
+(measure "bad input: 1.x" 20000 (bad "1.x"))
