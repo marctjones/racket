@@ -13292,20 +13292,22 @@
                 loop
                 (lambda (got_0)
                   (let ((v_1
-                         (let ((temp132_0 (+ got_0 skip_0)))
-                           (peek-some-bytes!.1
-                            #f
-                            #f
-                            #t
-                            #f
-                            #f
-                            #f
-                            who_0
-                            in_0
-                            bstr_0
-                            got_0
-                            amt_0
-                            temp132_0))))
+                         (let ((temp130_0 (+ start_0 got_0)))
+                           (let ((temp132_0 (+ got_0 skip_0)))
+                             (let ((temp130_1 temp130_0))
+                               (peek-some-bytes!.1
+                                #f
+                                #f
+                                #t
+                                #f
+                                #f
+                                #f
+                                who_0
+                                in_0
+                                bstr_0
+                                temp130_1
+                                end_0
+                                temp132_0))))))
                     (if (eof-object? v_1)
                       got_0
                       (let ((new-got_0 (+ got_0 v_1)))
