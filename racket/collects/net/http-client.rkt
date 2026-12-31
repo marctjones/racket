@@ -38,16 +38,20 @@
 (define (read-bytes-line/not-eof ip kind)
   (define bs (read-bytes-line ip kind))
   (when (eof-object? bs)
-    (raise
-     (exn:fail:network
-      "http-client: Connection ended early"
-      (current-continuation-marks))))
+    (raise-ended-early))
   bs)
+
+(define (raise-ended-early)
+  (raise
+   (exn:fail:network
+    "http-client: Connection ended early"
+    (current-continuation-marks))))
 
 (define (regexp-member rx l)
   (ormap (λ (h) (regexp-match rx h)) l))
 
 (define PIPE-SIZE 4096)
+(define CHUNK-BUFFER-SIZE 4096)
 
 ;; Core
 
@@ -222,9 +226,12 @@
                            (if (< count BUFFER-SIZE)
                              count
                              BUFFER-SIZE)))
-      (unless (eof-object? r)
-        (write-bytes buffer out 0 r)
-        (loop (- count r))))))
+      (cond
+        [(not (eof-object? r))
+         (write-bytes buffer out 0 r)
+         (loop (- count r))]
+        [(= count +inf.0) (void)] ; no length was given, so the end of the input is the end
+        [else (raise-ended-early)]))))
 
 (define (http-conn-response-port/rest! hc)
   (http-conn-response-port/length! hc +inf.0 #:close? #t))
@@ -241,41 +248,32 @@
    (lambda (in out)
      (http-pipe-chunk in out))))
 
+;; Copies the chunks up to and including the last one, which is empty; input
+;; that ends before then is an error, because the response is incomplete
 (define (http-pipe-chunk ip op)
-  (define crlf-bytes
-    (make-bytes 2))
-  (let loop ([last-bytes #f])
-    (define in-v (read-line ip eol-type))
-    (cond
-      [(eof-object? in-v)
-       (void)]
-      [else
-       (define size-str
-         (string-trim in-v))
-       (define chunk-size
-         (string->number size-str 16))
-       (unless chunk-size
-         (error 'http-pipe-chunk
-                "Could not parse ~S as hexadecimal number"
-                size-str))
-       (define use-last-bytes?
-         (and last-bytes (<= chunk-size (bytes-length last-bytes))))
-       (cond
-         [(zero? chunk-size)
-          (void)]
-         [else
-          (define bs
-            (cond
-              [use-last-bytes?
-               (read-bytes! last-bytes ip 0 chunk-size)
-               last-bytes]
-              [else
-               (read-bytes chunk-size ip)]))
-          (when (eof-object? bs)
-            (error 'http-pipe-chunk "Unexpected EOF while reading chunk"))
-          (read-bytes! crlf-bytes ip 0 2)
-          (write-bytes bs op 0 chunk-size)
-          (loop bs)])])))
+  (define buffer (make-bytes CHUNK-BUFFER-SIZE))
+  (let loop ()
+    (define line (read-line ip eol-type))
+    (when (eof-object? line)
+      (raise-ended-early))
+    ;; An extension after `;` is ignored, as the specification requires
+    (define m (regexp-match #px"^\\s*([0-9a-fA-F]+)\\s*(?:;.*)?$" line))
+    (unless m
+      (error 'http-pipe-chunk
+             "Could not parse ~S as hexadecimal number"
+             line))
+    (define chunk-size (string->number (cadr m) 16))
+    (unless (zero? chunk-size)
+      ;; The size is not trusted, so don't allocate a buffer of that size
+      (let copy-loop ([left chunk-size])
+        (unless (zero? left)
+          (define r (read-bytes-avail! buffer ip 0 (min left CHUNK-BUFFER-SIZE)))
+          (when (eof-object? r)
+            (raise-ended-early))
+          (write-bytes buffer op 0 r)
+          (copy-loop (- left r))))
+      (read-bytes! buffer ip 0 2) ; CRLF; if missing, then the next `read-line` finds the end
+      (loop))))
 
 ;; The other end can hang up while we're reading the response, so we
 ;; have to ensure that reading from the port doesn't deadlock and that
