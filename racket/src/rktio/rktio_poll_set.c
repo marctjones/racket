@@ -710,6 +710,16 @@ static void WSAEventSelect_plus_check(SOCKET s, WSAEVENT e, long mask)
   fd_set rd[1], wr[1], ex[1];
   struct timeval t = {0, 0};
 
+  if (mask & FD_CONNECT) {
+    /* For a socket that has connected, `FD_CONNECT` is reported right
+       away, and again each time, so waiting to write would be a busy
+       loop. */
+    struct sockaddr_storage peer;
+    int peer_len = sizeof(peer);
+    if (!getpeername(s, (struct sockaddr *)&peer, &peer_len))
+      mask -= FD_CONNECT;
+  }
+
   WSAEventSelect(s, e, mask);
   
   /* double-check with select(), because WSAEventSelect only

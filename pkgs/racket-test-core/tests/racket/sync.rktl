@@ -1742,5 +1742,39 @@
   (tcp-close l))
 
 ;; ----------------------------------------
+;; Waiting to write to a connection whose other side doesn't read uses no processor time
+
+(let ()
+  (define l (tcp-listen 0 5 #t "127.0.0.1"))
+  (define-values (la port ra rp) (tcp-addresses l #t))
+  (define-values (ci co) (tcp-connect "127.0.0.1" port))
+  (define-values (si so) (tcp-accept l))
+  (define block (make-bytes 65536))
+  (define sent 0)
+  (define writer
+    (thread (lambda ()
+              (let loop ()
+                (set! sent (+ sent (write-bytes-avail block co)))
+                (loop)))))
+  (let loop ([before -1])
+    (unless (= before sent)
+      (define now sent)
+      (sleep 0.3)
+      (loop now)))
+  (define start (current-process-milliseconds))
+  (sleep 1)
+  (test #t < (- (current-process-milliseconds) start) 250)
+  ;; reading lets the writer go on
+  (define blocked-at sent)
+  (define reader (thread (lambda () (let loop () (read-bytes 65536 si) (loop)))))
+  (test #t 'goes-on (let loop ([n 100])
+                      (or (> sent blocked-at)
+                          (and (positive? n) (begin (sleep 0.1) (loop (sub1 n)))))))
+  (kill-thread writer)
+  (kill-thread reader)
+  (for-each tcp-abandon-port (list ci co si so))
+  (tcp-close l))
+
+;; ----------------------------------------
 
 (report-errs)
