@@ -30,5 +30,6 @@ jobs:
       - name: Run the probes
         shell: bash
         run: |
+          mkdir -p /d/a/longtemp
+          export TMP='D:\a\longtemp' TEMP='D:\a\longtemp'
           bash our-patches/check/gui-patch.sh /c/Racket 306-windows-file-dialog
-          EXTRA=$PWD/our-patches/check/clip-text.rkt bash our-patches/check/gui-patch.sh /c/Racket 310-windows-clipboard

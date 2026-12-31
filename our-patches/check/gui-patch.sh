@@ -16,13 +16,13 @@ for s in "$@"; do
   mkdir -p t/$s
   for t in $tests; do
     n=$(basename $t); git -C gui-src show $b:$t > t/$s/$n
-    echo "=== $s $n BEFORE"; (cd t/$s && timeout 300 "$R/racket" $n 2>&1 | grep -v "#<path" | cut -c1-300 | tail -60; echo "exit ${PIPESTATUS[0]}")
+    echo "=== $s $n BEFORE"; (cd t/$s && timeout 300 "$R/racket" $n 2>&1 | awk '/#<path/ {n++; if (n%50!=1) next} {print}' | cut -c1-300 | tail -80; echo "exit ${PIPESTATUS[0]}")
     for x in $EXTRA; do echo "--- $x BEFORE"; "$R/racket" $x 2>&1 | cut -c1-300; done
   done
   for f in $libs; do git -C gui-src show $b:$f > "$PKGS/$f"; done
   for t in $tests; do
     n=$(basename $t)
-    echo "=== $s $n AFTER"; (cd t/$s && "$R/raco" make $n 2>&1 | tail -5; timeout 300 "$R/racket" $n 2>&1 | grep -v "#<path" | cut -c1-300 | tail -60; echo "exit ${PIPESTATUS[0]}")
+    echo "=== $s $n AFTER"; (cd t/$s && "$R/raco" make $n 2>&1 | tail -5; timeout 300 "$R/racket" $n 2>&1 | awk '/#<path/ {n++; if (n%50!=1) next} {print}' | cut -c1-300 | tail -80; echo "exit ${PIPESTATUS[0]}")
     for x in $EXTRA; do echo "--- $x AFTER"; "$R/racket" $x 2>&1 | cut -c1-300; done
   done
 done
