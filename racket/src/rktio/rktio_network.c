@@ -1496,10 +1496,25 @@ rktio_listener_t *rktio_listen_opt(rktio_t *rktio, rktio_addrinfo_t *src, int ba
           fcntl(s, F_SETFL, RKTIO_NONBLOCKING);
 #endif
 
+#ifdef RKTIO_SYSTEM_WINDOWS
+          {
+            /* On Windows, `SO_REUSEADDR` lets other processes listen
+               on the same port at the same time and take connections,
+               instead of just ignoring the TIME_WAIT state. Windows
+               ignores that state for a listener, anyway, so there's
+               nothing to do for `RKTIO_LISTEN_REUSE`. Even without
+               `SO_REUSEADDR`, a listener for all addresses needs
+               `SO_EXCLUSIVEADDRUSE` to keep others from listening on
+               the same port for a specific address. */
+            int exclusive = 1;
+            setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char *)(&exclusive), sizeof(int));
+          }
+#else
           if (flags & RKTIO_LISTEN_REUSE) {
             int reuse = 1;
             setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (char *)(&reuse), sizeof(int));
           }
+#endif
       
           if (first_was_zero) {
             /* as we bind multiple addresses, use the same port number in place of port 0 */

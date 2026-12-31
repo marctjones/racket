@@ -852,6 +852,8 @@ typedef struct rktio_connect_t rktio_connect_t;
  * `RKTIO_ERROR_TRY_AGAIN_WITH_IPV4`, which suggests trying an address
  * using the family reported by `rktio_get_ipv4_family` instead of
  * `RKTIO_FAMILY_ANY`.
+ * `RKTIO_LISTEN_REUSE` has no effect on Windows, where a listener is
+ * always exclusive and can be created despite a TIME_WAIT state.
  */
 RKTIO_EXTERN rktio_listener_t *rktio_listen_opt(rktio_t *rktio, rktio_addrinfo_t *local, int backlog, int flags);
 

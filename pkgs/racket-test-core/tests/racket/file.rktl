@@ -2003,6 +2003,28 @@
 
 (arity-test tcp-port? 1 1)
 
+;; On Windows, a second listener must not be able to share a port and
+;; take connections, but a closed listener can be replaced right away,
+;; even without `reuse?`
+(when (eq? 'windows (system-type))
+  (for* ([reuse? (in-list '(#t #f))]
+         [host (in-list '("127.0.0.1" #f))])
+    (define l (tcp-listen 0 5 reuse? host))
+    (define port (listen-port l))
+    (err/rt-test (tcp-listen port 5 #t "127.0.0.1") exn:fail:network?)
+    (err/rt-test (tcp-listen port 5 #t host) exn:fail:network?)
+    (define-values (ci co) (tcp-connect "127.0.0.1" port))
+    (define-values (si so) (tcp-accept l))
+    (close-output-port so)
+    (close-input-port si)
+    (test eof read-byte ci)
+    (tcp-close l)
+    (define l2 (tcp-listen port 5 reuse? host))
+    (test #t tcp-listener? l2)
+    (tcp-close l2)
+    (close-output-port co)
+    (close-input-port ci)))
+
 ;; Check that `tcp-accept-evt' uses the right custodian
 (for ([thread (in-list thread-procs)])
   (define l (tcp-listen 0 5 #t))
