@@ -28,6 +28,11 @@ The first three come from work on Racket for iOS and Android.
 | `racket/collects/net/no-code-download.rkt` and its users | The package manager, git checkouts and PLaneT refuse to download code. | `code-download-disabled` as `#t` in `config.rktd`; a `config.rktd` that can't be read refuses too |
 | `racket/src/ChezScheme/s/compile.ss` | A fix, always on: a function's flags are written as one byte. Without it a build with checks (`racket/src/configure --enable-check`) stops. | |
 | `racket/src/io/port/{bytes,string}-input.rkt` | A fix, always on: `peek-string`, `read-bytes`, `peek-bytes` and their `!` forms raise an error for a special value from a port, and no longer return a procedure. `peek-bytes!` with a start position writes to the right place. | |
+| `racket/src/rktio/rktio_{fd,file}.c` | A fix for Windows, always on: a named pipe can be read and written at once (issue 6). | `'overlapped` in `unsafe-file-descriptor->port`, for a handle made elsewhere |
+| `racket/src/rktio/rktio_fd.c`, `racket/src/io/unsafe` | A fix for Windows, always on: waiting for a pipe or another handle that isn't Racket's own leaves its input there (issue 12). | |
+| `racket/src/rktio/rktio_poll_set.c` | A fix for Windows, always on: waiting for more than 62 sockets, pipes and processes at once no longer keeps a processor busy (issue 62). | |
+| `pkgs/unix-socket*` | A copy of the library `racket/unix-socket`, with support for Windows (issue 78). | Install the package from `pkgs` |
+| `pkgs/named-pipe*` | `racket/named-pipe`: Windows named pipes, as client and server (issue 60). | Install the package from `pkgs` |
 
 `our-patches/tests/run.sh` tests them after a build, and `our-patches/tests/pbchunk.sh` tests pbchunk from start to finish (it builds a
 Chez Scheme for portable bytecode first, about a minute).
@@ -41,6 +46,10 @@ Chez Scheme for portable bytecode first, about a minute).
   file.rktl does not expect.
 - `our-patches/suite/coverage.rkt` measures which lines of the libraries the suite runs. On 2026-12-31, on Linux x86_64, it was 77.4% of 73,073 lines.
   It doesn't see macros while they run, or what is compiled into the runtime (expander, io, thread, Chez Scheme).
+
+- `our-patches/tests/windows/faults.rkt` shows the faults that the Windows patches correct, on a Racket without them and with them, and `bench.rkt`
+  times both. A push of `all-patches` that touches them builds both on Windows and runs them (`our-windows-compare.yml`). Every push of it tests
+  the two libraries there, also with curl, .NET, Node.js and a second user (`our-windows.yml`, issue 61).
 
 ## Rules
 
@@ -63,18 +72,15 @@ Seen in 9.4 (Windows) and 9.3 (Linux). The source of the first two was the same 
 2. `unsafe-poll-ctx-fd-wakeup` (`racket/src/io/unsafe/schedule.rkt`) leaves out `RKTIO_OPEN_SOCKET`. On Windows the socket is then waited for as a file, and a
    program that waits with `unsafe-fd->evt` looks again without sleeping. `unsafe-fd->evt` in `racket/collects/ffi/unsafe/port.rkt` knows
    whether it has a socket, but has no way to say so.
-3. `unsafe-socket->semaphore` gave no answer within 15 seconds on Windows. Not looked into.
+3. `unsafe-socket->semaphore` returns `#f` on Windows, which its documentation allows (issue 5). The trial script prints that as no answer.
 
 After changes under `racket/src/io` the generated `racket/src/cs/schemified/io.scm` has to be made again; Racket's build notes say how.
 
 ## Then
 
-4. Unix domain sockets on Windows (10 version 1803 and later) for the library `racket/unix-socket`. It lives in a repository of its own, not in this one.
-   `windows-sockets-trial/winsock.rkt` is a layer that worked on Windows Server 2025 without any change to Racket, and `windows-results.txt` is what
-   the trial printed. With 1 and 2 corrected most of it should no longer be needed.
-5. Named pipes on Windows, as server and client. Racket's ports use blocking reads and writes in a system thread, and a pipe that is
-   used both ways needs overlapped ones. One attempt with `open-input-output-file` on a pipe hung, and the cause was not found.
-6. To find out: a call to the socket of a program that had just been killed was accepted once on Windows (`stale.rkt`, corrected and not run since).
+4. Unix domain sockets on Windows (issue 78) and named pipes (issues 6 and 60) are done; see `fixes/`. `windows-sockets-trial` is the trial that
+   came before them, kept for its measurements in `windows-results.txt`.
+5. To find out: a call to the socket of a program that had just been killed was accepted once on Windows (`stale.rkt`, corrected and not run since).
 
 ## Other faults, seen in 9.4
 
